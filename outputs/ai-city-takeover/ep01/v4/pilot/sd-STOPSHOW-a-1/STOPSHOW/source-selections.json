@@ -1,0 +1,26 @@
+[
+  {
+    "asset_id": "stopshow-01-turn",
+    "path": "outputs/ai-city-takeover/ep01/v4/pilot/reshoot-chorus-study/turn-on-cue-expression-v2.png",
+    "sha256": "f3447c7d4923c67b64670e6b18d511ca94ee3260e7a7d7af7791fe20e38595c0",
+    "size_bytes": 2202026,
+    "width": 1672,
+    "height": 941,
+    "role": "接到手势时的形象和走位",
+    "need_id": "identity",
+    "anchor_role": "identity",
+    "selected_for_provider": true
+  },
+  {
+    "asset_id": "stopshow-02-pull",
+    "path": "outputs/ai-city-takeover/ep01/v4/pilot/reshoot-chorus-study/curtain-pull-expression-v2.png",
+    "sha256": "0a72a794559e380dca49cb02a67a18033bc365e9e1ce017e74ea3bcc5848aad6",
+    "size_bytes": 2108023,
+    "width": 1672,
+    "height": 941,
+    "role": "拉幕时的视线和构图",
+    "need_id": "curtain",
+    "anchor_role": "scene_environment",
+    "selected_for_provider": true
+  }
+]

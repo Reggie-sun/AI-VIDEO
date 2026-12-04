@@ -1,0 +1,135 @@
+{
+  "shot_id": "stopshow",
+  "beat": "stopshow",
+  "iris": true,
+  "duration": 14,
+  "coverage_unit": "STOPSHOW",
+  "input_mode": "multimodal",
+  "look": "W1",
+  "plate": "p061-w2",
+  "plate_sha256": "0a3ae5e539a42e5fb1e4e1d1381f9c4f4add08d815a2eabf633545f6c0e8f7b7",
+  "scene": {
+    "scene_id": "runway-curtain",
+    "location": "时装秀延伸台与台侧重幕",
+    "time": "夜间",
+    "mood": "急促而默契"
+  },
+  "camera_motion": {
+    "movement_kind": "truck_right",
+    "direction": "right",
+    "amplitude_class": "moderate",
+    "speed_class": "moderate",
+    "start_motion_state": "in_motion",
+    "end_motion_state": "settled"
+  },
+  "relation": {
+    "subject_id": "IRIS",
+    "relation_kind": "follow",
+    "start_relation": "秀还在走，侧台值班人收到告警，举手叫停。",
+    "end_relation": "最后她转向还在拍的摄影师，伸手示停，对方才放下相机。"
+  },
+  "intent": {
+    "open_event": [
+      "秀还在走，侧台值班人收到告警，举手叫停。",
+      "举手叫停"
+    ],
+    "close_event": [
+      "最后她转向还在拍的摄影师，伸手示停，对方才放下相机。",
+      "伸手示停"
+    ],
+    "natural": [
+      "十四秒连续原速"
+    ],
+    "open": "秀还在走，侧台值班人收到告警，举手叫停。",
+    "close": "最后她转向还在拍的摄影师，伸手示停，对方才放下相机。",
+    "space": "右侧幕绳与侧台，模特向左走",
+    "framing": "侧面全身，保持人群方向",
+    "action_start": "秀还在走，侧台值班人收到告警，举手叫停。",
+    "progression": "她看懂同事的手势，嘴角轻轻一动，脚步已经转向侧台。她握住绳子，抬眼确认幕落到了哪里。",
+    "endpoint": "最后她转向还在拍的摄影师，伸手示停，对方才放下相机。",
+    "motion_peak": "逆行折返时跟随身体",
+    "camera": "沿台侧跟随",
+    "start_framing": "舞台全景和侧台举手",
+    "end_framing": "女主与摄影师同框",
+    "light": "高位秀场灯",
+    "ambience": "微弱现场环境声"
+  },
+  "performance": {
+    "trigger": "秀还在走，侧台值班人收到告警，举手叫停。",
+    "visible_response": "她看懂同事的手势，嘴角轻轻一动，脚步已经转向侧台。",
+    "gaze_target": "同事、幕绳、幕边和摄影师",
+    "body_behavior": "她看懂同事的手势，嘴角轻轻一动，脚步已经转向侧台。她握住绳子，抬眼确认幕落到了哪里。",
+    "hand_behavior": "双手拉绳，换手固定，伸掌",
+    "terminal_performance_state": "最后她转向还在拍的摄影师，伸手示停，对方才放下相机。",
+    "character_directions": [
+      {
+        "character_id": "IRIS",
+        "screen_identity": "同一IRIS（v4身份锚点F1a）：银白色利落短发和侧分短刘海、银白眉毛和睫毛、很浅的冰灰色眼睛、左耳亮着小红灯的黑色耳挂装置和耳骨上一排银色耳钉完整保持",
+        "role": "principal",
+        "visibility": "visible",
+        "beats": [
+          {
+            "phase": "throughout",
+            "trigger": "秀还在走，侧台值班人收到告警，举手叫停。",
+            "emotion": "会意，沉着专注",
+            "intensity": "subtle",
+            "facial_expression": "嘴角轻轻一动，拉幕时眉间舒展",
+            "gaze_target": "同事、幕绳、幕边和摄影师",
+            "breathing": "自然平稳",
+            "body_behavior": "她看懂同事的手势，嘴角轻轻一动，脚步已经转向侧台。她握住绳子，抬眼确认幕落到了哪里。"
+          }
+        ]
+      }
+    ]
+  },
+  "rules": [
+    [
+      "turn",
+      "她看懂同事的手势，嘴角轻轻一动，脚步已经转向侧台。",
+      1,
+      [
+        "performance_intent",
+        "subject_action"
+      ]
+    ],
+    [
+      "pull",
+      "她握住绳子，抬眼确认幕落到了哪里。",
+      1,
+      [
+        "reference_planning",
+        "camera_intent"
+      ]
+    ],
+    [
+      "return",
+      "最后她转向还在拍的摄影师，伸手示停，对方才放下相机。",
+      1,
+      [
+        "close_state",
+        "camera_endpoint"
+      ]
+    ]
+  ],
+  "take_margin_seconds": 0,
+  "palette": "冷灰色舞台灯、铁锈红色帷幕",
+  "generation": {
+    "model": "seedance_2.0_vip",
+    "mode": "multimodal",
+    "seconds": 14,
+    "resolution": "720p",
+    "aspect": "16:9",
+    "audio": null
+  },
+  "frame_roles": {
+    "iris-c-v4-mo18-first-frame": "approved_keyframe"
+  },
+  "identity_waiver": "首帧生视频：身份由使用者在预览中认可的首帧承担；认可的参考包只有首帧，不附身份图",
+  "image": [
+    "iris-c-v4-mo18-first-frame",
+    "outputs/ai-city-takeover/ep01/v4/board/plates/p061-w2.png",
+    "folsom-street-dawn",
+    "scene_environment",
+    "天亮前空荡荡的街"
+  ]
+}

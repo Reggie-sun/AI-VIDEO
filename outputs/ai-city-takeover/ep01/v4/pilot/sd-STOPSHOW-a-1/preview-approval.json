@@ -1,0 +1,48 @@
+{
+  "schema": "iris-v4-preview-approval/1",
+  "user_quote": "那就这样开始拍吧",
+  "preview_artifacts": [
+    {
+      "path": "outputs/ai-city-takeover/ep01/v4/pilot/reshoot-chorus-study/turn-on-cue-expression-v2.png",
+      "sha256": "f3447c7d4923c67b64670e6b18d511ca94ee3260e7a7d7af7791fe20e38595c0",
+      "role": "接到手势时的形象和走位"
+    },
+    {
+      "path": "outputs/ai-city-takeover/ep01/v4/pilot/reshoot-chorus-study/curtain-pull-expression-v2.png",
+      "sha256": "0a72a794559e380dca49cb02a67a18033bc365e9e1ce017e74ea3bcc5848aad6",
+      "role": "拉幕时的视线和构图"
+    },
+    {
+      "path": "outputs/ai-city-takeover/ep01/v4/pilot/reshoot-chorus-study/movement-expression-v2.mp4",
+      "sha256": "99b8c434423dc865ce3f2fa3b0fb8512f1f30663c316a98566d63307b93cec27",
+      "role": "仅供走位审看，不上传"
+    }
+  ],
+  "preview_page": {
+    "path": "outputs/ai-city-takeover/ep01/v4/pilot/reshoot-chorus-study/index.html",
+    "sha256": "512f700de47d456460dab5a5d9f3a5d5787480de3c15663de25f107fc22a8d24",
+    "role": "审片页"
+  },
+  "prompts": {
+    "STOPSHOW": {
+      "text": "第一张图参照接到手势时的形象和走位；第二张图参照拉幕时的视线和构图。\n秀还在走，侧台值班人收到告警，举手叫停。别的模特继续往前走。她看懂同事的手势，嘴角轻轻一动，脚步已经转向侧台。她急转身，逆着人流跑回台侧，用全身重量拉下重幕。她握住绳子，抬眼确认幕落到了哪里。最后她转向还在拍的摄影师，伸手示停，对方才放下相机。\n十四秒连续原速，真人电影摄影，沿台侧跟随，保持人群向左与她折返向右的方向。\n参考素材1 {{image:0}}\n参考素材2 {{image:1}}",
+      "sha256": "f11c1f281d869867c02e870744f25f5be7bfbc4f14f5f52fc73574d32bf298ff",
+      "adaptation": "对已认可的动作与表情做模型语言适配，用户看过预演、关键帧与动作说明。",
+      "creative_text": "第一张图参照接到手势时的形象和走位；第二张图参照拉幕时的视线和构图。\n秀还在走，侧台值班人收到告警，举手叫停。别的模特继续往前走。她看懂同事的手势，嘴角轻轻一动，脚步已经转向侧台。她急转身，逆着人流跑回台侧，用全身重量拉下重幕。她握住绳子，抬眼确认幕落到了哪里。最后她转向还在拍的摄影师，伸手示停，对方才放下相机。\n十四秒连续原速，真人电影摄影，沿台侧跟随，保持人群向左与她折返向右的方向。"
+    }
+  },
+  "generation": {
+    "model": "seedance_2.0_vip",
+    "mode": "multimodal",
+    "seconds": 14,
+    "resolution": "720p",
+    "aspect": "16:9",
+    "audio": null
+  },
+  "budget": {
+    "generations": 1,
+    "retries": 0,
+    "operator_ceiling_per_unit_CRD": 600,
+    "cumulative_CRD": 600
+  }
+}

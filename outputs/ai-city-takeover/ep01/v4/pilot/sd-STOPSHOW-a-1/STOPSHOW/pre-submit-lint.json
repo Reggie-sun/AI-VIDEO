@@ -1,0 +1,49 @@
+{
+  "unit": "STOPSHOW",
+  "checks": {
+    "exact_image_order": true,
+    "audio_binding": true,
+    "every_input_in_user_preview": true,
+    "prompt_language_policy": true,
+    "prompt_is_user_approved_text": true,
+    "directed_behaviour_in_text": true,
+    "no_platform_label_removal": true,
+    "bound_output": true,
+    "operator_ceiling_matches_preview": true,
+    "bound_matches_approval": true,
+    "cumulative_budget_left": true,
+    "continuity_report_ready": true,
+    "bound_ids_match_approval": true,
+    "fresh_canvas_node": true
+  },
+  "pass": true,
+  "request_hash": "6d95f4dca8e0da07bdd15cc9cf4f99d3ea6083b15f1e9d0b9d451c63d811c0e6",
+  "compiled_prompt_sha256": "f11c1f281d869867c02e870744f25f5be7bfbc4f14f5f52fc73574d32bf298ff",
+  "approval_sha256": "59075e83546052991545617778c88a1e0d28c91782e59d884c93e9a277b0af28",
+  "continuity_report": {
+    "path": "outputs/ai-city-takeover/ep01/v4/pilot/sd-STOPSHOW-a-1/continuity-report.json",
+    "sha256": "b0e347d76c83341fae65c169f1beb6257bca152ed80e7576ee7a0317543412ac",
+    "unit": {
+      "verdict": "ready",
+      "reference_order": [
+        "stopshow-01-turn",
+        "stopshow-02-pull"
+      ],
+      "entry": "值班人举手，模特继续向左",
+      "axis": "舞台同侧跟拍，女主逆流折返向右",
+      "action": "会意转身、拉幕抬眼、伸掌，摄影师放下相机",
+      "handoff": "收于摄影师回应，原曲 222.875 秒接回已拍段，成片接点另审",
+      "preview": "两张批准图均入模，走位视频仅作审看",
+      "continuity_scope": "one continuous shot"
+    }
+  },
+  "budget": {
+    "operator_ceiling_CRD": 600,
+    "spent_submits": 0,
+    "cumulative_ceilings": [
+      1,
+      600
+    ]
+  },
+  "new_calls": 0
+}

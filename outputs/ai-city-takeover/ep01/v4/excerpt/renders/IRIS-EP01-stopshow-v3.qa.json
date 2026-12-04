@@ -1,0 +1,15 @@
+{
+  "first_frame": 5013,
+  "end_frame_exclusive": 5349,
+  "next_original_keyframe": 5374,
+  "total_frames": 6560,
+  "sha256": "f18acd915bfb04fba118d11e5ba3665cb4c357474971c3c7a7194d3cd94d7257",
+  "base_sha256": "87cb486ad4c65a7f96e251ec6e0a91af224dbcc2b9a9cd4aae4d5c3a918e355d",
+  "take_sha256": "3346dea89a6bef843ea47c173e3f4364cbc78bdf5804e681af320e6a71eed580",
+  "decoded_prefix_suffix_exact": true,
+  "decoded_insert_matches_prepared_take": true,
+  "bridge_frames": 25,
+  "presentation_timestamps_contiguous": true,
+  "decoded_audio_identical": true,
+  "audio_hash": "SHA256=2cd3d1d1e877ae244fc284da44bc4bb3f7bb2edd594cd5edbafab5a97387469a"
+}

@@ -1,0 +1,65 @@
+{
+  "frames": 6560,
+  "sections": [
+    {
+      "name": "IRIS-EP01-agentcut-ev-s001-014-recut-v2.mp4",
+      "sha256": "55680c20d4c58e2e304ef8d1836809458a6cf28e101703c582a4013fad8b11f4",
+      "frames": 1422
+    },
+    {
+      "name": "IRIS-EP01-agentcut-ev-s015-030-recut-v2.mp4",
+      "sha256": "9c3a1ccabbf3de71e8297301941440ff10036881cbb4313031c47ae1adf7d7c1",
+      "frames": 1805
+    },
+    {
+      "name": "IRIS-EP01-agentcut-ev-s031-048-v2-fixed.mp4",
+      "sha256": "79b9b53dc4272bd4402bfe88e3945c194427ea02798adcadf8a4713c47ba7114",
+      "frames": 1797
+    },
+    {
+      "name": "IRIS-EP01-agentcut-ev-s049-061-v2-fixed.mp4",
+      "sha256": "8fe7ea7bfec0fc8d8086cefbb50c6d6fba1c4f05ac6c1345527cf879fd308d9e",
+      "frames": 1536
+    }
+  ],
+  "joined_sha256": "87cb486ad4c65a7f96e251ec6e0a91af224dbcc2b9a9cd4aae4d5c3a918e355d",
+  "master_sha256": "6dffe1d9022c960d7e0a67c834787131206707b02ca30ade67e04f82209c0350",
+  "framemd5_equal": true,
+  "audio_windows": [
+    {
+      "start": 0.0,
+      "duration": 5.0,
+      "offset_samples": 0,
+      "rms_delta_db": -0.0036263256333768368,
+      "pass": true
+    },
+    {
+      "start": 57.25,
+      "duration": 4.0,
+      "offset_samples": 0,
+      "rms_delta_db": -0.006174826063215733,
+      "pass": true
+    },
+    {
+      "start": 132.45833333333334,
+      "duration": 4.0,
+      "offset_samples": 0,
+      "rms_delta_db": -0.01596548780798912,
+      "pass": true
+    },
+    {
+      "start": 207.33333333333334,
+      "duration": 4.0,
+      "offset_samples": 0,
+      "rms_delta_db": 0.0030389847233891487,
+      "pass": true
+    },
+    {
+      "start": 267.3333333333333,
+      "duration": 5.0,
+      "offset_samples": 0,
+      "rms_delta_db": -0.010913507081568241,
+      "pass": true
+    }
+  ]
+}

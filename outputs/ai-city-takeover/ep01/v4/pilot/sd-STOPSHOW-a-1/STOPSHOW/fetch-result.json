@@ -1,0 +1,14 @@
+{
+  "relative_path": "state/video-generation/fetch/files/a25a849159b9edcf7167b80c657d807b8391f286ce716ae20bcc7f2bf4d580cc.mp4",
+  "receipt": {
+    "submission_fingerprint": "17102d93c5b4dfbeabd4538b6e27e7821c01414fe9c2df171162f3cac157caa5",
+    "observation_fingerprint": "973590ef3a2fe0d214675e4accdc81fc14a4485186612bd690d01945c34d250c",
+    "paid_submit_receipt_fingerprint": "968c337b62bbf9f37e2b67ad9e0d2937643caec5b8e391e4c7246fa570c55985",
+    "provider_file_id": "v03870g10004dc946vta0ncc6ji2td00",
+    "content_type": "video/mp4",
+    "size_bytes": 29058315,
+    "artifact_sha256": "a25a849159b9edcf7167b80c657d807b8391f286ce716ae20bcc7f2bf4d580cc",
+    "fetched_at": "2026-12-04T04:38:14.517078Z",
+    "fetch_fingerprint": "7310ca9cc42275de5140d618c83e432c6a1929c093ad44b5012581afb892268e"
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "schema_version": "4",
+  "request": {
+    "creative_input_kind": "draft_prompt",
+    "creative_input_evidence": "第一张图参照接到手势时的形象和走位；第二张图参照拉幕时的视线和构图。\n秀还在走，侧台值班人收到告警，举手叫停。别的模特继续往前走。她看懂同事的手势，嘴角轻轻一动，脚步已经转向侧台。她急转身，逆着人流跑回台侧，用全身重量拉下重幕。她握住绳子，抬眼确认幕落到了哪里。最后她转向还在拍的摄影师，伸手示停，对方才放下相机。\n十四秒连续原速，真人电影摄影，沿台侧跟随，保持人群向左与她折返向右的方向。",
+    "creative_constraints": [
+      {
+        "constraint_id": "focus",
+        "scope": "global",
+        "source_text": "她看懂同事的手势，嘴角轻轻一动，脚步已经转向侧台。"
+      }
+    ],
+    "target_duration_seconds": 14,
+    "coverage_strategy": "single_take",
+    "strategy_source": "agent_directed",
+    "director_decision_rationale": "同一舞台上连续完成接到手势、逆行折返、拉幕与摄影师回应。",
+    "strategy_request_evidence": null,
+    "director_skill": "open-video"
+  },
+  "coverage_units": [
+    {
+      "unit_id": "STOPSHOW",
+      "duration_seconds": 14,
+      "beat_function": "escalate",
+      "objective": "她看懂同事的手势，嘴角轻轻一动，脚步已经转向侧台。",
+      "open_state": "秀还在走，侧台值班人收到告警，举手叫停。",
+      "close_state": "最后她转向还在拍的摄影师，伸手示停，对方才放下相机。",
+      "shot_scale": "wide",
+      "camera_treatment": "tracking",
+      "camera_intent": "沿台侧跟随",
+      "visible_change": "她握住绳子，抬眼确认幕落到了哪里。",
+      "transition_out": "end",
+      "constraint_ids": [
+        "focus"
+      ]
+    }
+  ],
+  "intent_items": [
+    {
+      "intent_item_id": "focus",
+      "statement": "她看懂同事的手势，嘴角轻轻一动，脚步已经转向侧台。",
+      "source_refs": [
+        {
+          "source_hash": "af2eec999adcfd1f4c66a949c9b2cc778775de12da9bd6302b51a20f27d26da7",
+          "locator": "request.creative_input_evidence",
+          "intent_item_id": "focus",
+          "quote": "她看懂同事的手势，嘴角轻轻一动，脚步已经转向侧台。",
+          "origin": "director_choice"
+        }
+      ],
+      "origin": "director_choice",
+      "related_intent_ids": []
+    }
+  ],
+  "intent_groups": {
+    "must_happen": [
+      {
+        "intent_item_id": "focus"
+      }
+    ],
+    "must_not_happen": [],
+    "preferred_performance": [],
+    "timing_targets": [],
+    "acceptable_variation": []
+  }
+}
