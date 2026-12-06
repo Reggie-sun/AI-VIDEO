@@ -53,14 +53,25 @@ function ContextPicker({ entry, value, onChange }) {
 }
 
 function Preview({ entry, measurements, onMeasured, onUnavailable, entries, renderContext, onSelect }) {
+  const preview = useRef(null);
   const [contextId, setContextId] = useState("");
   const context = entry.contexts.find((item) => item.id === contextId) || (!entry.ambiguous ? entry.contexts.find((item) => item.attempt) || entry.contexts[0] : null);
   const groups = versionGroups(entries);
   const members = context?.versionKey ? groups.get(context.versionKey)?.contexts || [] : [];
   const measurement = measurements[entry.id];
-  return <section className="library-preview" aria-label="视频预览详情">
+  function markCurrentCut() {
+    const movie = preview.current?.querySelector("video");
+    const params = new URLSearchParams({ view: "director", reviewVersion: entry.sha256 });
+    if (movie?.dataset.mediaIdentity === entry.id && movie.readyState >= 1 && Number.isFinite(movie.currentTime)) {
+      params.set("reviewSeconds", String(movie.currentTime));
+    }
+    window.location.assign(`?${params}`);
+  }
+  return <section ref={preview} className="library-preview" aria-label="视频预览详情">
     <header><div className="library-preview-heading"><div><span className="library-eyebrow">视频预览</span><h1>{context?.title || entryTitle(entry)}</h1></div><MediaFolderButton key={`${entry.id}:${entry.url}`} entry={entry} /></div><p>{context?.model || entry.model || "模型未提供"} · {durationLabel(measurement)}{measurement?.width ? ` · ${measurement.width} × ${measurement.height}` : " · 实测尺寸未提供"}</p></header>
     <ExactPlayer key={`${entry.id}:${entry.url}`} entry={entry} measurement={measurement} onMeasured={onMeasured} onUnavailable={onUnavailable} />
+    {entry.available && entry.url && /^[a-f0-9]{64}$/.test(entry.sha256 || "") &&
+      <button type="button" onClick={markCurrentCut}>在导演审片中标记此刻</button>}
     <StatusSummary context={context} available={entry.available} playbackError={measurement?.playbackError} />
     <ContextPicker entry={entry} value={contextId} onChange={setContextId} />
     {context?.attempt && <RequestReferences attempt={context.attempt} />}
@@ -142,7 +153,15 @@ export function LibraryBrowser({ sidebar, renderContext, renderRecord }) {
   const recordDetail = record && data.details[record.workspace]?.detail;
   const preparations = data.catalog.preparations || [];
   return <div className="library-shell" onVolumeChangeCapture={(event) => keepOneAudio(event.target, event.currentTarget)}>{typeof sidebar === "function" ? sidebar(view, setView) : sidebar}<main className="library-main">
-    <header className="library-header"><div><span className="library-eyebrow">AI-VIDEO / 本地媒体</span><h1>{view === "references" ? "参考素材" : "视频库"}</h1></div><div className="library-view-tabs"><button type="button" aria-pressed={view === "library"} onClick={() => { setView("library"); setComparing(false); }}>视频库</button><button type="button" aria-pressed={view === "records"} onClick={() => { setView("records"); setComparing(false); }}>生成记录</button><button type="button" aria-pressed={view === "references"} onClick={() => { setView("references"); setComparing(false); }}>参考素材</button></div><button type="button" onClick={refresh}>刷新</button></header>
+    <header className="library-header"><div><span className="library-eyebrow">AI-VIDEO / 本地媒体</span><h1>{view === "references" ? "参考素材" : "视频库"}</h1></div>
+      <div className="library-view-tabs">
+        <button type="button" aria-pressed={view === "library"} onClick={() => { setView("library"); setComparing(false); }}>视频库</button>
+        <button type="button" aria-pressed={view === "records"} onClick={() => { setView("records"); setComparing(false); }}>生成记录</button>
+        <button type="button" aria-pressed={view === "references"} onClick={() => { setView("references"); setComparing(false); }}>参考素材</button>
+        <a href="?view=director">导演审片</a>
+      </div>
+      <button type="button" onClick={refresh}>刷新</button>
+    </header>
     {view !== "references" && <><details className="library-coverage"><summary><span role="status">已加载 {filtered.length} 段（当前筛选） · {data.loaded.length} / {(data.catalog.workspaces || []).length} 个工作区 · {data.runsLoading || data.externalLoading || data.indexLoading ? "扫描 / 关联进行中" : partial || failed.length ? "扫描结束 · 覆盖不完整" : "已完成当前允许范围扫描"} · {liveStatus === "live" ? "实时更新已连接" : liveStatus === "partial" ? "部分来源未实时监视，可手动刷新" : "实时更新连接中、过期或不可用，可手动刷新"}</span><span className="library-coverage-toggle">扫描详情与加载选项</span></summary>
       {(data.runsError || data.externalError) && <p className="library-warning">刷新失败，保留的结果可能已过期：{data.runsError} {data.externalError}</p>}
       {Boolean(failed.length) && <details><summary>{failed.length} 个工作区不可用</summary>{Object.entries(data.details).filter(([, item]) => item.error).map(([key, item]) => <p key={key}>{key} · {item.error}</p>)}</details>}

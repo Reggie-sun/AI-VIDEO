@@ -766,6 +766,8 @@ def test_provider_console_web_routes_to_node_contracts() -> None:
         "provider-console/src/library-contract.js",
         "provider-console/src/library-data.js",
         "provider-console/src/library-preview.js",
+        "provider-console/src/director-review.jsx",
+        "provider-console/src/director-review-model.js",
     ):
         report = agent_harness.inspect_paths([path], policy)
         assert report["categories"] == ["provider_console_web"]
@@ -789,6 +791,8 @@ def test_provider_console_web_routes_to_node_contracts() -> None:
         "provider-console/tests/continuity-review.test.mjs",
         "provider-console/tests/library-contract.test.mjs",
         "provider-console/tests/library-browser.test.mjs",
+        "provider-console/tests/director-review-api.test.mjs",
+        "provider-console/tests/director-review-ui.test.mjs",
     ):
         report = agent_harness.inspect_paths([path], policy)
         assert report["categories"] == ["provider_console_web_tests"]
@@ -817,6 +821,8 @@ def test_provider_console_web_routes_to_node_contracts() -> None:
         "provider-console/tests/library-contract.test.mjs",
         "provider-console/tests/library-browser.test.mjs",
         "provider-console/tests/library-media.test.mjs",
+        "provider-console/tests/director-review-api.test.mjs",
+        "provider-console/tests/director-review-ui.test.mjs",
     ]
     assert policy["checks"]["provider_console_web_build"]["argv"] == [
         "npm",
@@ -866,6 +872,8 @@ def test_provider_console_web_routes_to_node_contracts() -> None:
         "run",
         "build",
     ]
+    focused = agent_harness.inspect_paths(["provider-console/vite.config.mjs"], policy, level="focused")
+    assert focused["check_ids"].index("provider_console_sites_build") < focused["check_ids"].index("provider_console_sites_tests")
     assert policy["checks"]["provider_console_sites_tests"]["argv"] == [
         "node",
         "--test",

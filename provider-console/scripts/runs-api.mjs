@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { constants, watch } from "node:fs";
 import { open, realpath } from "node:fs/promises";
 import path from "node:path";
+import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 
 import { catalogExternalMedia, publicExternalMediaProjection } from "./external-media.mjs";
@@ -238,13 +239,13 @@ function createPythonRunsMediaIndex(repoRoot) {
   };
 }
 
-async function validatedMedia(entry, runsRoot) {
+export async function validatedMedia(entry, runsRoot) {
   if (!entry || typeof entry.source_path !== "string" || typeof entry.mime_type !== "string") return null;
   if (!/^(image|video)\//.test(entry.mime_type)) return null;
   const source = path.resolve(entry.source_path);
   const root = await realpath(runsRoot);
   if (source !== root && !source.startsWith(`${root}${path.sep}`)) return null;
-  const file = await open(source, constants.O_RDONLY | constants.O_NOFOLLOW);
+  const file = await open(source, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const [stat, openedPath] = await Promise.all([
       file.stat({ bigint: true }),
@@ -256,14 +257,17 @@ async function validatedMedia(entry, runsRoot) {
       if (!/^[0-9a-f]{64}$/.test(entry.sha256)) return null;
       const digest = createHash("sha256");
       let position = 0;
+      const chunk = Buffer.alloc(Math.min(1024 * 1024, Number(stat.size)));
       while (position < Number(stat.size)) {
-        const chunk = Buffer.alloc(Math.min(1024 * 1024, Number(stat.size) - position));
-        const { bytesRead } = await file.read(chunk, 0, chunk.length, position);
+        const length = Math.min(chunk.length, Number(stat.size) - position);
+        const { bytesRead } = await file.read(chunk, 0, length, position);
         if (!bytesRead) return null;
         digest.update(chunk.subarray(0, bytesRead));
         position += bytesRead;
       }
-      if (digest.digest("hex") !== entry.sha256) return null;
+      const after = await file.stat({ bigint: true });
+      if (digest.digest("hex") !== entry.sha256 || after.size !== stat.size
+        || after.mtimeNs !== stat.mtimeNs || after.ctimeNs !== stat.ctimeNs) return null;
     }
     return {
       source,
@@ -429,7 +433,7 @@ function sendMediaHtml(res, token, media) {
   res.end(mediaHtml(token, media));
 }
 
-async function sendMedia(req, res, media) {
+export async function sendMedia(req, res, media) {
   const range = parseRange(req.headers?.range, media.size);
   if (range === false) {
     res.statusCode = 416;
@@ -441,13 +445,7 @@ async function sendMedia(req, res, media) {
   const start = range?.start ?? 0;
   const end = range?.end ?? media.size - 1;
   const length = end - start + 1;
-  res.statusCode = range ? 206 : 200;
-  res.setHeader("Cache-Control", "no-store");
-  res.setHeader("Accept-Ranges", "bytes");
-  res.setHeader("Content-Type", media.mimeType);
-  res.setHeader("Content-Length", length);
-  if (range) res.setHeader("Content-Range", `bytes ${start}-${end}/${media.size}`);
-  const file = await open(media.source, constants.O_RDONLY | constants.O_NOFOLLOW);
+  const file = await open(media.source, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const [stat, openedPath] = await Promise.all([
       file.stat({ bigint: true }),
@@ -457,8 +455,24 @@ async function sendMedia(req, res, media) {
     if (!stat.isFile() || Number(stat.size) !== media.size || openedPath !== media.source) throw new Error("media changed after validation");
     if (identity.some((value, index) => value !== media.identity[index])) throw new Error("media identity changed after validation");
     if (openedPath !== media.root && !openedPath.startsWith(`${media.root}${path.sep}`)) throw new Error("media escaped runs root");
+    res.statusCode = range ? 206 : 200;
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Accept-Ranges", "bytes");
+    res.setHeader("Content-Type", media.mimeType);
+    res.setHeader("Content-Length", length);
+    if (range) res.setHeader("Content-Range", `bytes ${start}-${end}/${media.size}`);
     if (req.method === "HEAD") {
       res.end();
+      return;
+    }
+    if (length > 1024 * 1024) {
+      // An open-ended browser seek may request the entire feature-length master.
+      try {
+        await pipeline(file.createReadStream({ start, end }), res);
+      } catch (error) {
+        if (!res.destroyed && !res.headersSent) throw error;
+        res.destroy();
+      }
       return;
     }
     const bytes = Buffer.alloc(length);

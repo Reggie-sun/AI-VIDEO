@@ -828,6 +828,15 @@ Focused verification：`tests/test_planning_video_planner.py`、`tests/test_shot
 
 ## Provider Console Browsing Surface
 
+导演审片通过独立的本机目录读取已经导出的成片。目录来自桌面选择器或启动时的
+`AI_VIDEO_DIRECTOR_REVIEW_DIR`，浏览器只使用不透明目录标识与成片 SHA-256。
+`provider-console/scripts/director-review-api.mjs` 核对成片字节和剪辑凭据声明的底版。
+`src/ai_video/director_review_timeline.py` 从同目录的渲染凭据和 `ResolvedTimeline`
+投影已封存的节目帧、源帧和采样。导出目录的旧剪辑报告只支持其声明的底版与修改区间。
+播放沿用 `runs-api.mjs` 的本地媒体校验与 Range 传输。导演原话与每次裁决在浏览器按观看版
+SHA 分条保存，供人工复看和导出。正式修订、激活与验收仍经各自的 Production owner。
+对应检查见 `test_director_review_timeline.py`、`director-review-api.test.mjs` 和 `director-review-ui.test.mjs`。
+
 `provider_console_preparation.py` 只读观察既有 runs 扫描范围内 `references/` 的 PNG/JPEG/WebP，
 最多 6 组、每组 16 张、单文件 16 MiB／总读取 64 MiB；按文件时间排序，目录名仅作定位。
 它不读取任意 JSON/Prompt/凭据，不创建 Project/Manifest，不推断 Shot 绑定或生成状态。

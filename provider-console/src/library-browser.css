@@ -14,7 +14,11 @@
 .library-header h1 { margin: 5px 0; font-size: 25px; }
 .library-eyebrow { color: var(--muted); font-size: 11px; letter-spacing: .09em; }
 .library-header > button { margin-left: auto; }
-.library-view-tabs { display: flex; gap: 5px; }
+.library-view-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.library-view-tabs a, .director-navigation a { color: var(--text); }
+.library-view-tabs a { padding: 9px 12px; border: 1px solid var(--border); border-radius: 6px; text-decoration: none; }
+.library-view-tabs a:hover { border-color: var(--violet); }
+.director-navigation { padding: 16px 24px 0; }
 .library-view-tabs button[aria-pressed="true"] { background: var(--violet-soft); border-color: var(--violet); }
 .library-coverage { padding: 8px 24px; color: var(--muted); font-size: 12px; flex-shrink: 0; border-bottom: 1px solid var(--border-soft); }
 .library-coverage > summary { padding: 4px 0; line-height: 1.7; }

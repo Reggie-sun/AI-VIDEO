@@ -34,13 +34,14 @@ import {
 } from "./external-media-contract.js";
 import { AudibleVideo } from "./media-player.jsx";
 import { LibraryBrowser } from "./library-browser.jsx";
+import { DirectorReview } from "./director-review.jsx";
 import { ExternalShotBreakdown, ProjectShotBreakdown } from "./shot-breakdown.jsx";
 import { shotTiming } from "./shot-time-contract.js";
 import { ReferenceMedia } from "./reference-media.jsx";
 
 const NAV_ITEMS = [
   ["projects", "项目", FolderSimple],
-  ["shots", "镜头", FilmStrip],
+  ["shots", "导演审片", FilmStrip],
   ["assets", "素材", ImageSquare],
   ["ark", "Ark", SlidersHorizontal],
   ["providers", "提供商控制台", Monitor],
@@ -94,14 +95,14 @@ function StatusIcon({ tone, size = 18 }) {
 }
 
 function Sidebar({ view, onViewChange }) {
-  const activeId = view === "references" ? "assets" : "providers";
+  const activeId = { references: "assets", director: "shots" }[view] || "providers";
   return (
     <nav className="sidebar" aria-label="主导航">
       <div className="brand"><Play size={22} weight="fill" /><span>AI-VIDEO</span></div>
       <ul className="nav-list">
         {NAV_ITEMS.map(([id, label, Icon]) => (
-          <li key={id}>{id === "modules"
-            ? <a className="nav-item" href="/src/project-modules.html" style={{ textDecoration: "none" }}><Icon size={17} /><span>{label}</span></a>
+          <li key={id}>{id === "modules" || id === "shots"
+            ? <a className={`nav-item${id === activeId ? " is-active" : ""}`} href={id === "shots" ? "?view=director" : "/src/project-modules.html"} aria-label={label} aria-current={id === activeId ? "page" : undefined} style={{ textDecoration: "none" }}><Icon size={17} /><span>{label}</span></a>
             : <button type="button" className={`nav-item${id === activeId ? " is-active" : ""}`} aria-current={id === activeId ? "page" : undefined} onClick={() => { if (id === "assets") onViewChange?.("references"); else if (id === "providers") onViewChange?.("library"); }}><Icon size={17} /><span>{label}</span></button>}</li>
         ))}
       </ul>
@@ -553,6 +554,19 @@ function RecordDetail({ detail, selectedId, onSelect, hidePlayer = false }) {
 }
 
 export function App() {
+  const params = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
+  if (params.get("view") === "director") {
+    const sha = params.get("reviewVersion");
+    const seconds = params.has("reviewSeconds") ? Number(params.get("reviewSeconds")) : NaN;
+    return <div className="library-shell">
+      <Sidebar view="director" onViewChange={(view) => window.location.assign(view === "references" ? "?view=references" : window.location.pathname)} />
+      <main className="library-main">
+        <div className="director-navigation"><a href="./">返回视频库</a></div>
+        <DirectorReview initialSha={/^[a-f0-9]{64}$/.test(sha || "") ? sha : undefined}
+          initialSeconds={Number.isFinite(seconds) && seconds >= 0 ? seconds : undefined} />
+      </main>
+    </div>;
+  }
   return <LibraryBrowser sidebar={(view, onViewChange) => <Sidebar view={view} onViewChange={onViewChange} />}
     renderRecord={(detail, id, onSelect) => <RecordDetail key={`${detail.workspace}:${id}`} detail={detail} selectedId={id} onSelect={onSelect} />}
     renderContext={(context) => context.runBinding

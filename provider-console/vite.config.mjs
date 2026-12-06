@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { createRunsApiPlugin } from "./scripts/runs-api.mjs";
+import { createDirectorReviewPlugin } from "./scripts/director-review-api.mjs";
 
 export function configuredExternalMediaSources({ repoRoot, homeRoot }) {
   return [
@@ -41,5 +42,9 @@ export default defineConfig({
       clientFiles: ["./src/main.jsx"],
     },
   },
-  plugins: [react(), createRunsApiPlugin({ repoRoot, externalSources: externalMediaSources })],
+  plugins: [
+    react(),
+    createRunsApiPlugin({ repoRoot, externalSources: externalMediaSources }),
+    createDirectorReviewPlugin({ repoRoot, initialDirectory: process.env.AI_VIDEO_DIRECTOR_REVIEW_DIR }),
+  ],
 });
