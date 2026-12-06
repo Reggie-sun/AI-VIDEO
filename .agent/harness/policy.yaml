@@ -424,11 +424,11 @@ checks:
     cwd: .
     description: Verify passive Quality Experience schemas, immutable closure, exact lookup, sanitized projection, and Agent Memory isolation without live Provider or index rebuild.
   provider_console_python_tests:
-    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_provider_console.py, tests/test_provider_console_media_index.py, tests/test_provider_console_evidence.py, tests/test_provider_console_cases.py, tests/test_director_review_timeline.py, -q]
+    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_provider_console.py, tests/test_provider_console_media_index.py, tests/test_provider_console_evidence.py, tests/test_provider_console_cases.py, tests/test_director_review_timeline.py, tests/test_export_director_shot_review.py, -q]
     cwd: .
     description: Verify bounded local-only runs discovery, canonical read projection, exact media indexing, sanitization, and no-write contracts.
   provider_console_node_tests:
-    argv: [node, --test, provider-console/tests/runs-api.test.mjs, provider-console/tests/external-media.test.mjs, provider-console/tests/continuity-review-contract.test.mjs, provider-console/tests/continuity-review.test.mjs, provider-console/tests/library-contract.test.mjs, provider-console/tests/library-browser.test.mjs, provider-console/tests/library-media.test.mjs, provider-console/tests/director-review-api.test.mjs, provider-console/tests/director-review-ui.test.mjs]
+    argv: [node, --test, provider-console/tests/runs-api.test.mjs, provider-console/tests/external-media.test.mjs, provider-console/tests/continuity-review-contract.test.mjs, provider-console/tests/continuity-review.test.mjs, provider-console/tests/library-contract.test.mjs, provider-console/tests/library-browser.test.mjs, provider-console/tests/library-media.test.mjs, provider-console/tests/director-review-api.test.mjs, provider-console/tests/director-review-ui.test.mjs, provider-console/tests/director-shot-review-api.test.mjs, provider-console/tests/director-shot-review-ui.test.mjs]
     cwd: .
     npm_workspace_dependency_paths: [provider-console/node_modules]
     description: Verify the loopback-only runs/external-media bridge, exact-bound human decision authoring, opaque media tokens, and descriptor-bound media reads.
@@ -1678,6 +1678,8 @@ categories:
       - src/ai_video/provider_console_video_evidence.py
       - src/ai_video/director_review_timeline.py
       - tests/test_director_review_timeline.py
+      - scripts/export_director_shot_review.py
+      - tests/test_export_director_shot_review.py
       - tests/test_provider_console.py
       - tests/test_provider_console_media_index.py
       - scripts/provider_console_evidence.py
@@ -1690,11 +1692,12 @@ categories:
       - provider-console/scripts/external-media.mjs
       - provider-console/scripts/runs-api.mjs
       - provider-console/scripts/director-review-api.mjs
+      - provider-console/scripts/director-shot-review-contract.mjs
       - provider-console/scripts/media-folder.mjs
       - provider-console/tests/external-media.test.mjs
       - provider-console/tests/runs-api.test.mjs
       - provider-console/tests/library-media.test.mjs
-    focused_check_ids: [provider_console_python_tests]
+    focused_check_ids: [provider_console_python_tests, provider_console_node_tests]
     check_ids:
       - provider_console_python_tests
       - provider_console_node_tests
@@ -1711,6 +1714,8 @@ categories:
     patterns:
       - provider-console/tests/director-review-api.test.mjs
       - provider-console/tests/director-review-ui.test.mjs
+      - provider-console/tests/director-shot-review-api.test.mjs
+      - provider-console/tests/director-shot-review-ui.test.mjs
       - provider-console/tests/library-contract.test.mjs
       - provider-console/tests/library-browser.test.mjs
       - provider-console/tests/continuity-review-contract.test.mjs

@@ -4,15 +4,12 @@ import { constants } from "node:fs";
 import { access, lstat, open, opendir, realpath } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
+import { isDigest, parseShotReview, positiveInteger as frameCount, safeName, shotReviewSuffix } from "./director-shot-review-contract.mjs";
 import { sendMedia, validatedMedia } from "./runs-api.mjs";
 
 const exec = promisify(execFile);
 const prefix = "/api/director-review";
-const isDigest = (value) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
-const frameCount = (number) => Number.isSafeInteger(number) && number > 0;
 const identity = (s) => [s.dev, s.ino, s.mtimeNs, s.ctimeNs].map(String).join("/");
-const safeName = (s) => typeof s === "string" && s.length > 0 && s.length <= 255
-  && s !== "." && s !== ".." && !/[\\/:\x00-\x1f\x7f]/.test(s);
 class ReviewDirectoryLimit extends Error {}
 
 function json(res, status, value) {
@@ -51,7 +48,7 @@ async function timelineProjection(repoRoot, directory) {
   return JSON.parse(stdout);
 }
 
-async function readReceipt(root, name) {
+async function readEvidence(root, name) {
   const source = path.join(root, name);
   const file = await open(source, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
@@ -61,8 +58,13 @@ async function readReceipt(root, name) {
     const buffer = Buffer.alloc(Number(stat.size));
     const { bytesRead } = await file.read(buffer, 0, buffer.length, 0);
     if (bytesRead !== buffer.length || identity(await file.stat({ bigint: true })) !== identity(stat)) throw new Error("changed");
-    return { receipt: parseReceipt(buffer.toString("utf8")), evidenceSha256: createHash("sha256").update(buffer).digest("hex") };
+    return { buffer, evidenceSha256: createHash("sha256").update(buffer).digest("hex") };
   } finally { await file.close(); }
+}
+
+async function readReceipt(root, name) {
+  const { buffer, evidenceSha256 } = await readEvidence(root, name);
+  return { receipt: parseReceipt(buffer.toString("utf8")), evidenceSha256 };
 }
 
 function parseReceipt(text) {
@@ -123,11 +125,70 @@ async function checkFolder(folder) {
     throw new Error("directory changed");
 }
 
+async function collectShotReviews(folder, files, names, catalog, conflicts) {
+  const shots = new Map(), duplicate = new Set();
+  let invalid = 0;
+  for (const name of names.sort()) {
+    try {
+      const stem = name.slice(0, -shotReviewSuffix.length);
+      const mediaName = stem + ".mp4";
+      if (!files.get(name).isFile() || !safeName(stem) || !safeName(mediaName)) throw new Error("unsupported review file");
+      const { receipt, evidenceSha256 } = await readReceipt(folder.root, name);
+      const { media, ...review } = parseShotReview(receipt);
+      if (shots.has(media.sha256)) duplicate.add(media.sha256);
+      shots.set(media.sha256, { mediaName, title: stem, media, review: { ...review, evidenceSha256 } });
+    } catch { invalid++; }
+  }
+  for (const [sha, shot] of shots) {
+    if (duplicate.has(sha) || conflicts.has(sha)) {
+      invalid++;
+      continue;
+    }
+    const prior = catalog.get(sha);
+    const { mediaName, title, media, review } = shot;
+    const { fps, totalFrames, bytes, durationMs } = media;
+    review.durationMs = durationMs;
+    if (prior) {
+      if (prior.mediaName !== mediaName || prior.version.fps !== fps || prior.version.totalFrames !== totalFrames
+        || Math.ceil(prior.version.totalFrames * 1000 / prior.version.fps) !== durationMs) {
+        invalid++;
+        continue;
+      }
+      prior.shot = { review, bytes };
+      continue;
+    }
+    catalog.set(sha, {
+      mediaName, shot: { review, bytes },
+      version: { sha256: sha, title, baseSha256: null, fps, totalFrames, durationMs, kind: "shot-review",
+        sections: [], visualSpans: [], audioSpans: [], evidenceSha256: review.evidenceSha256 },
+    });
+  }
+  return invalid;
+}
+
+async function verifiedShotReview(folder, record) {
+  if (!record.shot) return null;
+  let mediaIdentityFound = false;
+  const mediaIdentity = new RegExp(`(?<![a-f0-9])${record.version.sha256}(?![a-f0-9])`, "i");
+  const { sources, ...review } = record.shot.review;
+  try {
+    for (const source of sources) {
+      const { buffer, evidenceSha256 } = await readEvidence(folder.root, source.file);
+      if (evidenceSha256 !== source.sha256) return null;
+      if (!mediaIdentityFound && mediaIdentity.test(buffer.toString("utf8"))) mediaIdentityFound = true;
+    }
+  } catch { return null; }
+  return mediaIdentityFound
+    ? { ...review, sources: sources.map(({ id, label, sha256 }) => ({ id, label, sha256 })) }
+    : null;
+}
+
 async function catalog(folder, repoRoot) {
   await checkFolder(folder);
   const files = await directoryEntries(folder.root);
   const reports = [...files.keys()].filter(name => name.endsWith(".qa.json"));
-  if (reports.length > 256) throw new ReviewDirectoryLimit();
+  const shotReviews = [...files.keys()].filter(name => name.endsWith(shotReviewSuffix));
+  if (reports.length + shotReviews.length > 256) throw new ReviewDirectoryLimit();
   const versions = new Map(), seen = new Set(), conflicts = new Set(), warnings = [];
   let invalid = 0;
   function record(sha, version, mediaName) {
@@ -160,28 +221,39 @@ async function catalog(folder, repoRoot) {
     } catch { folder.formal = null; invalid++; }
   }
   for (const sha of conflicts) versions.delete(sha);
+  invalid += await collectShotReviews(folder, files, shotReviews, versions, conflicts);
   if (invalid) warnings.push(`${invalid} 份凭据格式、区间或对应文件无法核验。`);
   if (conflicts.size) warnings.push(`${conflicts.size} 项媒体身份的凭据缺失或有歧义。`);
   await checkFolder(folder);
   return { versions, warnings };
 }
 
-function summary({ sha256, title, baseSha256, fps, totalFrames }) {
-  return { sha256, title, baseSha256, fps, totalFrames };
+function summary({ sha256, title, baseSha256, fps, totalFrames, kind }) {
+  return { sha256, title, baseSha256, fps, totalFrames, kind };
 }
 
-async function verifyVideo(folder, record) {
+async function verifyVideo(folder, record, bytes) {
   const source = path.join(folder.root, record.mediaName);
   const sha = record.version.sha256;
   const stat = await lstat(source, { bigint: true });
-  if (!stat.isFile() || stat.size === 0n || await realpath(source) !== source) return null;
-  const key = source + "/" + identity(stat);
+  if (!stat.isFile() || stat.size === 0n || (bytes !== undefined && stat.size !== BigInt(bytes))
+    || await realpath(source) !== source) return null;
+  const key = source + "/" + identity(stat) + "/" + (bytes ?? "");
   let cached = folder.media.get(sha);
   if (cached?.key !== key) {
-    cached = { key, pending: validatedMedia({ source_path: source, mime_type: "video/mp4", sha256: sha }, folder.root) };
+    cached = { key, pending: validatedMedia({ source_path: source, mime_type: "video/mp4", sha256: sha, bytes }, folder.root) };
     folder.media.set(sha, cached);
   }
   return cached.pending;
+}
+
+async function verifyShotMedia(folder, record) {
+  try {
+    const media = await verifyVideo(folder, record, record.shot.bytes);
+    return { media, mediaStatus: media ? "available" : "mismatch" };
+  } catch (cause) {
+    return { media: null, mediaStatus: cause.code === "ENOENT" ? "missing" : "mismatch" };
+  }
 }
 
 function localRequest(req) {
@@ -252,11 +324,24 @@ export function createDirectorReviewHandler({ repoRoot, initialDirectory, choose
       if (!sha) return json(res, 200, { versions: [...index.versions.values()].map(v => summary(v.version)), warnings: index.warnings });
       const record = index.versions.get(sha);
       if (!record) return error(res, 404, "VERSION_UNAVAILABLE", "找不到可唯一核对的版本凭据。");
+      const { version, shot } = record;
+      const mediaUrl = `${prefix}/${id}/media/${sha}`;
+      if (version.kind === "shot-review") {
+        const shotReview = await verifiedShotReview(folder, record);
+        if (!shotReview) return error(res, 404, "VERSION_UNAVAILABLE", "找不到可唯一核对的原审证据。");
+        const { media, mediaStatus } = await verifyShotMedia(folder, record);
+        await checkFolder(folder);
+        if (action === "versions") return json(res, 200, { ...version, shotReview, mediaStatus, mediaUrl: media ? mediaUrl : null });
+        if (!media) return error(res, mediaStatus === "missing" ? 404 : 409, "MEDIA_UNAVAILABLE", "逐镜审片原片不可用。");
+        return await sendMedia(req, res, media);
+      }
       const media = await verifyVideo(folder, record);
       if (!media) return error(res, 409, "MEDIA_CHANGED", "视频内容与版本凭据不符。");
+      const shotReview = action === "versions" && shot?.bytes === media.size
+        ? await verifiedShotReview(folder, record) : null;
       await checkFolder(folder);
       if (action === "media") return await sendMedia(req, res, media);
-      return json(res, 200, { ...record.version, mediaUrl: `${prefix}/${id}/media/${sha}` });
+      return json(res, 200, { ...version, mediaUrl, ...(shotReview && { shotReview, mediaStatus: "available" }) });
     } catch (cause) {
       if (cause instanceof ReviewDirectoryLimit)
         return error(res, 422, "REVIEW_DIRECTORY_LIMIT", "所选目录过大，请选择单集成片及其凭据所在的目录。");

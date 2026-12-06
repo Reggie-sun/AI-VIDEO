@@ -13,7 +13,7 @@ export const issueTypes = Object.freeze({ cut: "剪辑接点", action: "动作�
   reaction: "表演与反应", sound: "声音", continuity: "空间与连戏", other: "其他" });
 
 export function hasFrameGrid(version) {
-  return Number.isSafeInteger(version?.totalFrames) && version.totalFrames > 0
+  return version?.kind !== "shot-review" && Number.isSafeInteger(version?.totalFrames) && version.totalFrames > 0
     && Number.isFinite(version.fps) && version.fps > 0;
 }
 
@@ -53,6 +53,69 @@ export function selectedRange(start, last, version) {
   return { startFrame, endFrame: end + 1 };
 }
 
+export function shotWindowRange(window, version) {
+  if (!hasFrameGrid(version) || !Number.isSafeInteger(window?.startMs) || !Number.isSafeInteger(window?.endMs)
+    || window.startMs < 0 || window.startMs >= window.endMs
+    || window.endMs > Math.ceil(version.totalFrames * 1000 / version.fps)) return null;
+  const startFrame = Math.floor(window.startMs * version.fps / 1000);
+  const endFrame = Math.min(version.totalFrames, Math.ceil(window.endMs * version.fps / 1000));
+  return startFrame < endFrame ? { startFrame, endFrame } : null;
+}
+
+function sameFrameRange(a, b) {
+  return Boolean(a && b && a.startFrame === b.startFrame && a.endFrame === b.endFrame);
+}
+
+export function shotClock(ms) {
+  const seconds = Math.floor(ms / 1000);
+  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0") + "." + String(ms % 1000).padStart(3, "0");
+}
+
+function readShotTime(value) {
+  const clock = /^(?:(\d+):([0-5]\d)|(\d+))(?:\.(\d{1,3}))?$/.exec(String(value ?? "").trim());
+  if (!clock) return null;
+  const ms = (clock[3] === undefined ? Number(clock[1]) * 60 + Number(clock[2]) : Number(clock[3])) * 1000
+    + Number((clock[4] || "").padEnd(3, "0"));
+  return Number.isSafeInteger(ms) ? ms : null;
+}
+
+function validSourceWindow(window, version) {
+  return Number.isSafeInteger(version.durationMs) && Number.isSafeInteger(window?.startMs) && Number.isSafeInteger(window?.endMs)
+    && window.startMs >= 0 && window.startMs < window.endMs && window.endMs <= version.durationMs;
+}
+
+export function shotTimeRange(start, end, version) {
+  const startMs = readShotTime(start);
+  const endMs = String(end ?? "").trim() === "" && startMs !== null ? startMs + 1 : readShotTime(end);
+  const range = { startMs, endMs };
+  return validSourceWindow(range, version) ? range : null;
+}
+
+export function shotSelectionMatches(window, range, version) {
+  if (version.kind === "shot-review") return validSourceWindow(window, version)
+    && window.startMs === range?.startMs && window.endMs === range.endMs;
+  return sameFrameRange(shotWindowRange(window, version), range);
+}
+
+export function shotReviewBinding(version, findingId, range) {
+  const review = version.shotReview;
+  if (!review || (!findingId && version.kind !== "shot-review")) return null;
+  const binding = { shotId: review.shotId, evidenceSha256: review.evidenceSha256 };
+  if (!findingId) return binding;
+  const finding = review.observations.find(item => item.id === findingId);
+  if (!finding || !shotSelectionMatches(finding.window, range, version))
+    throw Error("选段与原观察区间不同，请重新定位，或解除原观察关联后保存。");
+  const source = review.sources.find(item => item.id === finding.sourceId);
+  return { ...binding, findingId, observation: finding.observation, verdict: finding.verdict,
+    window: finding.window, source };
+}
+
+export function matchesShotReview(binding, version) {
+  const review = version.shotReview;
+  return !binding || Boolean(review && binding.evidenceSha256 === review.evidenceSha256
+    && binding.shotId === review.shotId);
+}
+
 export function sameProgramGrid(watched, compared) {
   if (!hasFrameGrid(watched) || !hasFrameGrid(compared) || !watched.mediaUrl || !compared.mediaUrl) return false;
   return (watched.baseSha256 === compared.sha256 || compared.baseSha256 === watched.sha256)
@@ -61,9 +124,11 @@ export function sameProgramGrid(watched, compared) {
 
 export function sameRevisionEvidence(opened, fresh) {
   if (!opened || !fresh || opened.sha256 !== fresh.sha256 || opened.mediaUrl !== fresh.mediaUrl
-    || opened.fps !== fresh.fps || opened.totalFrames !== fresh.totalFrames || opened.baseSha256 !== fresh.baseSha256) return false;
+    || opened.fps !== fresh.fps || opened.totalFrames !== fresh.totalFrames || opened.baseSha256 !== fresh.baseSha256
+    || opened.durationMs !== fresh.durationMs) return false;
   const proof = opened.evidenceSha256 || opened.timelineFingerprint;
-  return Boolean(proof && proof === (fresh.evidenceSha256 || fresh.timelineFingerprint));
+  return Boolean(proof && proof === (fresh.evidenceSha256 || fresh.timelineFingerprint)
+    && opened.shotReview?.evidenceSha256 === fresh.shotReview?.evidenceSha256);
 }
 
 export function comparisonRange(watched, compared, range, manual) {
@@ -95,6 +160,14 @@ export function decisionBinding(note, watched, compared, manual, verdict) {
   const comparisonEvidenceSha = compared?.evidenceSha256 || compared?.timelineFingerprint || null;
   if (note.watchedSha !== watched.sha256 || !watchedEvidenceSha || note.watchedEvidenceSha !== watchedEvidenceSha
     || note.declaredBaseSha !== (watched.baseSha256 || null)) throw Error("原始意见引用的观看凭据已变化，请重新核对。");
+  if (!matchesShotReview(note.shotReview, watched)) throw Error("原始意见引用的逐镜证据已变化，请重新核对。");
+  if (watched.kind === "shot-review") {
+    if (!watched.mediaUrl || !note.shotReview || !validSourceWindow(note.sourceWindow, watched) || verdict === "returnToBase")
+      throw Error("裁决须绑定同一原片和已核对的片内区间。");
+    return { watchedEvidenceSha, sourceWindow: note.sourceWindow, shotReview: note.shotReview,
+      comparisonSha: null, alignmentStatus: "not-selected",
+      targetSha: ["adopt", "exception"].includes(verdict) ? watched.sha256 : null };
+  }
   if (compared && note.comparisonSha === compared.sha256 && note.comparisonEvidenceSha !== comparisonEvidenceSha)
     throw Error("原始意见引用的对照凭据已变化，请重新核对。");
   const watchedRange = { startFrame: note.startFrame, endFrame: note.endFrame };
@@ -104,7 +177,9 @@ export function decisionBinding(note, watched, compared, manual, verdict) {
   if (!aligned && needsComparison(verdict, compared)) throw Error("请先确认这条意见的场景对应位置。");
   return { watchedEvidenceSha, watchedRange, comparisonSha: compared?.sha256 || null, comparisonEvidenceSha,
     comparisonRange: aligned, alignmentStatus: aligned?.method || (compared ? "unaligned" : "not-selected"),
-    targetSha: verdict === "returnToBase" ? note.declaredBaseSha : verdict === "adopt" ? watched.sha256 : null };
+    targetSha: verdict === "returnToBase" ? note.declaredBaseSha
+      : verdict === "adopt" || (verdict === "exception" && note.shotReview) ? watched.sha256 : null,
+    ...(note.shotReview ? { shotReview: note.shotReview } : {}) };
 }
 
 export function previewWindow(range, version) {

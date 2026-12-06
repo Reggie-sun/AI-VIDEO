@@ -731,6 +731,9 @@ def test_provider_console_bridge_routes_to_python_and_node_contracts() -> None:
         "provider-console/scripts/experiment-evidence.mjs",
         "provider-console/scripts/external-media.mjs",
         "provider-console/scripts/runs-api.mjs",
+        "provider-console/scripts/director-shot-review-contract.mjs",
+        "scripts/export_director_shot_review.py",
+        "tests/test_export_director_shot_review.py",
         "provider-console/tests/external-media.test.mjs",
         "provider-console/tests/runs-api.test.mjs",
         "provider-console/tests/library-media.test.mjs",
@@ -754,6 +757,11 @@ def test_provider_console_bridge_routes_to_python_and_node_contracts() -> None:
 
     python_argv = policy["checks"]["provider_console_python_tests"]["argv"]
     assert "tests/test_provider_console.py" in python_argv
+    assert "tests/test_export_director_shot_review.py" in python_argv
+    focused = agent_harness.inspect_paths(
+        ["provider-console/scripts/director-shot-review-contract.mjs"], policy, level="focused",
+    )
+    assert "provider_console_node_tests" in focused["check_ids"]
 
 
 def test_provider_console_web_routes_to_node_contracts() -> None:
@@ -768,6 +776,7 @@ def test_provider_console_web_routes_to_node_contracts() -> None:
         "provider-console/src/library-preview.js",
         "provider-console/src/director-review.jsx",
         "provider-console/src/director-review-model.js",
+        "provider-console/src/director-shot-review.jsx",
     ):
         report = agent_harness.inspect_paths([path], policy)
         assert report["categories"] == ["provider_console_web"]
@@ -793,6 +802,8 @@ def test_provider_console_web_routes_to_node_contracts() -> None:
         "provider-console/tests/library-browser.test.mjs",
         "provider-console/tests/director-review-api.test.mjs",
         "provider-console/tests/director-review-ui.test.mjs",
+        "provider-console/tests/director-shot-review-api.test.mjs",
+        "provider-console/tests/director-shot-review-ui.test.mjs",
     ):
         report = agent_harness.inspect_paths([path], policy)
         assert report["categories"] == ["provider_console_web_tests"]
@@ -823,6 +834,8 @@ def test_provider_console_web_routes_to_node_contracts() -> None:
         "provider-console/tests/library-media.test.mjs",
         "provider-console/tests/director-review-api.test.mjs",
         "provider-console/tests/director-review-ui.test.mjs",
+        "provider-console/tests/director-shot-review-api.test.mjs",
+        "provider-console/tests/director-shot-review-ui.test.mjs",
     ]
     assert policy["checks"]["provider_console_web_build"]["argv"] == [
         "npm",

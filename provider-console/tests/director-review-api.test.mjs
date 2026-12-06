@@ -50,7 +50,7 @@ test("read-only review lists evidence hints, binds bytes and serves byte ranges 
   await writeFile(path.join(dir, "not-evidence.txt"), "unrelated");
   await writeFile(path.join(dir, "unrelated.mp4"), "unknown");
   const catalog = await (await call(id + "/versions")).json();
-  assert.deepEqual(catalog.versions, [{ sha256: sha, title: "成片.mp4", baseSha256: hash("older cut"), fps: 24, totalFrames: 18 }]);
+  assert.deepEqual(catalog.versions, [{ sha256: sha, title: "成片.mp4", baseSha256: hash("older cut"), fps: 24, totalFrames: 18, kind: "edit" }]);
   assert.deepEqual(catalog.warnings, []);
   const version = await (await call(id + "/versions/" + sha)).json();
   assert.equal(version.audioEvidence, "decoded_and_packets");

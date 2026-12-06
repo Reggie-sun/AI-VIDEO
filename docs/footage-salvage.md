@@ -16,6 +16,10 @@ if decision.selected is not None:
 
 报告不是授权，脚本中的 `attempt_id`、renderer、target、QA 和所有执行依赖仍由调用方按现有合同提供。缺失生成组件由 `prepare_generation` 进入原 Generation owner；不得调用裸 Provider。正常 compose/render 消费唯一 `ResolvedTimeline`，无手写第二 EDL。
 
+已封存的 `QaPolicy.production_salvage_reviews` 可以按 Take 导出原片、观察和选段给导演。
+导出前校验原片 SHA-256、字节数和帧数，片内时间从实际帧的 PTS 映射。
+入口和用法见 [Director Shot Review](director-shot-review.md#export-a-take)。
+
 ## Authoring The Review
 
 1. 标准 loader 重开 Registry 和 parent。`source_revision` 使用该 asset 的 `creation_receipt_id`；总帧数与时长使用 `video_metadata.frame_count`、`duration_milliseconds / 1000`。源 SHA/size 必须逐字节对应，不用文件名或 nominal FPS 推测。

@@ -1,0 +1,16 @@
+.dr-shot-review { margin-top: 16px; }
+.dr-shot-context, .dr-shot-source, .dr-linked-finding { color: var(--muted); }
+.dr-shot-context, .dr-shot-finding, .dr-shot-windows { font-size: 13px; }
+.dr-shot-finding, .dr-shot-windows { padding: 12px 0; border-top: 1px solid var(--border); }
+.dr-shot-finding header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.dr-shot-finding header h4 { margin: 0; }
+.dr-shot-finding p, .dr-shot-windows p { margin: 6px 0; white-space: pre-wrap; }
+.dr-shot-verdict { font-size: 12px; }
+.dr-shot-verdict[data-verdict="FAIL"], .dr-shot-repair { color: #ffc871; }
+.dr-shot-source { display: inline-block; margin-right: 8px; }
+.dr-shot-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 8px; }
+.dr-shot-details dt { color: var(--muted); }
+.dr-shot-details dd { margin: 3px 0 0; }
+.dr-shot-review ul { list-style: none; padding: 0; margin: 8px 0; }
+.dr-shot-review li { min-width: 0; border-left: 2px solid var(--border); padding: 6px 10px; margin: 6px 0; }
+.dr-shot-transcripts ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); gap: 6px; }

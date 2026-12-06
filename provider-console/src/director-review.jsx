@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { addReviewRecord, comparisonRange, comparisonPreview, decisionBinding, decisions, editSummary, evidenceAtRange, frameClock, hasFrameGrid, issueTypes, loadReviewRecords, needsComparison,
-  playbackFrame, previewWindow, readFrame, sameProgramGrid, sameRevisionEvidence, selectedRange } from "./director-review-model.js";
+import { addReviewRecord, comparisonRange, comparisonPreview, decisionBinding, decisions, editSummary, evidenceAtRange, frameClock, hasFrameGrid, issueTypes, loadReviewRecords, matchesShotReview, needsComparison,
+  playbackFrame, previewWindow, readFrame, sameProgramGrid, sameRevisionEvidence, selectedRange,
+  shotClock, shotReviewBinding, shotSelectionMatches, shotTimeRange, shotWindowRange } from "./director-review-model.js";
+import { DirectorShotReview } from "./director-shot-review.jsx";
 import { keepOneAudio } from "./library-preview.js";
 import "./director-review.css";
 
@@ -39,10 +41,14 @@ function remember(key, value) {
   try { localStorage.setItem("director-review:selected:" + key, value); } catch { /* Opening media does not require storage. */ }
 }
 
-function verifiedVersion(result, sha, folder) {
+function verifiedVersion(result, sha, folder, allowArchive = false) {
   const data = result.data;
   const media = API + "/" + encodeURIComponent(folder) + "/media/" + sha;
-  return sha && data?.sha256 === sha && data?.mediaUrl === media ? data : null;
+  if (!sha || data?.sha256 !== sha) return null;
+  if (data.mediaUrl === media) return data;
+  if (allowArchive && data.mediaUrl === null && data.shotReview
+    && ["missing", "mismatch"].includes(data.mediaStatus)) return data;
+  return null;
 }
 
 function MediaPanel({ version, label, mediaRef, onPlay, onPause, onTime, onFailure, onReady }) {
@@ -95,11 +101,12 @@ function noteDownload(note, history) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function ReviewNotes({ version, compared, range, aligned, manual, folder, onLocate }) {
+function ReviewNotes({ version, compared, range, aligned, manual, folder, onLocate, finding, onUnlink, draftRef }) {
+  const raw = version.kind === "shot-review";
   const [rows, setRows] = useState([]);
   const [text, setText] = useState("");
   const [preserve, setPreserve] = useState("");
-  const [issue, setIssue] = useState("cut");
+  const [issue, setIssue] = useState(null);
   const [notice, setNotice] = useState("");
   const [storageError, setStorageError] = useState("");
   const [selected, setSelected] = useState("");
@@ -143,15 +150,23 @@ function ReviewNotes({ version, compared, range, aligned, manual, folder, onLoca
     finally { pending.current = null; setSaving(false); }
   };
   const notes = rows.filter(x => x.kind === "note").reverse();
+  const findingMismatch = finding && !shotSelectionMatches(finding.window, range, version);
+  const category = issue || (finding?.kind === "lip_sync" ? "dialogue" : finding?.kind) || "cut";
   async function saveNote(event) {
     event.preventDefault();
     if (!range || !text.trim() || storageError) return;
-    if (await save({ kind: "note", title: version.title, folder: folder.label, fps: version.fps, totalFrames: version.totalFrames,
-      startFrame: range.startFrame, endFrame: range.endFrame, issue, text: text.trim(), declaredBaseSha: version.baseSha256 || null,
+    let binding;
+    try { binding = shotReviewBinding(version, finding?.id, range); }
+    catch (e) { setNotice(e.message); return; }
+    if (await save({ kind: "note", title: version.title, folder: folder.label, issue: category, text: text.trim(),
+      ...(raw ? { sourceWindow: range } : { ...range, fps: version.fps, totalFrames: version.totalFrames }),
+      declaredBaseSha: version.baseSha256 || null,
       watchedEvidenceSha: version.evidenceSha256 || version.timelineFingerprint || null,
       comparisonSha: compared?.sha256 || null, comparisonEvidenceSha: compared?.evidenceSha256 || compared?.timelineFingerprint || null,
-      comparisonRange: aligned, alignmentStatus: aligned?.method || (compared ? "unaligned" : "not-selected"), preserve: preserve.trim(), editSummary: editSummary(version), evidence: evidenceAtRange(version, range) })) {
-      setText(""); setPreserve(""); setNotice("意见已保存在本浏览器");
+      comparisonRange: aligned, alignmentStatus: aligned?.method || (compared ? "unaligned" : "not-selected"), preserve: preserve.trim(),
+      ...(!raw ? { editSummary: editSummary(version), evidence: evidenceAtRange(version, range) } : {}),
+      ...(binding ? { shotReview: binding } : {}) })) {
+      setText(""); setPreserve(""); setIssue(null); onUnlink(); setNotice("意见已保存在本浏览器");
     }
   }
   async function saveDecision(event, note) {
@@ -164,13 +179,19 @@ function ReviewNotes({ version, compared, range, aligned, manual, folder, onLoca
       setSelected(""); setReason(""); setNotice("裁决已追加");
     }
   }
-  return <section className="dr-notes"><h3>导演意见</h3>
-    <form onSubmit={saveNote}><label>问题类别<select disabled={saving} value={issue} onChange={e => setIssue(e.target.value)}>
+  return <section className="dr-notes" aria-label="导演意见"><h3>导演意见</h3>
+    <form onSubmit={saveNote}>
+      {finding && <div className="dr-linked-finding">
+        <p>关联原观察 · {finding.label}</p>
+        {findingMismatch && <p role="alert">选段已改变。请重新定位原观察，或解除关联。</p>}
+        <button type="button" disabled={saving} onClick={onUnlink}>解除原观察关联</button>
+      </div>}
+      <label>问题类别<select disabled={saving} value={category} onChange={e => setIssue(e.target.value)}>
       {Object.entries(issueTypes).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label>
-      <label>原始意见<textarea rows={3} disabled={saving} value={text} onChange={e => setText(e.target.value)} /></label>
+      <label>原始意见<textarea ref={draftRef} rows={3} disabled={saving} value={text} onChange={e => setText(e.target.value)} /></label>
       <label>需保留的内容 · 可选<textarea rows={2} disabled={saving} value={preserve} onChange={e => setPreserve(e.target.value)}
         placeholder="例如保留原声、指定帧区间、源素材或已验收项" /></label>
-      <button type="submit" disabled={saving || !text.trim() || !range || Boolean(storageError)}>保存时间码意见</button></form>
+      <button type="submit" disabled={saving || Boolean(findingMismatch) || !text.trim() || !range || Boolean(storageError)}>保存时间码意见</button></form>
     <p role="status">{storageError || notice}</p>
     {notes.length > 0 && <h4>本版本意见 · {notes.length} 条</h4>}
     {notes.map(note => {
@@ -178,9 +199,13 @@ function ReviewNotes({ version, compared, range, aligned, manual, folder, onLoca
       const confirmed = comparisonRange(version, compared, { startFrame: note.startFrame, endFrame: note.endFrame }, manual);
       const canReturn = Boolean(confirmed && note.declaredBaseSha && compared?.sha256 === note.declaredBaseSha);
       return <article className="dr-note" key={note.id}><header><button type="button"
-        onClick={() => onLocate(note)}>{frameClock(note.startFrame, note.fps)} · {spanLabel(note.startFrame, note.endFrame)}</button>
+        onClick={() => onLocate(note)}>{note.sourceWindow
+          ? shotClock(note.sourceWindow.startMs) + "–" + shotClock(note.sourceWindow.endMs)
+          : frameClock(note.startFrame, note.fps) + " · " + spanLabel(note.startFrame, note.endFrame)}</button>
         <span>{decisions[history.at(-1)?.verdict || "pending"]}</span></header>
         <p><strong>{issueTypes[note.issue] || "原始意见"}</strong><br />{note.text}</p>
+        {note.shotReview && <small>镜头 {note.shotReview.shotId}
+          {note.shotReview.findingId && <> · 原观察 {note.shotReview.findingId} · 原判 {note.shotReview.verdict}</>}</small>}
         {note.comparisonSha && <small>原意见对照 {shortHash(note.comparisonSha)} · {note.comparisonRange?.method === "manual"
           ? "人工确认 " + spanLabel(note.comparisonRange.startFrame, note.comparisonRange.endFrame) : "场景待确认"}</small>}
         {note.preserve && <p><strong>需保留的内容</strong><br />{note.preserve}</p>}
@@ -191,8 +216,9 @@ function ReviewNotes({ version, compared, range, aligned, manual, folder, onLoca
         <div className="dr-actions"><button type="button" onClick={() => { setSelected(note.id); setVerdict("pending"); setReason(""); }}>追加裁决</button>
           <button type="button" onClick={() => noteDownload(note, history)}>导出意见 JSON</button></div>
         {selected === note.id && <form onSubmit={e => saveDecision(e, note)}><label>本次裁决<select disabled={saving} value={verdict} onChange={e => setVerdict(e.target.value)}>
-          {Object.entries(decisions).map(([k, label]) => <option key={k} value={k} disabled={(k === "returnToBase" && !canReturn) || (needsComparison(k, compared) && !confirmed)}>{label}</option>)}</select></label>
-          {!canReturn && <small>选中已核验的声明底版，并对齐这条意见的选段后，可裁决回到底版。</small>}
+          {Object.entries(decisions).filter(([k]) => !raw || k !== "returnToBase").map(([k, label]) => <option key={k} value={k}
+            disabled={(k === "returnToBase" && !canReturn) || (needsComparison(k, compared) && !confirmed)}>{label}</option>)}</select></label>
+          {!canReturn && version.kind !== "shot-review" && <small>选中已核验的声明底版，并对齐这条意见的选段后，可裁决回到底版。</small>}
           <label>裁决理由<input value={reason} disabled={saving} onChange={e => setReason(e.target.value)} /></label>
           <div className="dr-actions"><button disabled={saving || !reason.trim()}>保存裁决</button><button type="button" onClick={() => setSelected("")}>取消</button></div></form>}
       </article>;
@@ -200,26 +226,35 @@ function ReviewNotes({ version, compared, range, aligned, manual, folder, onLoca
   </section>;
 }
 
-function ReviewSession({ folder, version, versions, firstFrame, revision }) {
+function ReviewSession({ folder, version, versions, firstFrame, targetSeconds, revision }) {
+  const raw = version.kind === "shot-review";
+  const targetTime = raw && Number.isFinite(targetSeconds) && targetSeconds >= 0 && Number.isSafeInteger(version.durationMs)
+    ? Math.min(version.durationMs - 1, Math.floor(targetSeconds * 1000)) : null;
   const [comparisonId, setComparisonId] = useState(version.baseSha256 || "");
-  const [start, setStart] = useState(String(firstFrame ?? 0));
+  const [start, setStart] = useState(raw ? shotClock(targetTime ?? 0) : String(firstFrame ?? 0));
   const [last, setLast] = useState("");
   const [manualTime, setManualTime] = useState("");
   const [manual, setManual] = useState(null);
   const [notice, setNotice] = useState("");
+  const [findingId, setFindingId] = useState(null);
   const watchedRef = useRef(null);
   const compareRef = useRef(null);
+  const draftRef = useRef(null);
   const clip = useRef(null);
   const timer = useRef(null);
-  const listed = versions.some(v => v.sha256 === comparisonId);
+  const comparisonVersions = versions.filter(v => v.kind !== "shot-review" && v.sha256 !== version.sha256);
+  const listed = comparisonVersions.some(v => v.sha256 === comparisonId);
+  const rawComparisonRequested = versions.some(v => v.kind === "shot-review" && v.sha256 === comparisonId);
   const baseUrl = API + "/" + encodeURIComponent(folder.id);
   const detail = useResource(listed ? baseUrl + "/versions/" + comparisonId : "", revision);
-  const compared = verifiedVersion(detail, comparisonId, folder.id);
-  const range = selectedRange(start, last, version);
+  const unsupportedComparison = rawComparisonRequested || detail.data?.kind === "shot-review";
+  const compared = unsupportedComparison ? null : verifiedVersion(detail, comparisonId, folder.id);
+  const range = raw ? shotTimeRange(start, last, version) : selectedRange(start, last, version);
   const aligned = comparisonRange(version, compared, range, manual);
   const playbackRange = comparisonPreview(version, compared, range, manual);
   const sameGrid = sameProgramGrid(version, compared);
   const directParent = compared && compared.sha256 === version.baseSha256;
+  const finding = version.shotReview?.observations.find(item => item.id === findingId);
 
   function stopClip() {
     clip.current = null;
@@ -253,11 +288,15 @@ function ReviewSession({ folder, version, versions, firstFrame, revision }) {
   }
   async function playClip(media, selection, target) {
     if (!media || !selection || !hasFrameGrid(target)) return;
+    return playBounds(media, previewWindow(selection, target));
+  }
+  async function playBounds(media, bounds) {
+    if (!media) return;
     stopMedia(); setNotice("");
-    const bounds = previewWindow(selection, target);
     const current = { media, end: bounds.end };
     try {
       media.currentTime = bounds.start;
+      media.playbackRate = 1;
       media.muted = false;
       if (media.volume === 0) media.volume = 1;
       clip.current = current;
@@ -267,19 +306,50 @@ function ReviewSession({ folder, version, versions, firstFrame, revision }) {
       if (clip.current === current) { stopClip(); setNotice("片段无法播放，请检查媒体文件或浏览器声音权限。"); }
     }
   }
+  function setSelection(interval, at) {
+    stopMedia();
+    setStart(raw ? shotClock(interval.startMs) : String(interval.startFrame));
+    setLast(raw ? shotClock(interval.endMs) : interval.endFrame === interval.startFrame + 1 ? "" : String(interval.endFrame - 1));
+    if (watchedRef.current) watchedRef.current.currentTime = at;
+    setNotice("");
+  }
+  function linkFinding(item) {
+    const interval = raw ? item.window : shotWindowRange(item.window, version);
+    if (!interval) return;
+    setFindingId(item.id);
+    setSelection(interval, item.window.startMs / 1000);
+    draftRef.current?.focus();
+  }
+  function playFinding(window) {
+    const media = watchedRef.current;
+    if (!media) return;
+    media.scrollIntoView({ block: "nearest" });
+    return playBounds(media, { start: window.startMs / 1000, end: window.endMs / 1000 });
+  }
   function capture() {
     const media = watchedRef.current;
+    if (raw && media?.readyState >= 1 && Number.isFinite(media.currentTime)) {
+      setStart(shotClock(Math.min(version.durationMs - 1, Math.floor(media.currentTime * 1000))));
+      setLast(""); setNotice(""); return;
+    }
     const frame = media?.readyState >= 1 ? playbackFrame(media.currentTime, version) : null;
     if (frame === null) { setNotice("观看版尚未就绪"); return; }
     setStart(String(frame)); setLast(""); setNotice("");
   }
   function locate(note) {
     stopMedia();
-    if (note.watchedEvidenceSha && note.watchedEvidenceSha !== (version.evidenceSha256 || version.timelineFingerprint)) {
+    if ((note.watchedEvidenceSha && note.watchedEvidenceSha !== (version.evidenceSha256 || version.timelineFingerprint))
+      || !matchesShotReview(note.shotReview, version)) {
       setNotice("此意见引用的剪辑凭据已经变化，先核对原意见导出的区间。");
       return;
     }
-    setStart(String(note.startFrame)); setLast(note.endFrame === note.startFrame + 1 ? "" : String(note.endFrame - 1));
+    setFindingId(null);
+    if (raw) {
+      if (!note.sourceWindow) { setNotice("这条旧意见缺少片内时间区间。"); return; }
+      setSelection(note.sourceWindow, note.sourceWindow.startMs / 1000);
+      return;
+    }
+    setSelection(note, note.startFrame / version.fps);
     setManual(null); setManualTime("");
     // Reopening a note must not project today's selected cut onto a historical comparison.
     setComparisonId(note.comparisonSha || "");
@@ -289,8 +359,6 @@ function ReviewSession({ folder, version, versions, firstFrame, revision }) {
         watchedEvidenceSha: note.watchedEvidenceSha, comparisonEvidenceSha: note.comparisonEvidenceSha });
       setManualTime(String(note.comparisonRange.startFrame));
     }
-    if (watchedRef.current) watchedRef.current.currentTime = note.startFrame / version.fps;
-    setNotice("");
   }
   function assignAnchor(f) {
     if (range && f !== null) {
@@ -308,30 +376,39 @@ function ReviewSession({ folder, version, versions, firstFrame, revision }) {
     setNotice("该版本的媒体无法播放，请刷新并重新核验文件。");
   };
   return <section className="dr-session" aria-label="版本审片">
-    <div className="dr-revision-bar">
+    {!raw && <div className="dr-revision-bar">
       <label>对照版本<select value={comparisonId} onChange={e => chooseComparison(e.target.value)}>
         <option value="">仅看当前版本</option>
-        {comparisonId && !listed && <option value={comparisonId}>目录中缺少此底版 · {shortHash(comparisonId)}</option>}
-        {versions.filter(v => v.sha256 !== version.sha256).map(v => <option value={v.sha256} key={v.sha256}>{v.title}{v.sha256 === version.baseSha256 ? "（凭据底版）" : ""}</option>)}
+        {comparisonId && !listed && <option value={comparisonId}>{rawComparisonRequested ? "逐镜原片" : "目录中缺少此底版"} · {shortHash(comparisonId)}</option>}
+        {comparisonVersions.map(v => <option value={v.sha256} key={v.sha256}>{v.title}{v.sha256 === version.baseSha256 ? "（凭据底版）" : ""}</option>)}
       </select></label>
       <span>底版指纹 <code>{shortHash(version.baseSha256)}</code></span>
-    </div>
+    </div>}
     <div className="dr-players">
       <MediaPanel label="观看版" version={version} mediaRef={watchedRef} onPlay={played} onPause={ended} onFailure={failed}
-        onReady={event => { if (firstFrame != null && hasFrameGrid(version)) event.currentTarget.currentTime = firstFrame / version.fps; }} />
+        onReady={event => {
+          if (raw && targetTime !== null) event.currentTarget.currentTime = targetTime / 1000;
+          else if (!raw && firstFrame != null && hasFrameGrid(version)) event.currentTarget.currentTime = firstFrame / version.fps;
+        }} />
       {compared && <MediaPanel label={directParent ? "底版" : "对照版"} key={compared.sha256} version={compared}
         mediaRef={compareRef} onPlay={played} onPause={ended} onFailure={failed} />}
     </div>
     {detail.loading && <p role="status">正在核验对照版文件…</p>}
-    {(detail.error || (detail.data && !compared)) && <p role="alert">{detail.error || "对照版身份核验失败"}</p>}
+    {unsupportedComparison ? <p role="status">请在「观看版本」中单独打开逐镜原片，按片内时间回看。</p>
+      : (detail.error || (detail.data && !compared)) && <p role="alert">{detail.error || "对照版身份核验失败"}</p>}
     <div className="dr-workspace"><div>
       <section className="dr-cues"><h3>标记时间码</h3>
-        <div className="dr-field-row"><label>起点 · 时间码或帧号<input value={start} placeholder="4:07.000 或 5928" onChange={e => setStart(e.target.value)} /></label>
-          <label>末帧 · 可选<input value={last} placeholder="单帧留空" onChange={e => setLast(e.target.value)} /></label></div>
-        <div className="dr-actions"><button type="button" onClick={capture}>取观看版当前帧</button>
-          <button type="button" disabled={!range} onClick={() => { stopMedia(); if (watchedRef.current) watchedRef.current.currentTime = range.startFrame / version.fps; }}>定位到起点</button></div>
-        {range ? <p className="dr-location">节目帧 <code>{spanLabel(range.startFrame, range.endFrame)}</code> · {frameClock(range.startFrame, version.fps)} · {version.fps} fps</p> :
-          <p role="status">{hasFrameGrid(version) ? "请输入有效时间码或帧号，末帧须位于起点之后或同一帧。" : "缺少已核验的帧率或总帧数。"}</p>}
+        <div className="dr-field-row"><label>{raw ? "起点 · 原片时间码" : "起点 · 时间码或帧号"}
+          <input value={start} placeholder={raw ? "0:01.083 或 1.083" : "4:07.000 或 5928"} onChange={e => setStart(e.target.value)} /></label>
+          <label>{raw ? "终点 · 可选（不含）" : "末帧 · 可选"}
+            <input value={last} placeholder={raw ? "点标记留空" : "单帧留空"} onChange={e => setLast(e.target.value)} /></label></div>
+        <div className="dr-actions"><button type="button" onClick={capture}>{raw ? "取原片当前位置" : "取观看版当前帧"}</button>
+          <button type="button" disabled={!range} onClick={() => { stopMedia(); if (watchedRef.current) watchedRef.current.currentTime =
+            raw ? range.startMs / 1000 : range.startFrame / version.fps; }}>定位到起点</button></div>
+        {!range ? <p role="status">{raw ? "请输入有效的片内时间，终点须位于起点之后。"
+          : hasFrameGrid(version) ? "请输入有效时间码或帧号，末帧须位于起点之后或同一帧。" : "缺少已核验的帧率或总帧数。"}</p>
+          : raw ? <p className="dr-location">原片时间 <code>{shotClock(range.startMs)}–{shotClock(range.endMs)}</code></p>
+          : <p className="dr-location">节目帧 <code>{spanLabel(range.startFrame, range.endFrame)}</code> · {frameClock(range.startFrame, version.fps)} · {version.fps} fps</p>}
         {compared && <div className="dr-manual"><p>{aligned ? "已人工确认两版选段的对应位置。" :
           sameGrid ? "同节目时码（场景待确认）。可先试听，再确认场景位置。" : "请在对照版指定与观看版选段对应的起始帧。"}</p>
           <label>对照版对应位置<input value={manualTime} placeholder="时间码或帧号" onChange={e => { setManualTime(e.target.value); setManual(null); }} /></label>
@@ -339,20 +416,23 @@ function ReviewSession({ folder, version, versions, firstFrame, revision }) {
           {sameGrid && <button type="button" disabled={!range} onClick={() => assignAnchor(range.startFrame)}>确认场景对应于同一节目时码</button>}
           {aligned?.method === "manual" && <p>手动对应至对照版第 {aligned.startFrame} 帧</p>}
           {manual && !aligned && <p>选段、凭据或对应位置已变化，请重新对齐。</p>}</div>}
-        <div className="dr-actions"><button type="button" disabled={!range} onClick={() => playClip(watchedRef.current, range, version)}>观看版原声回放</button>
+        <div className="dr-actions"><button type="button" disabled={!range}
+          onClick={() => raw ? playFinding(range) : playClip(watchedRef.current, range, version)}>观看版原声回放</button>
           {compared && <button type="button" disabled={!playbackRange} onClick={() => playClip(compareRef.current, playbackRange, compared)}>对照版原声回放</button>}</div>
-        <small>回放包含选段前后各两秒，至片头片尾为止。</small>
+        {!raw && <small>回放包含选段前后各两秒，至片头片尾为止。</small>}
         {typeof version.audioMatch === "boolean" && <p>剪辑凭据报告底版音轨{version.audioEvidence === "decoded_and_packets" ? "解码与音频包" : "解码"}比对
           {version.audioMatch ? "一致" : "存在差异"}</p>}
         {notice && <p role="status">{notice}</p>}
       </section>
+      {version.shotReview && <DirectorShotReview version={version} onLink={linkFinding} onPlay={playFinding} />}
       {edits && <details><summary>全片变动区间 · {edits.changedSections.length} 段</summary>
         {edits.changedSections.length ? <ul>{edits.changedSections.map((section, i) => <li key={i}>
           {sectionNames[section.kind]} · 节目帧 {spanLabel(section.startFrame, section.endFrame)} · {section.source} · {shortHash(section.sourceSha256)}
         </li>)}</ul> : <p>剪辑凭据没有列出创意修改或重编码衔接区间。</p>}</details>}
-      <Evidence version={version} range={range} />
+      {version.kind !== "shot-review" && <Evidence version={version} range={range} />}
       {compared && aligned && <details><summary>对照版选段来源</summary><Evidence version={compared} range={aligned} /></details>}
-    </div><ReviewNotes folder={folder} version={version} compared={compared} range={range} aligned={aligned} manual={manual} onLocate={locate} /></div>
+    </div><ReviewNotes folder={folder} version={version} compared={compared} range={range} aligned={aligned} manual={manual} onLocate={locate}
+      finding={finding} onUnlink={() => setFindingId(null)} draftRef={draftRef} /></div>
   </section>;
 }
 
@@ -364,7 +444,7 @@ function FolderReview({ folder, targetSha, targetFrame, targetSeconds, revision 
   const requested = selected ?? (targetSha || remembered(folder.id));
   const sha = versions.some(v => v.sha256 === requested) ? requested : "";
   const result = useResource(sha ? path + "/" + sha : "", revision);
-  const version = verifiedVersion(result, sha, folder.id);
+  const version = verifiedVersion(result, sha, folder.id, true);
   const firstFrame = version && sha === targetSha
     ? targetSeconds != null ? playbackFrame(targetSeconds, version) : readFrame(targetFrame, version)
     : null;
@@ -375,11 +455,13 @@ function FolderReview({ folder, targetSha, targetFrame, targetSeconds, revision 
       <option value="">选择要审看的版本</option>
       {versions.map(v => <option key={v.sha256} value={v.sha256}>{v.title}</option>)}</select></label>
     {requested && !sha && <p role="status">当前目录没有所选版本 {shortHash(requested)}，可以切换目录或另选版本。</p>}
-    {!versions.length && <p>目录中没有可读取的成片与版本凭据。</p>}
+    {!versions.length && <p>目录中没有可读取的审片凭据。</p>}
     {list.data?.warnings?.length > 0 && <details><summary>读取提示（{list.data.warnings.length}）</summary><ul>{list.data.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></details>}
     {result.loading && <p role="status">正在核验观看版文件…</p>}
     {(result.error || (result.data && !version)) && <p role="alert">{result.error || "观看版身份核验失败"}</p>}
-    {version && <ReviewSession key={version.sha256} folder={folder} version={version} firstFrame={firstFrame} versions={versions} revision={revision} />}
+    {version?.mediaUrl && <ReviewSession key={version.sha256} folder={folder} version={version} firstFrame={firstFrame}
+      targetSeconds={sha === targetSha ? targetSeconds : null} versions={versions} revision={revision} />}
+    {version && !version.mediaUrl && <DirectorShotReview version={version} />}
   </>;
 }
 
@@ -406,11 +488,11 @@ export function DirectorReview({ initialSha, initialSeconds }) {
   }
   return <section className="director-review" aria-label="导演时间码审片">
     <div className="dr-header"><h2>导演审片</h2><div className="dr-actions"><button type="button" disabled={opening || Boolean(list.error)} onClick={chooseDirectory}>
-      {opening ? "等待选择目录…" : "选择成片目录"}</button><button type="button" onClick={() => { setError(""); setChosen(null); setRevision(v => v + 1); }}>刷新</button></div></div>
+      {opening ? "等待选择目录…" : "选择审片目录"}</button><button type="button" onClick={() => { setError(""); setChosen(null); setRevision(v => v + 1); }}>刷新</button></div></div>
     {(list.error || error) && <p role="alert">{error || list.error}</p>}
-    {list.loading && <p role="status">正在读取成片目录…</p>}
-    {list.data && !folders.length && <p>请选择含成片和剪辑凭据的本机目录。</p>}
-    {folders.length > 0 && <label className="dr-select">成片目录<select value={folder?.id || ""} onChange={e => { setChosen(null); setFolderId(e.target.value); remember("folder", e.target.value); }}>
+    {list.loading && <p role="status">正在读取审片目录…</p>}
+    {list.data && !folders.length && <p>请选择包含视频和审片凭据的本机目录。</p>}
+    {folders.length > 0 && <label className="dr-select">审片目录<select value={folder?.id || ""} onChange={e => { setChosen(null); setFolderId(e.target.value); remember("folder", e.target.value); }}>
       {!folder && <option value="">选择已打开的目录</option>}{folders.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}</select></label>}
     {folder && <FolderReview key={folder.id + ":" + (targetSha || "") + ":" + (initialSeconds ?? "")} folder={folder} targetSha={targetSha}
       targetFrame={query.get("reviewFrame")} targetSeconds={initialSha ? initialSeconds : null} revision={revision} />}

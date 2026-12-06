@@ -837,6 +837,13 @@ Focused verification：`tests/test_planning_video_planner.py`、`tests/test_shot
 SHA 分条保存，供人工复看和导出。正式修订、激活与验收仍经各自的 Production owner。
 对应检查见 `test_director_review_timeline.py`、`director-review-api.test.mjs` 和 `director-review-ui.test.mjs`。
 
+逐镜问题沿同一入口读取 `.shot-review.json` 和所引用的目录内原始凭据。
+`director-shot-review-contract.mjs` 校验范围与来源，`director-review-api.mjs` 重验原报告摘要和
+原片字节。原片使用片内毫秒，封存的成片继续使用节目帧。声画观察、转写和同镜采用记录按来源显示。
+缺失原片的历史记录可查阅，媒体地址和新增原片裁决要求当前字节可核对。结构化审片经已有
+`SalvageReview` 或封存的 `QaPolicy` 导出供浏览。导出材料供剪辑交接，Production 审查与状态写入归原 owner。
+使用方式和证据格式见 [Director Shot Review](director-shot-review.md)。
+
 `provider_console_preparation.py` 只读观察既有 runs 扫描范围内 `references/` 的 PNG/JPEG/WebP，
 最多 6 组、每组 16 张、单文件 16 MiB／总读取 64 MiB；按文件时间排序，目录名仅作定位。
 它不读取任意 JSON/Prompt/凭据，不创建 Project/Manifest，不推断 Shot 绑定或生成状态。
