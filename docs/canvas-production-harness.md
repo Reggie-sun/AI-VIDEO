@@ -276,6 +276,8 @@ rich remote/local H3 编译器将同一表演方向机械转为原生文字。pr
 
 普通 Seedance authored binding 与 preserved-source 独立：新普通 binding 预先选择 `seedance-video-compiler/4` 的 target/stack，保留最终正文原字节；v1/v2 自动 prose 与既有 v2/v3 source 路线不被偷偷升级。对每个当前人物及 beat，在 selected QA 的 `RequirementExpression.intent_paths`、`native_text` 中编写精简职责；需要消除多路径/多片段歧义时填写可选 `native_text_mapping={contract_version: "native-text-mapping/1", intent_sha256, bindings: [{intent_path, fragment_indices}]}`。`intent_sha256` 由 QA 作者取当前 `canonical_sha256(generation_intent.model_dump(mode="json"))`；intent 修订后重新审查并封存 QA，runtime 不自动刷新。每条映射只指向同一条 QA 的非空片段和具体 canonical intent 叶子；片段可共同承担明确列出的相关字段。完整 deterministic 表演段落实际存在时仍可使用，但普通精简 binding 不要求整块模板文字。
 
+即梦（Jimeng）最终正文要求（2026-12-24）：旧行为在缺少 `native_text_mapping` 时会无提示退回共享自动格式（英文字段标签拼接正文），且成稿路径拒绝声明了 `TYPED_HASH` 因果端点的承接镜头。新行为要求即梦新请求必须在 `generation_recipe.expressions.native_text_mapping` 中绑定作者最终正文；缺失映射或把自动拼接格式当作正文时，在 `compile_new_request`、新 `GenerationDecisionExecutionBinding` 封存以及 `preview`/`submit` 前直接拒绝（分别返回 `PROMPT_EXPRESSION_UNSUPPORTED` 或不可重试的 `VIDEO_REQUEST_INVALID`，不触发上传）。承接镜头现可使用作者成稿，前提是现有 owner 签发的每条 `target_open` 与本镜 `close_causal_facts` 事实在最终正文中原文出现；缺项按维度路径拒绝，不自动补写。已封存历史请求仍可逐字节 reopen/replay，已提交任务的恢复、轮询、取回与结算不受影响。收益：不再把内部合同字段清单误发给模型，承接镜头也能全程使用中文成稿。
+
 author/revise 后实际对照 canonical directions → selected QA → 最终 native 正文，检查人物区别、动机、阶段、反应与终态有无丢失。旧 prose 的 `expressed_control_paths`、笼统父路径或“自然一些”不能免除这些职责。映射核验 request/intent/QA identity、叶子和 exact 片段；等义是否成立、有无正反矛盾由作者语义审查，程序不做 NLP 判断。不得以删人物、改 offscreen、移除 required finding 或降为 diagnostic 补覆盖；缺口回到输入层修订，不让编译器补写、截断或塞回长模板。500 字等建议不构成新的硬上限。
 
 `preflight.performance_control` 与 `prepare.reference_control.performance_control` 展示逐人物参数、缺项、

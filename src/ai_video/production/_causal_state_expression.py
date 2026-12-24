@@ -90,8 +90,7 @@ def native_recipe_expression_view(recipe, requirement, expressed_control_paths):
     return recipe
 
 
-def causal_endpoint_text(requirement, provider_bound, *, endpoint, opening_expression=None,
-                         language="en"):
+def causal_endpoint_facts(requirement, provider_bound, *, endpoint, opening_expression=None):
     """Separate opening authority from independently authored current closing."""
     from ai_video.production._shot_router_contracts import ProviderBoundVideoRequest
     from ai_video.production.video_requirement import ProviderNeutralVideoRequirement
@@ -109,10 +108,23 @@ def causal_endpoint_text(requirement, provider_bound, *, endpoint, opening_expre
     if endpoint == "open_state":
         if type(opening_expression) is not VerifiedCausalOpeningExpression:
             raise ValueError("opening requires its sequence-issued evidence")
-        facts = opening_expression.opening_facts(requirement, bound)
-    else:
-        facts = current_close_facts(requirement)
-    return render_causal_facts(facts, language=language)
+        return opening_expression.opening_facts(requirement, bound)
+    return current_close_facts(requirement)
+
+
+def causal_endpoint_text(requirement, provider_bound, *, endpoint, opening_expression=None,
+                         language="en"):
+    return render_causal_facts(causal_endpoint_facts(requirement, provider_bound, endpoint=endpoint,
+        opening_expression=opening_expression), language=language)
+
+
+def states_causal_facts(native_prompt, facts, *, language="en", provider_name=None):
+    """An automatic grammar writes one labelled block; authored text quotes each fact."""
+    from ai_video.production.jimeng_authored_prompt import JIMENG_AUTHORED_GRAMMARS
+
+    if native_prompt.grammar_contract in JIMENG_AUTHORED_GRAMMARS and provider_name == "jimeng":
+        return all(fact in native_prompt.prompt_text for _, fact in facts)
+    return render_causal_facts(facts, language=language) in native_prompt.prompt_text
 
 
 def close_evaluation_measurement(rule, requirement):

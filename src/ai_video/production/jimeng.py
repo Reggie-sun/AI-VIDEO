@@ -14,6 +14,9 @@ from typing import BinaryIO, Protocol
 
 from ai_video.errors import AiVideoError, ErrorCode
 from ai_video.production.hashing import canonical_sha256
+from ai_video.production.jimeng_authored_prompt import (
+    FINAL_TEXT_PATH, is_automatic_prose, lacks_authored_text, missing_authored_text_error,
+)
 from ai_video.production.jimeng_contracts import (
     JIMENG_ORIGIN, JIMENG_PROVIDER, JimengDispatchIntent,
     JimengCanvasSnapshot, JimengMaterial, JimengProfile, JimengSubmitNotDispatched,
@@ -21,7 +24,9 @@ from ai_video.production.jimeng_contracts import (
 from ai_video.production.jimeng_models import (
     JIMENG_INPUT_MODE_SPECS, JIMENG_MODEL_SPECS,
 )
-from ai_video.production.jimeng_prompt import compile_jimeng_native_prompt, find_shot_timing_overrun
+from ai_video.production.jimeng_prompt import (
+    _unsupported, compile_jimeng_native_prompt, find_shot_timing_overrun,
+)
 from ai_video.production.minimax_h3 import _consume_permit, _permit_is_valid
 from ai_video.production.paid_provider import (
     JimengAcceptedEffectProof, PaidProviderCallPreview, PaidProviderEgressItem,
@@ -125,6 +130,8 @@ def _validated_resource(resource: Mapping[str, object], intent: JimengDispatchIn
 class JimengVideoProvider:
     """Explicitly injected P8 adapter; no automatic provider selection."""
 
+    causal_expression_grammar = "remote-video-prose-v1"
+
     def __init__(self, *, profile: JimengProfile, transport: JimengTransport,
                  reference_resolver: Callable, committer,
                  now: Callable[[], datetime] | None = None):
@@ -183,6 +190,13 @@ class JimengVideoProvider:
             output_recovery_strategy=VideoOutputRecoveryStrategy.REQUERY_BY_EFFECT_ID,
         )
         return VideoProviderCapabilities.create(provider_name=JIMENG_PROVIDER, variants=(variant,))
+
+    def compile_new_request(self, provider_bound, requirement, *, continuity_expression=None):
+        """Fresh preparation needs authored final text; exact replay uses compile_request."""
+        if (requirement.target_shot.preserved_source_expression is None
+                and lacks_authored_text(provider_bound, requirement.target_shot.intent)):
+            return _unsupported(provider_bound, FINAL_TEXT_PATH)
+        return self.compile_request(provider_bound, requirement, continuity_expression=continuity_expression)
 
     def compile_request(self, provider_bound, requirement, *, continuity_expression=None):
         from ai_video.production.video_compiler import (
@@ -331,6 +345,8 @@ class JimengVideoProvider:
 
     def preview(self, request):
         egress_items = self.egress_items(request)
+        if is_automatic_prose(request.prompt_text):
+            raise missing_authored_text_error()
         duration_seconds = self._profile.duration_seconds
         overrun = find_shot_timing_overrun(request.prompt_text, duration_seconds)
         if overrun is not None:

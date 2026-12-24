@@ -457,28 +457,10 @@ def test_dispatch_materials_remain_bound_to_resolved_request():
     assert not dispatch_matches_request(altered, request)
 
 
-@pytest.mark.parametrize("lose_response,missing", [
-    (False, None), (False, "dispatch"), (False, "canvas"),
-    (False, "tampered_dispatch"), (False, "tampered_canvas"),
-    (True, None), (True, "settled"), (True, "canvas"),
-    (True, "tampered_canvas"),
-    (True, "dispatch"), (True, "prior_receipt"), (True, "base_budget"),
-    (True, "tampered_unknown_dispatch"),
-    (False, "abandoned_intent"),
-    (False, "standard_recover_abandoned"),
-    (False, "abandoned_no_dispatch"),
-    (False, "standard_recover_no_dispatch"),
-    (False, "tampered_unknown_canvas"),
-    (False, "failed_task"), (True, "failed_task"),
-    (False, "pre_native_failure"), (False, "unknown_status"),
-    (False, "missing_vid"), (True, "concurrent_recovery"),
-])
-@pytest.mark.parametrize("model_id", [row[0] for row in MODEL_CASES])
-def test_standard_production_service_owns_paid_submit_and_reopen(tmp_path, monkeypatch, lose_response, missing, model_id):
+def durable_case(root, monkeypatch, *, model_id="seedance_2.5", authored=True):
+    """A real project with one prepared request and its paid authorization; nothing started."""
     from production_remote_generation_factory import prepare_remote_generation
-    from ai_video.production.project import load_production_project
     from ai_video.production.state_commit import ProductionStateCommitter
-    from ai_video.production.video_generation import VideoGenerationService
 
     provider, request, _, _, _, _, browser, _, raw = setup()
     original = request.activation_scope.request
@@ -502,12 +484,11 @@ def test_standard_production_service_owns_paid_submit_and_reopen(tmp_path, monke
                             "image_bindings": original.image_bindings,
                             "media_bindings": (),
                             "prompt_text": "The room reference {{image:0}}"})
-    prepared = prepare_remote_generation(root=tmp_path, provider=provider,
+    prepared = prepare_remote_generation(root=root, provider=provider,
         request=image_only, compiler_id=provider._profile.compiler_id,
         compiler_version="1", input_bytes={"image-a": raw["image-a"]},
-        requirement_timing_mode="content_driven")
+        requirement_timing_mode="content_driven", authored=authored)
     resolved = prepared.resolved_request
-    video_preview = provider.preview(resolved)
     paid = PaidProviderCallPreview.create(attempt_id="attempt-jimeng-1",
         operation="video_generation", provider_kind="jimeng", model_id=model_id,
         request_fingerprint=resolved.resolved_generation_hash,
@@ -528,9 +509,37 @@ def test_standard_production_service_owns_paid_submit_and_reopen(tmp_path, monke
         live_test_authorized=True, live_authorization_receipt_id="live-jimeng",
         issued_at=NOW - timedelta(minutes=1), expires_at=NOW + timedelta(minutes=10),
         max_submit_count=1)
-    committer = ProductionStateCommitter(tmp_path, paid_provider_authorizer=lambda _: auth,
+    committer = ProductionStateCommitter(root, paid_provider_authorizer=lambda _: auth,
                                          paid_provider_clock=lambda: NOW)
     provider._committer = committer
+    return provider, browser, prepared, paid, auth, committer
+
+
+@pytest.mark.parametrize("lose_response,missing", [
+    (False, None), (False, "dispatch"), (False, "canvas"),
+    (False, "tampered_dispatch"), (False, "tampered_canvas"),
+    (True, None), (True, "settled"), (True, "canvas"),
+    (True, "tampered_canvas"),
+    (True, "dispatch"), (True, "prior_receipt"), (True, "base_budget"),
+    (True, "tampered_unknown_dispatch"),
+    (False, "abandoned_intent"),
+    (False, "standard_recover_abandoned"),
+    (False, "abandoned_no_dispatch"),
+    (False, "standard_recover_no_dispatch"),
+    (False, "tampered_unknown_canvas"),
+    (False, "failed_task"), (True, "failed_task"),
+    (False, "pre_native_failure"), (False, "unknown_status"),
+    (False, "missing_vid"), (True, "concurrent_recovery"),
+])
+@pytest.mark.parametrize("model_id", [row[0] for row in MODEL_CASES])
+def test_standard_production_service_owns_paid_submit_and_reopen(tmp_path, monkeypatch, lose_response, missing, model_id):
+    from ai_video.production.project import load_production_project
+    from ai_video.production.state_commit import ProductionStateCommitter
+    from ai_video.production.video_generation import VideoGenerationService
+
+    provider, browser, prepared, paid, auth, committer = durable_case(tmp_path, monkeypatch, model_id=model_id)
+    resolved = prepared.resolved_request
+    video_preview = provider.preview(resolved)
     browser.fail_after_admit = lose_response
     if missing == "failed_task":
         browser.status = 1001

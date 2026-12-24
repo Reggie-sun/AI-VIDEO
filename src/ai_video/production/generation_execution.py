@@ -608,7 +608,13 @@ class GenerationDecisionExecutionBinding(StrictModel):
     @staticmethod
     def _require_fresh_seedance_expression(*, projection, inputs, decision, compiled_request,
                                             continuity_routing=None, source_project=None):
+        """Seedance and Jimeng: a new seal carries the author's own final text."""
         bound = decision.routing.provider_bound_request if decision.routing is not None else None
+        if (bound is not None and bound.provider_name == "jimeng") or compiled_request.provider_name == "jimeng":
+            from ai_video.production.jimeng_authored_prompt import lacks_authored_text, missing_authored_text_error
+
+            if bound is None or lacks_authored_text(bound, compiled_request.prompt_text):
+                raise missing_authored_text_error()
         if bound is None or bound.provider_name != "seedance":
             return
         from ai_video.production.performance_authoring import require_performance_authoring
@@ -652,7 +658,7 @@ class GenerationDecisionExecutionBinding(StrictModel):
         only this generation's request receipt; do not traverse old history.
         """
         request = self.compiled_request
-        if request.provider_name != "seedance":
+        if request.provider_name not in {"seedance", "jimeng"}:
             return
         states = [attempt.video_generation_state for attempt in project.manifest.attempts
             if attempt.video_generation_state is not None
@@ -661,13 +667,13 @@ class GenerationDecisionExecutionBinding(StrictModel):
             from ai_video.production._video_project_reader import load_video_request_receipt
 
             if len(states) != 1:
-                raise ValueError("Seedance replay requires one exact durable generation")
+                raise ValueError("authored-text replay requires one exact durable generation")
             state = states[0]
             pointer = state.execution_binding
             if (pointer is None or pointer.binding_hash != self.binding_hash
                     or pointer.request_fingerprint != request.resolved_generation_hash
                     or load_video_request_receipt(project.root, state.request) != request):
-                raise ValueError("Seedance replay requires its Manifest-owned request and binding")
+                raise ValueError("authored-text replay requires its Manifest-owned request and binding")
             return
         self._require_fresh_seedance_expression(projection=self.projection, inputs=self.inputs,
             decision=self.decision, compiled_request=request, continuity_routing=self.continuity_routing,

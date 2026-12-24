@@ -293,11 +293,15 @@ def test_normal_metaso_ref2va_native_body_hash_is_unchanged():
         "4e78bc70637ffdba99da736288776f5529fdfc2dc6dcd2da11af32c6ef849cbc")
 
 
-def metaso_canonical_fixture(tmp_path, monkeypatch, *, target_acceptance=False):
+def metaso_canonical_fixture(tmp_path, monkeypatch, *, target_acceptance=False, provider=None,
+                             compiler_id="metaso-h3-video-compiler", fps=24, frame_size=(512, 288),
+                             adapt_source=None):
     """Actual METASO metadata/compiler; scripted source lifecycle and QA only.
 
     Source bytes are the existing six-second audiovisual test fixture. No
     synthetic probe metadata, real Provider effects, or quality claim is used.
+    ``provider`` puts another adapter in METASO's place, with its compiler, fps
+    and frame size; ``adapt_source`` hands it the scripted source's effects.
     """
     from pathlib import Path
     import test_planning_sequence_continuity as s
@@ -313,11 +317,11 @@ def metaso_canonical_fixture(tmp_path, monkeypatch, *, target_acceptance=False):
     def forbidden(*args, **kwargs):
         pytest.fail("canonical pre-submit must not access credentials or transport")
 
-    profile = MetasoH3Profile(duration=6, resolution="768P", aspect_ratio="adaptive",
-        context_ir=True, cost_upper_bound_microunits=1)
-    provider = MetasoH3VideoProvider(profile=profile,
+    provider = provider or MetasoH3VideoProvider(profile=MetasoH3Profile(duration=6, resolution="768P",
+            aspect_ratio="adaptive", context_ir=True, cost_upper_bound_microunits=1),
         transport=SimpleNamespace(request=forbidden, stream=forbidden), credential=forbidden,
         reference_resolver=lambda b: load_production_project(tmp_path / "project.yaml").asset_paths[b.asset_id].read_bytes())
+    profile, variant = provider._profile, provider.capabilities().variants[0]
     original_runtime, original_planning, original_keyframe = e._runtime, s._planning, s._prepare_keyframe
     original_base = e.make_p8_video_generation_base
     fixture_media = Path(__file__).parent / "fixtures/ecommerce_job/vertical-6s-audio.mp4"
@@ -329,7 +333,7 @@ def metaso_canonical_fixture(tmp_path, monkeypatch, *, target_acceptance=False):
             **{n: getattr(intent, n) for n in type(intent).model_fields if n != "projection_hash"},
             "generation_intent": with_fixture_reference_planning(intent.generation_intent),
             "output_need": OutputNeed(timing_mode="content_driven", duration_seconds=6, geometry_policy="adaptive",
-                aspect_ratio="adaptive", fps=24, container_mime="video/mp4"), "audio_need": AudioNeed.REQUIRED})
+                aspect_ratio=profile.aspect_ratio, fps=fps, container_mime="video/mp4"), "audio_need": AudioNeed.REQUIRED})
         return VideoPlanningRequest.create(**{
             **{n: getattr(seed, n) for n in type(seed).model_fields if n != "request_content_hash"},
             "generation_intent": authored})
@@ -343,11 +347,11 @@ def metaso_canonical_fixture(tmp_path, monkeypatch, *, target_acceptance=False):
 
         inputs = original_base(root, **kwargs)
         loaded = inputs.project
-        raw = e._p7_png(512, 288)
+        raw = e._p7_png(*frame_size)
         digest = hashlib.sha256(raw).hexdigest()
         frame = loaded.registry.assets[0].model_copy(update={
             "artifact_path": Path(f"assets/files/{digest}.png"), "sha256": digest,
-            "size_bytes": len(raw), "width": 512, "height": 288, "mime_type": "image/png"})
+            "size_bytes": len(raw), "width": frame_size[0], "height": frame_size[1], "mime_type": "image/png"})
         registry = loaded.registry.model_copy(update={"assets": (frame, *loaded.registry.assets[1:]),
             "revision_id": "0" * 64, "content_hash": "0" * 64})
         digest = registry_semantic_sha256(registry)
@@ -386,7 +390,8 @@ def metaso_canonical_fixture(tmp_path, monkeypatch, *, target_acceptance=False):
         sealed = template.activation_scope.request
         source_request = VideoGenerationRequest.create(**{
             **{n: getattr(sealed, n) for n in type(sealed).model_fields if n != "request_input_hash"},
-            "provider_name": "metaso_h3", "provider_kind": "metaso_h3", "model_id": "MiniMax-H3",
+            "provider_name": provider.capabilities().provider_name,
+            "provider_kind": variant.provider_kind, "model_id": variant.model_id,
             "provider_profile": profile.pointer(), "output_requirement": profile.output(),
             "target_shot_id": target.shot_id, "target_shot_revision": target.revision,
             "target_shot_content_hash": target.content_hash,
@@ -397,14 +402,16 @@ def metaso_canonical_fixture(tmp_path, monkeypatch, *, target_acceptance=False):
                 asset_sha256=frame.sha256, mime_type=frame.mime_type, width=frame.width,
                 height=frame.height, size_bytes=frame.size_bytes),)})
         scripted = NativeFixtureVideoProvider(native_prompt_text="offline source compiler fixture",
-            compiler_id="metaso-h3-video-compiler", capabilities=provider.capabilities(),
+            compiler_id=compiler_id, capabilities=provider.capabilities(),
             artifact_bytes=fixture_media.read_bytes(), scenario=e.FakeVideoScenario(status_events=(e.VideoTaskState.SUCCEEDED,)))
         scripted.resolve = provider.resolve
+        if adapt_source is not None:
+            adapt_source(scripted, root)
         template = scripted.resolve(source_request)
         source_planning = s._fresh_source_planning(loaded, target, s.causal_changes())
         scripted._native_prompt_text = s._source_native_text(source_planning)
         prepared = prepare_generation_execution(project=loaded, provider=scripted, request=template,
-            task_id="metaso-scripted-source", compiler_id="metaso-h3-video-compiler", compiler_version="1",
+            task_id="metaso-scripted-source", compiler_id=compiler_id, compiler_version="1",
             planning_request=source_planning)
         return inputs, scripted, template, prepared.binding, *rest
 
@@ -412,7 +419,8 @@ def metaso_canonical_fixture(tmp_path, monkeypatch, *, target_acceptance=False):
     monkeypatch.setattr(e, "make_p8_video_generation_base", base)
     monkeypatch.setattr(e, "FIXTURE", fixture_media)
     monkeypatch.setattr(s, "_planning", planning)
-    monkeypatch.setattr(s, "_prepare_keyframe", lambda source: original_keyframe(source, width=512, height=288))
+    monkeypatch.setattr(s, "_prepare_keyframe", lambda source: original_keyframe(
+        source, width=frame_size[0], height=frame_size[1]))
     source = s._activated_source(tmp_path)
     if target_acceptance:
         from ai_video.production.hashing import seal_artifact
@@ -459,11 +467,11 @@ def metaso_canonical_fixture(tmp_path, monkeypatch, *, target_acceptance=False):
                 expected_manifest_revision=loaded.manifest.manifest_revision,
                 attempt_id="fixture-performance-qa",
             )
-    # Approve the scripted 512x288 keyframe bytes before its image lineage starts.
+    # Approve the scripted keyframe bytes before its image lineage starts.
     from tests.production_generation_execution_factory import approve_fixture_preview
     loaded = load_production_project(tmp_path / "project.yaml")
     hashes = sorted({asset.sha256 for asset in loaded.registry.assets} |
-                    {hashlib.sha256(e._p7_png(512, 288)).hexdigest()})
+                    {hashlib.sha256(e._p7_png(*frame_size)).hexdigest()})
     updated_inputs = approve_fixture_preview(inputs=replace(source["inputs"], project=loaded),
         identity_waivers=tuple({c for shot in loaded.shots for c in shot.character_ids}),
         preview_artifacts=[{"path": f"fixture/preview/{sha}.png", "sha256": sha,

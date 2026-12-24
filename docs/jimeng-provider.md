@@ -38,6 +38,8 @@
 
 原生 Prompt 的唯一模型适配 owner 为 `jimeng_prompt.compile_jimeng_native_prompt`：首次编译与共享 causal-state 重编译复用同一完整文法，不再把含参考 marker 的文本与纯 remote prose 比较。完整文本（包含标记）按 JavaScript UTF-16 长度服从 `JimengModelSpec`，不沿用其他 Provider 的 5000 字符默认值、不截断。
 
+即梦最终正文准入与承接镜头成稿（2026-12-24）：旧行为在缺少 `native_text_mapping` 时会无提示退回共享自动格式（英文字段标签拼接正文），且成稿路径拒绝带 `TYPED_HASH` 因果端点的承接镜头。新行为要求即梦新请求通过 `generation_recipe.expressions.native_text_mapping` 绑定作者最终正文；缺失映射或提交自动拼接正文会在 `compile_new_request`、新 `GenerationDecisionExecutionBinding` 封存（`PROMPT_EXPRESSION_UNSUPPORTED` / `VIDEO_REQUEST_INVALID`）以及 `preview`/`submit` 前（不可重试 `VIDEO_REQUEST_INVALID`，零上传）拒绝；自动拼接判定复用 `_remote_video_native_prompt.py` 中与生成器同源的固定标签表。声明 `TYPED_HASH` 的承接镜头现支持作者成稿，但必须将现有 owner 签发的每条 `target_open` 与本镜 `close_causal_facts` 事实原文写入最终正文，缺项按维度路径拒绝，且仅限 `JIMENG_AUTHORED_GRAMMARS` 白名单下的即梦请求使用。已封存历史自动格式请求仍可逐字节 reopen/replay；已提交任务的恢复、轮询、取回与结算不调用 `preview`，不受影响。本切片只改即梦，其他 Provider（`vidu`、`grok`、`minimax_h3`、`minimax_hailuo`、`metaso_h3`、Ark `seedance`）保持原样。收益：不再把内部合同字段清单误发给模型，承接镜头也能使用中文成稿。
+
 新生成的适配器编译和预览会核对编号镜头行中明确的输出区间。支持 `镜头 16 | 第二单元·计划00:17.6–00:20.5 |` 与 `Shot 16, [17.6–20.5 seconds]` 等形式，起点与终点须落在请求时长内。例中的 18 秒请求会在上传素材及提交之前被拒绝，诊断显示行号、超界时间与请求时长。对白中的时钟和正文中的源素材时间保留原文。历史请求的精确重开、轮询、下载与 recovery 沿已封存的请求和任务证据读取。
 
 Canvas 对 storyboard 中非首镜的新 planning request 要求明确 `boundary`：连续关系走已有 materialized sequence handoff 与 accepted-source owner；独立切镜显式写 `{"independent": true}`，不能同时声明连续性约束。缺失边界在 planning 前拒绝，不再默认为独立生成；非连续切镜不会被强制改成首尾帧。素材绑定仍不保证手部动作或空间连续，必须比较 exact 前镜末态、当前开场与正常速度剪接结果。

@@ -136,8 +136,9 @@ def compile_jimeng_native_prompt(
 ) -> Any:
     """Compile the selected exact model/mode into hash-bound native prose.
 
-    The sealed compiler ID chooses the Jimeng input mode. Text prose is built
-    by the shared remote grammar or explicitly QA-mapped final Shot text.
+    The sealed compiler ID chooses the Jimeng input mode. Text prose is the
+    explicitly QA-mapped final Shot text. Without one the shared remote grammar
+    rebuilds historical requests only; compile_new_request refuses it first.
     Canonical native markers are added only for mode 4. Length is checked once on the final JavaScript UTF-16
     string, including the explicit material markers.
     """
@@ -179,7 +180,9 @@ def compile_jimeng_native_prompt(
     ):
         return _unsupported(provider_bound, "selected_jimeng_mode_identity")
 
-    from ai_video.production.jimeng_authored_prompt import has_authored_text, compile_authored_text
+    from ai_video.production.jimeng_authored_prompt import (
+        AUTHORED_GRAMMAR_SUFFIX, compile_authored_text, has_authored_text,
+    )
 
     authored_final = has_authored_text(provider_bound)
     if authored_final:
@@ -265,7 +268,7 @@ def compile_jimeng_native_prompt(
         "multimodal": "jimeng-explicit-reference-v1",
     }[input_mode]
     if authored_final:
-        grammar = grammar.replace("-v1", "-authored-v2")
+        grammar = grammar.removesuffix("-v1") + AUTHORED_GRAMMAR_SUFFIX
     return ProviderNativePrompt(
         grammar_contract=grammar,
         prompt_text=prompt,

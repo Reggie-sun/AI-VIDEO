@@ -60,6 +60,24 @@ _DIALOGUE_LANGUAGE_NAMES = {
     "zh": "Chinese",
 }
 
+# Labels every automatic compile writes, whatever the intent. The prose below is
+# written from this table and is_automatic_prose() reads the same one.
+_FIXED_LABELS = (
+    "Performance trigger", "Visible response", "Gaze target", "Body behavior",
+    "Hand behavior", "Terminal performance state", "Visual medium", "Visual palette",
+    "Material treatment", "Prohibit visual drift", "Lighting source", "Lighting direction",
+    "Lighting exposure priority", "Lighting continuity",
+)
+
+
+def is_automatic_prose(text: str) -> bool:
+    """Whether the text is this module's field listing rather than authored prose.
+
+    A listing carries every fixed label. Requiring most of them ignores a stray
+    label in authored prose and still catches a lightly edited listing.
+    """
+    return 2 * sum(f"{label}: " in text for label in _FIXED_LABELS) > len(_FIXED_LABELS)
+
 
 def _state_text(state: object, path: str) -> tuple[str | None, tuple[str, ...]]:
     kind = getattr(state, "kind", None)
@@ -251,22 +269,16 @@ def compile_remote_video_prompt(
         controls.append("generation_intent.camera_endpoint.orientation_lock")
 
     sentences.extend(
-        (
-            f"Performance trigger: {performance.trigger}.",
-            f"Visible response: {performance.visible_response}.",
-            f"Gaze target: {performance.gaze_target}.",
-            f"Body behavior: {performance.body_behavior}.",
-            f"Hand behavior: {performance.hand_behavior}.",
-            f"Terminal performance state: {performance.terminal_performance_state}.",
-            f"Visual medium: {treatment.medium_look}.",
-            f"Visual palette: {treatment.palette}.",
-            f"Material treatment: {treatment.material_treatment}.",
-            "Prohibit visual drift: " + ", ".join(treatment.prohibited_visual_drift) + ".",
-            f"Lighting source: {lighting.motivated_source}.",
-            f"Lighting direction: {lighting.direction}.",
-            f"Lighting exposure priority: {lighting.exposure_priority}.",
-            f"Lighting continuity: {lighting.continuity_state}.",
-        )
+        f"{label}: {value}."
+        for label, value in zip(_FIXED_LABELS, (
+            performance.trigger, performance.visible_response,
+            performance.gaze_target, performance.body_behavior,
+            performance.hand_behavior, performance.terminal_performance_state,
+            treatment.medium_look, treatment.palette, treatment.material_treatment,
+            ", ".join(treatment.prohibited_visual_drift),
+            lighting.motivated_source, lighting.direction,
+            lighting.exposure_priority, lighting.continuity_state,
+        ), strict=True)
     )
     performance_direction = render_performance_direction(performance)
     if performance_direction:
@@ -399,4 +411,5 @@ __all__ = [
     "RemoteVideoPromptResult",
     "RemoteVideoPromptUnsupported",
     "compile_remote_video_prompt",
+    "is_automatic_prose",
 ]

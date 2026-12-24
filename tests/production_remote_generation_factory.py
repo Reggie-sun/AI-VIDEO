@@ -8,6 +8,7 @@ from ai_video.production.generation_decision import DecisionPolicy
 from ai_video.production.generation_feedback import (
     GenerationFeedbackOrchestrator, GenerationHistory, RegisteredGenerationTarget,
 )
+from ai_video.production.generation_recipe import RequirementExpression
 from ai_video.production.hashing import canonical_sha256, seal_artifact
 from ai_video.production.shot_router import AdapterCompilerContract
 from ai_video.production.video_requirement import (
@@ -119,9 +120,34 @@ def _register_remote_inputs(*, root, inputs, project, bindings, input_bytes, app
     return load_production_project(root / "project.yaml")
 
 
+def _activate_authored_text(*, root, project, intent):
+    """QA maps every approved intent value to the Shot's own wording: the final text."""
+    from test_generation_input_control import _sealed_acceptance
+    from test_jimeng_authored_prompt import _leaf_paths
+
+    policy, authored = project.qa_policy, intent.model_dump(mode="json")
+    paths = tuple(_leaf_paths(authored))
+    final_text = {"intent_paths": paths, "native_text": (project.shots[0].intent,),
+        "native_text_mapping": {"intent_sha256": canonical_sha256(authored),
+            "bindings": [{"intent_path": path, "fragment_indices": [0]} for path in paths]}}
+    rules = tuple(RequirementExpression.model_validate(
+        {**raw, **(final_text if raw["dimension"] == "character_performance" else {})})
+        for raw in policy.domain_acceptance.profile_payload["generation_requirements"])
+    ProductionStateCommitter(root).activate_qa_policy(
+        seal_artifact(policy.model_copy(update={"revision": policy.revision + 1,
+            "content_hash": "0" * 64, "domain_acceptance": _sealed_acceptance(rules)})),
+        expected_manifest_revision=project.manifest.manifest_revision,
+        attempt_id="activate-fixture-authored-text")
+    return load_production_project(root / "project.yaml")
+
+
 def prepare_remote_generation(*, root, provider, request, compiler_id, compiler_version="2", input_bytes=None,
-        requirement_timing_mode="fixed", performance_details=None):
-    """Author/activate the fixture Shot, then use the common production caller."""
+        requirement_timing_mode="fixed", performance_details=None, authored=False):
+    """Author/activate the fixture Shot, then use the common production caller.
+
+    ``authored`` selects the Shot's own wording as the final text; without it the
+    adapter's automatic field listing is the only text there is.
+    """
     inputs = activate_generated_video_shot(
         root=root, inputs=make_p8_video_generation_base(root, schema_version="2.7"))
     project = inputs.project
@@ -173,6 +199,12 @@ def prepare_remote_generation(*, root, provider, request, compiler_id, compiler_
     intent = intent.model_copy(update={"reference_planning": intent.reference_planning.model_copy(update={
         "preview_approval": type(intent.reference_planning.preview_approval).model_validate(
             fixture_preview_approval_binding(approval))})})
+    if authored:
+        planning = intent.reference_planning
+        intent = intent.model_copy(update={"reference_planning": planning.model_copy(update={
+            "events": tuple(event.model_copy(update={"visual_state": shot.intent, "purpose": shot.intent})
+                            for event in planning.events)})})
+        project = _activate_authored_text(root=root, project=project, intent=intent)
     if request.mode is VideoGenerationMode.REFERENCE_TO_VIDEO:
         role = SemanticReferenceRole.SCENE
         image = request.image_bindings[0]
