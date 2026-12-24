@@ -170,6 +170,19 @@ python -m scripts.agent_harness verify-assembly \
 `assembly_review_tests` 验证该CLI与旧接点owner的正反例；单镜或同Shot内部镜头仍需原速审看，
 Shot级inventory不自动发现生成视频内部的所有摄影切镜。
 
+### Viewer-Plausibility Disqualifiers
+
+逐镜 Gate 与连续审看除核对 `must_happen` / 台词外，发现以下任一已确认穿帮即判 `FAIL`，**不得软化为“PASS 但有轻微瑕疵”**：
+
+- 跨切镜出现反物理空间瞬移或不可达动作（如站在过道直接触碰两米多高的门顶屏）；
+- 人物下半身焊死原地、持续不自然的伸颈/探头或僵尸式僵持；
+- 离场视线明显偏离下一镜声明的目标位置（如硬切门顶屏前未抬头回看该方向）；
+- 反应早于触发（如异常闪字尚未发生就提前指向或发问）；
+- 宣称行驶中的交通工具呈现完全静止画面且缺动态/声音线索；
+- 屏幕/招牌类后期贴字缺乏发光晕染、扫描线或玻璃反光融合，呈现明显漂浮贴纸感，或音频切点存在生硬干切截断。
+
+开发阶段在本地 HyperFrames 不可用（如 AppArmor `unshare` 限制）或做低分预览串联时，可使用 [scripts/draft_preview_assemble.py](../scripts/draft_preview_assemble.py)（输出明确标记 `UNACTIVATED_DRAFT_PREVIEW_NOT_HYPERFRAMES_MASTER` 与源/成片 SHA-256 provenance JSON，内置跨切点尾音桥接与 LED 发光/扫描线/玻璃反光融合叠加；绝不替代 HyperFrames / `ResolvedTimeline` Production 母版）。
+
 ## Regression Checks
 
 `python -m pytest -p no:cacheprovider tests/test_production_visual_quality.py

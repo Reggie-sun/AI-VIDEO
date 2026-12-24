@@ -65,6 +65,7 @@ runtime 为准；上游 capability snapshot、extension 偏好和 timestamp 示�
 - 拼接仍经 HyperFrames 与唯一 `ResolvedTimeline`，交付前必须执行 Harness `verify-assembly`，
   对照 exact 输出检查接点、重复动作与声音。单段认可不代替拼接审查；未通过只可按用户要求
   展示明确标注的未验证审看片。[Assembly contract](../../../docs/visual-quality-gate.md#assembly-harness-entry)。
+- 连续多镜设计及 `preview_approval` 前，按 [Cut Differentiation, Physical Plausibility & Causal Timing](references/reference-continuity.md#cut-differentiation-physical-plausibility--causal-timing) 核验换机位切镜反差（不误把前镜末帧当换景别锚点）、物理可达性/高差、触发先于反应因果顺序与行驶动态线索。
 
 ## Optional Historical References
 
