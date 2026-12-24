@@ -56,10 +56,11 @@
 
 每 Shot exact MP4 落盘后、下一 Shot submit 前，必须显式调用 project-local `video-analysis` MCP，对照封存意图、必查项和前序已接受状态逐项裁决；仅全 `PASS` 推进，问题不带进后续镜头。
 
-- 禁止整批生成后补查，禁止用 hook 或评分代替；证据缺失、过期、identity 不符或 MCP 不可用都算 `NOT_EVALUATED`。封存要求未达即 `FAIL`，不写“PASS 但有偏差”；改判次要、移出或延后须用户当次决定；观感不由 Agent 判。
-- `FAIL` / `NOT_EVALUATED` 停止 attempt。本地豁免且结果已知（local exemption + known outcome）时执行有界的 `LOCAL_BOUNDED_REPAIR_LOOP`；证据本身有问题先走 `EVIDENCE_REPAIR_FIRST`；结果未知则 unknown 停止。
+- 禁止整批生成后补查或用 hook、评分代替；证据缺失、过期、identity 不符或 MCP 不可用都算 `NOT_EVALUATED`。封存要求未达即 `FAIL`，不写“PASS 但有偏差”；改判次要、移出或延后须用户当次决定；观感不由 Agent 判。
+- `FAIL` / `NOT_EVALUATED` 停止 attempt。local exemption + known outcome 时走 `LOCAL_BOUNDED_REPAIR_LOOP`；证据问题先走 `EVIDENCE_REPAIR_FIRST`；unknown 停止。
+- 经确认独立的镜头可并行（2026-12-24 用户授权），其余等前序全 `PASS`；unknown 停止全部新提交。
 
-执行前必须读取 [Per-Shot Gate](.agent/context/control-plane-playbook.md#per-shot-post-media-gate)；Harness 不代为执行，也不代签验收。
+执行前必读 [Per-Shot Gate](.agent/context/control-plane-playbook.md#per-shot-post-media-gate)；Harness 不代做代签。
 
 ## Canonical Ownership
 

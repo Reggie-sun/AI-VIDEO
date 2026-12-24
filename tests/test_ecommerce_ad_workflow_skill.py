@@ -1162,7 +1162,33 @@ def test_native_audio_gate_documents_provider_capability_branch() -> None:
     assert "new exact identity / intent / one-use permit" in playbook_gate
     assert "封存有限的 task-scoped attempt count、elapsed-time" in playbook_gate
     assert "与 GPU budget" in playbook_gate
-    assert "绝不允许提交下一 Shot" in playbook
+    assert "绝不允许提交承接它的下一 Shot" in playbook
+    # Only explicitly independent Shots may overlap; every other barrier stays.
+    assert "经确认独立的镜头可并行" in agents_gate
+    assert "其余等前序全 `PASS`；unknown 停止全部新提交" in agents_gate
+    assert "canvas-continuous-production.md#independent-shot-parallelism" in playbook_gate
+    parallel_rule = (ROOT / "docs/canvas-continuous-production.md").read_text().split(
+        "## Independent Shot Parallelism\n", 1
+    )[1].split("\n## ", 1)[0]
+    for clause in (
+        "显式声明独立并写明理由",
+        "`continuity-supervisor` 确认它不依赖在途镜头的末态、抽帧、动作接点或声音衔接",
+        "未声明或判断不了的按承接处理，仍等前序全 `PASS`",
+        "`preview_approval`、预算预留、egress、durable intent 与一次性 permit",
+        "总数受本任务已封存的次数和预算约束",
+        "**每次新提交前先对账**",
+        "同时在途条数的上限在开拍前定好并写明",
+        "提交命令逐条执行，上一条返回并入账后再发下一条",
+        "把次数和预留加总后与任务上限核对",
+        "有已生成完未取回、已落盘未裁决或 unknown 的，先处理再提交",
+        "查明或排除同因后再继续",
+        "还有已落盘未裁决的 MP4 时不提交新镜头",
+        "停该镜、承接它的镜头，以及可能同因",
+        "**任一镜结果 unknown**：停止全部新提交",
+        "`CanvasProductionService` 仍逐镜推进",
+        "并行只用于每镜各有项目的 lane。本地单卡 ComfyUI 继续串行",
+    ):
+        assert clause in parallel_rule
     assert "新 exact identity" in playbook
     assert "durable intent" in playbook
     assert "one-use permit" in playbook

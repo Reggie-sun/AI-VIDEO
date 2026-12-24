@@ -75,4 +75,4 @@ trusted factory为`ai_video_mcp.audio_operator:build_runtime`，只从operator�
 1. 读取原Shot声音要求与[Per-Shot Gate](../.agent/context/control-plane-playbook.md#per-shot-post-media-gate)，固定exact文件/hash；先preview核对完整出网内容与来源。
 2. 使用实际qualified operator，核验一次调用的supplier、模型/窗口、有限预算/计数、egress、intent/permit；缺失保留EVIDENCE_REPAIR_FIRST，不搜key、不跑未授权云端测试。
 3. 取得真实观察后逐条判断原广播/对白、声线/语气、环境与噪声；精确时序/同步另验。不可把ASR同音错字直接当姓名错读，也不能在观测前向转写模型提供目标句补答案。
-4. 只经原QA/presentation/evidence/committer记录，raw全PASS才actual handoff与下一镜；最终成片还须原速听看。Model-only判断不得标human。
+4. 只经原QA/presentation/evidence/committer记录，raw全PASS才actual handoff与承接它的下一镜；最终成片还须原速听看。Model-only判断不得标human。

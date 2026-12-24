@@ -166,7 +166,9 @@ For AI-VIDEO multi-Shot work, generation is an atomic loop, never an unattended 
    end-state evidence when continuity applies.
 4. Submit the next Shot only when every required finding for the current Shot is `PASS`.
    `FAIL`, `NOT_EVALUATED`, missing/stale evidence, identity drift, or unavailable MCP always
-   blocks Shot N+1 and closes the current attempt.
+   blocks Shot N+1 and closes the current attempt. Local single-GPU lanes stay serial; on a remote
+   lane, Shots confirmed independent follow
+   `docs/canvas-continuous-production.md#independent-shot-parallelism`.
 5. For a local loopback, unmetered, outcome-known task that remains inside the accepted scope,
    do not treat that attempt stop as the end of the user's deliverable. Use
    `LOCAL_BOUNDED_REPAIR_LOOP`: preserve the failed Gate, seal finite task-scoped attempt-count,

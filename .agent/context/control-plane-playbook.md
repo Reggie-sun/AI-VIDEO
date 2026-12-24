@@ -141,8 +141,8 @@ Host install `/home/reggie/vscode_folder/MCP/VideoMCP`，executable `/home/reggi
 ### Per-Shot Post-Media Gate
 
 顺序：resolve SourceAudioPolicy + selected capability → exact request → generate once → fixed MP4 SHA-256 →
-显式video-analysis验scene/lip-sync/continuity及声音（[audio_understand](../../docs/audio-understanding.md)）；逐项PASS才下一Shot。
-Gate input：shot_id/path/hash/intent/rubric/required IDs/Shot2+前序 accepted end-state；output 每 requirement 的
+显式video-analysis验scene/lip-sync/continuity及声音（[audio_understand](../../docs/audio-understanding.md)）；逐项PASS才下一Shot，经确认独立的按[并行条件](../../docs/canvas-continuous-production.md#independent-shot-parallelism)。
+Gate input：shot_id/path/hash/intent/rubric/required IDs/Shot2+已 accepted 前序 end-state；output 每 requirement 的
 PASS/FAIL/NOT_EVALUATED + evidence ref + reason，不用 score 或 advisory hook 代替。FAIL / NOT_EVALUATED 时 STOP。
 
 - GENERATED + KEEP/TRIM_THEN_MIX：request `native_audio=true`，Seedance `generate_audio=true`；不支持即 submit 前停，
@@ -151,8 +151,8 @@ PASS/FAIL/NOT_EVALUATED + evidence ref + reason，不用 score 或 advisory hook
   render 后才证明实际静音/替换。NONE 仅 empty MUTE；NATIVE KEEP/TRIM 绑定 existing audio，不能偷换成新生成音轨。
 - Raw audio PASS 不证明进入成片；KEEP/TRIM exact asset 仍经 CompositionSpec → ResolvedTimeline → HyperFrames。
   缺 seam 报 REQUIRES_RUNTIME_CAPABILITY 并停 final delivery，不倒改已关闭 raw barrier，不 direct mux/移除 muted。
-- 只有 required findings 全 PASS 推进；MCP/error/missing/stale/identity drift 无法判断均 NOT_EVALUATED。
-- 失败后持久化 current-attempt STOP，绝不允许提交下一 Shot；local loopback + outcome-known + unmet scope 执行
+- MCP/error/missing/stale/identity drift 无法判断均 NOT_EVALUATED。
+- 失败后持久化 current-attempt STOP，绝不允许提交承接它的下一 Shot；local loopback + outcome-known + unmet scope 执行
   LOCAL_BOUNDED_REPAIR_LOOP，先封存有限的 task-scoped attempt count、elapsed-time 与 GPU budget，每次诊断一个可归因变量。
   建 new exact identity / intent / one-use permit，保留 durable intent，只重做 same Shot 并完整重验，禁复用/重铸旧 permit。
 - evidence-only NOT_EVALUATED 先 EVIDENCE_REPAIR_FIRST；无 media failure 不重生成。预算耗尽先核对 outcome/计数，
@@ -161,7 +161,7 @@ PASS/FAIL/NOT_EVALUATED + evidence ref + reason，不用 score 或 advisory hook
 - MCP raw evidence/Agent verdict 不写 Manifest/Registry/activation/P6/Final Acceptance，Production 必须另经 existing review/committer。
 
 Final-composition audio Gate 在 P4 render 后独立检查 exact trim/mix、MUTE/REPLACE 无泄漏及 replacement coverage、
-intentional silence；只决定 final-media 是否可进入 P6，不提交下一 Shot或重复 Provider generation。
+intentional silence；只决定 final-media 能否进 P6，不提交下一 Shot或重复 Provider generation。
 
 ## 6. Agent Experience Memory Routing
 

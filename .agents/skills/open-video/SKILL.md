@@ -58,7 +58,8 @@ runtime 为准；上游 capability snapshot、extension 偏好和 timestamp 示�
   不安装上游依赖、不直接运行上游 submit/fetch/retry；生成仍经所选 adapter 和唯一 committer。
 - 每 Shot exact MP4 落盘后显式调用 project-local `video-analysis` MCP，按
   [Per-Shot Post-Media Gate](../../../.agent/context/control-plane-playbook.md#per-shot-post-media-gate)
-  逐项检查；只有 required 全 PASS 才下一 Shot，FAIL / NOT_EVALUATED 停止，unknown 走原 recovery。
+  逐项检查；required 全 PASS 才推进承接它的下一 Shot，经确认独立的镜头按其并行条件可同时提交；
+  FAIL / NOT_EVALUATED 停止，unknown 走原 recovery。
   不把事实检查或技术 PASS 当作“好看”，观感只由用户判。
 - 正常速度、带声音看完整结果；修复保留原目标与已经满足的效果，不用局部成功代替成片验收。
 - 拼接仍经 HyperFrames 与唯一 `ResolvedTimeline`，交付前必须执行 Harness `verify-assembly`，

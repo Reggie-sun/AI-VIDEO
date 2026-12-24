@@ -11,7 +11,7 @@ Codex 使用现有 OMX 原生角色，不要求把 Claude frontmatter 翻译成�
 | Project responsibility | Claude project agent | Codex native role | Skill loading / output |
 | --- | --- | --- | --- |
 | Blender 本地制作 | `blender-artist` | `executor` | 轻量入口 `docs/blender-routing.md`；执行前 expert protocol，再按需要 blockout / animation / rigging / previs；返回 exact 资产与验证限制 |
-| 提交前连续性 | `continuity-supervisor` | `verifier` | 读取 existing continuity references 与 canonical Gate；返回五项证据，不创作或提交 |
+| 提交前连续性 | `continuity-supervisor` | `verifier` | 读取 existing continuity references 与 canonical Gate；返回五项证据（并行提交时加独立声明核对），不创作或提交 |
 | exact MP4 逐镜 Gate | `shot-gate-reviewer` | `verifier` | 读取 Per-Shot Gate；仅 sealed selected H3 才读取 H3 §F；逐项 verdict |
 | 官方及社区调研 | `model-researcher` | `researcher` | 需要记忆时由 memory 执行 lane 提供结果；返回可追溯来源与适用边界 |
 | 检索 / 记录 / 提炼 | `memory-keeper` | `executor` | 当前阶段分别读取 retrieve / record / distill；稳定记录后自动评估 learning，不启动时全载 |

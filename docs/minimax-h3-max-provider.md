@@ -78,4 +78,4 @@ Focused checks 使用 `tests/test_production_minimax_h3_max.py`、
 错误模型/endpoint/profile/reference/permit 与 known-no-effect/unknown 的边界。
 正式源码变更完成后执行 exact snapshot Harness 及适用 native Risk Gate。
 真实 MP4 落盘后显式调用 project-local `video-analysis` MCP，全部 required findings
-为 PASS 才允许提取 accepted 状态和提交下一镜；工具成功不代签质量或听音语义。
+为 PASS 才允许提取 accepted 状态和提交承接它的下一镜；工具成功不代签质量或听音语义。
