@@ -9,6 +9,8 @@ evidence_index_version: "1"
 
 Date: 2026-12-24
 
+> **Partial Supersession Notice (2026-12-24):** 本文中关于官方 CLI 未安装/账号未查询、即梦提示词静默回退仍开放，以及逐镜等待规则未放宽的描述，已于 2026-12-24 由 [`2026-12-24-jimeng-cli-parallelism-and-prompt-fix.md`](2026-12-24-jimeng-cli-parallelism-and-prompt-fix.md) 更新（`dreamina-canvas` 1.6.1 已安装并完成只读查询；独立镜头并行规则已推送 `765508e4`；即梦提示词静默回退已封堵并支持承接镜头成稿 `3ca39dd7`）。本文 258 次历史提交统计、未接入能力盘点与声音证据继续保留有效且可检索。
+
 ## Purpose
 
 只读盘点即梦的实际使用方式、提示词形态和仓库未接能力。这是带日期的观察，不证明账号、模型或 runtime 的当前可用性，也不代表任何方案已被采纳。
