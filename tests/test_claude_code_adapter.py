@@ -357,3 +357,26 @@ def test_observer_media_tools_are_explicit_local_evidence_only() -> None:
         assert not any("*" in tool or "optimization" in tool for tool in tools)
         assert "mcp__video-analysis__audio_understand" not in tools
         assert "mcp__video-analysis__video_analyze" not in tools
+
+
+def test_blender_artist_exposes_explicit_sculta_tools_and_root_confinement() -> None:
+    agent_path = AGENTS_DIR / "blender-artist.md"
+    text = agent_path.read_text(encoding="utf-8")
+    meta = _agent_frontmatter(agent_path)
+    body = text.split("---", 2)[2]
+    assert "sculta-modeling" in body
+    assert "sculta-modeling" not in (meta.get("skills") or [])
+    tools = set(_agent_tools(meta))
+    expected_sculta = {
+        "mcp__sculta__eval",
+        "mcp__sculta__inspect",
+        "mcp__sculta__tx",
+        "mcp__sculta__export",
+    }
+    assert {tool for tool in tools if tool.startswith("mcp__sculta__")} == expected_sculta
+    assert "mcp__sculta__*" not in tools
+    mcp = json.loads(CLAUDE_MCP_CONFIG.read_text(encoding="utf-8"))["mcpServers"]
+    args = mcp["sculta"]["args"]
+    assert "--root" in args
+    root_idx = args.index("--root")
+    assert args[root_idx + 1] == "/home/reggie/vscode_folder/AI-VIDEO"

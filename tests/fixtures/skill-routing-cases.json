@@ -174,7 +174,8 @@
       "vidu-authoring",
       "scenario-blender-blockout",
       "scenario-blender-rigging",
-      "scenario-blender-previs-storyboard"
+      "scenario-blender-previs-storyboard",
+      "sculta-modeling"
     ],
     "rationale": "执行 Blender 任务时读取 canonical expert protocol 与所需专项；不要求启动预载，也不加载无关专项。",
     "expected_roles": {
@@ -195,7 +196,8 @@
       "vidu-authoring",
       "scenario-blender-blockout",
       "scenario-blender-animation",
-      "scenario-blender-previs-storyboard"
+      "scenario-blender-previs-storyboard",
+      "sculta-modeling"
     ],
     "rationale": "执行 Blender 任务时读取 canonical expert protocol 与所需专项；不要求启动预载，也不加载无关专项。",
     "expected_roles": {
@@ -216,7 +218,8 @@
       "vidu-authoring",
       "scenario-blender-blockout",
       "scenario-blender-animation",
-      "scenario-blender-rigging"
+      "scenario-blender-rigging",
+      "sculta-modeling"
     ],
     "rationale": "执行 Blender 任务时读取 canonical expert protocol 与所需专项；不要求启动预载，也不加载无关专项。",
     "expected_roles": {
@@ -237,7 +240,8 @@
       "scenario-blender-previs-storyboard",
       "h3-video",
       "seedance-authoring",
-      "vidu-authoring"
+      "vidu-authoring",
+      "sculta-modeling"
     ],
     "rationale": "执行 Blender 任务时读取 canonical expert protocol 与所需专项；不要求启动预载，也不加载无关专项。",
     "expected_roles": {
@@ -416,6 +420,47 @@
     "rationale": "出现 Provider 名称但明确排除，不自动选择。",
     "expected_roles": {
       "claude": "oh-my-claudecode:executor",
+      "codex": "executor"
+    }
+  },
+  {
+    "id": "sculta-static-blockout",
+    "input": "用 Sculta 做静态硬表面道具公制 blockout、水密/净空检查和零 GPU 多视角 PNG 预览；无需相机动画或绑定，不生成视频。",
+    "expected_skills": [
+      "sculta-modeling"
+    ],
+    "forbidden_skills": [
+      "scenario-blender-expert",
+      "scenario-blender-blockout",
+      "scenario-blender-animation",
+      "scenario-blender-rigging",
+      "h3-video",
+      "seedance-authoring",
+      "vidu-authoring"
+    ],
+    "rationale": "纯 Sculta 静态硬表面与净空校验任务仅读取 sculta-modeling，不加载 Blender 专项或 Provider Skill。",
+    "expected_roles": {
+      "claude": "blender-artist",
+      "codex": "executor"
+    }
+  },
+  {
+    "id": "sculta-to-blender-hybrid",
+    "input": "先用 Sculta 建立公制硬表面场景并导出 .glb，再导入 Blender 做相机布局与 blockout 参考。",
+    "expected_skills": [
+      "sculta-modeling",
+      "scenario-blender-expert",
+      "scenario-blender-blockout"
+    ],
+    "forbidden_skills": [
+      "scenario-blender-rigging",
+      "h3-video",
+      "seedance-authoring",
+      "vidu-authoring"
+    ],
+    "rationale": "Sculta 到 Blender 混合流程按 routing 先读 sculta-modeling，再读 Blender expert 与 blockout 专项，不加载无关 rigging 或 Provider Skill。",
+    "expected_roles": {
+      "claude": "blender-artist",
       "codex": "executor"
     }
   }

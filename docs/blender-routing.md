@@ -4,16 +4,34 @@
 
 先消费既有 [Shot Reference Plan](shot-reference-planning.md#compositional-motion-and-whitebox-decisions) 的组合风险、`whitebox_decision` 和理由：稳定对白/简单触碰通常无需白模；静态位置/产品结构疑点先比较现有图片与最小静态 blockout；摄影与人物同时移动、持续受力/支撑转换/遮挡耦合才优先连续预演。不能由单个 contact/high-speed/camera 标签决定。已有匹配动作、方向、速度且经审查的实际素材可直接复用，无须重建；选中视频尚不证明适用，先看 exact source QA 与原速动作。
 
+### 3D Tool Routing
+
+按实际需求在四条路径中选择最轻方案（实证对照见 [Sculta vs Blender Whitebox Benchmark](research/2026-12-25-sculta-vs-blender-whitebox-benchmark.md)）：
+
+| Path | When to use | Deliverable | Skill loading |
+| --- | --- | --- | --- |
+| Skip 3D | 稳定对白、简单触碰，或已有经审查匹配素材可复用 | 无新建 3D | 不加载 3D Skill |
+| Sculta-only | 静态硬表面/道具/公制空间 blockout、水密性/净空检查、零 GPU 多视角静态 PNG、20 格式 3D 资产清洗与单位/轴归一化 | `.sculta`、`.glb`、静态 PNG | 仅读 `sculta-modeling` |
+| Sculta → `.glb` → Blender hybrid | 需要 Sculta 精确硬表面几何或净空校验，同时需要 Blender 相机轨、previs、playblast、骨骼绑定或连续动画 | `.sculta` + `.glb` → `.blend` + clean 参考 | 先读 `sculta-modeling`，再读 `scenario-blender-expert` + 仅所需 Blender 专项 |
+| Pure Blender | 已有 `.blend` 场景修改、有机造型、纯相机/staging 预演、骨骼绑定（rigging）或角色/关键帧动画 | `.blend` + playblast / 参考帧 | `scenario-blender-expert` + 仅所需 Blender 专项 |
+
 制作范围以尚未解决的约束为准：只需定布局就不做动画，只需接触/轨迹就不做最终人物美术。导演 animatic 可含定格与 burn-in，模型 motion 输入须是实际连续的 clean playblast；不能把审看宫格或定格 animatic 当连续受力证据。场景、rig、几何优先复用，白模不替代人物身份、材质、声音或最终动态 QA。
 
-制作白模时先读 `scenario-blender-expert`；blockout/proxy几何/送视频模型渲染的playblast读 `scenario-blender-blockout`；staging/camera/shots读 `scenario-blender-previs-storyboard`，motion/timing/contact读 `scenario-blender-animation`，确需rig/IK/FK才读 `scenario-blender-rigging`。用最小proxy geometry表达目标，交付可编辑 `.blend` 和核验后的clean参考。原Shot画幅、镜头、时长及剧情优先于Skill默认值；动作guide须呈现连续动作，不能以定格storyboard冒充。
+制作纯 Sculta 资产或转换时仅读 `sculta-modeling`；Sculta→`.glb`→Blender 混合任务先读 `sculta-modeling`，再读 `scenario-blender-expert` 和当前所需的 Blender 专项。制作纯 Blender 白模时先读 `scenario-blender-expert`；blockout/proxy几何/送视频模型渲染的playblast读 `scenario-blender-blockout`；staging/camera/shots读 `scenario-blender-previs-storyboard`，motion/timing/contact读 `scenario-blender-animation`，确需rig/IK/FK才读 `scenario-blender-rigging`。用最小proxy geometry表达目标，交付可编辑 `.sculta`/`.blend` 和核验后的clean参考。原Shot画幅、镜头、时长及剧情优先于Skill默认值；动作guide须呈现连续动作，不能以定格storyboard冒充。
+
+### `.glb` Handoff & Static PNG Boundary
+
+- **`.glb` 移交约定**：脚本首行写 `units("m")`，采用右手 Z-up、地面 `z = 0`、主朝向 `-Y`，`inst()` 显式传 `name`、多部件导出必传 `scene=true` / `--scene`，并按 `sculta-modeling` 的精确 IEC 61966-2-1 sRGB → Linear RGB 对照表设置哑光材质以匹配 `bx_blockout.PALETTE` / `NEUTRAL`。禁止使用 Sculta 的 `.blend` bridge（会绕过 `--factory-startup` 与 `bx_blockout` 卫生约定）；统一导出 `.glb` 后在 Blender 5.2.1 经 `bpy.ops.import_scene.gltf` 导入、打 `bx_blockout.TAG`、归入 `BLK_<scene>` 并把 `Base Color` 同步回 `obj.color`（glTF 导入默认保留 `obj.color=[1,1,1,1]`）。用 `bx_audit` 核验硬边导入网格时需在副本先 `remove_doubles(dist=1e-6)` 以避开 glTF 硬边拆点误报。
+- **静态 PNG 边界**：`quad`/`wire`/`section`/`scale` 及 `.svg` 仅供评审核对；clean 单视角 PNG 须经主会话（Parent）写入 `Registry` 并通过剧情类 `preview_approval`（`user-preview-approval/1`）后方可进入生产参考。静态 PNG 绝不替代 `motion_camera_video` 或 Per-Shot Post-Media Gate（`video-analysis` MCP）。
 
 ### Execution Channels
 
-按任务选择执行通道，现有两个MCP职责互补，无需每次全部调用：
+按任务选择执行通道，无需每次全部调用：
 
 | Channel | Purpose | Selection |
 | --- | --- | --- |
+| `sculta` MCP | 通过 `eval`、`inspect`、`tx`、`export` 4 个本地工具执行硬表面建模、水密/净空 lint、`.glb` 导出与零 GPU 静态多视角预览（`--root` 限定在仓库根 `/home/reggie/vscode_folder/AI-VIDEO`） | 静态硬表面、公制 blockout、净空检查或零 GPU 静态预览时优先使用；不暴露通配工具。 |
+| Local `sculta` CLI | `/home/reggie/.local/share/ai-video/sculta/v0.5.1/sculta` 提供 `sculta convert`（20 格式清洗、单位/轴归一化）与 `sculta lint --json` | 批处理格式转换、清洗或独立命令行检查时使用；仍受仓库路径与无外部副作用边界约束。 |
 | `blender` MCP | 通过 `get_scene_info`、`get_viewport_screenshot`、`execute_blender_code` 检查及操作现有Blender会话 | 需要交互制作、视口观察或GUI操作时使用；先只读检查连接及版本，保留可复现脚本，不修改非本任务对象。 |
 | Local headless Blender | 脚本建模、动画、批量渲染和重开核验 | 无需GUI的白模可直接使用，遵循expert的factory-startup、错误退出及版本检查；不要求先启动live MCP。 |
 | `blender_agent_studio` MCP | `blender_version`、`blender_inspect_asset`、`blender_render_evidence` 提供版本、独立进程资产检查及标准视图证据 | 需要对应验证时调用；它不接管live场景编辑，也不代替exact参考视频及生成结果的QA。 |
@@ -22,4 +40,4 @@
 
 MCP工具可见不等于Blender实例已连接；连接失败须报告，未开始执行的普通本地任务可明确选择headless。写入或渲染请求timeout/UNKNOWN时先核对进程、文件及执行结果，不在另一通道盲重跑；不同时通过不同通道写同一资产。
 
-Blender负责参考资产制作，不替代现有Provider、`ResolvedTimeline`或HyperFrames最终renderer。白模与工程检查不保证模型服从，仍须沿原逐镜Gate验收exact输出；不因存在白模能力而重做已验收素材或搭建新基础设施。
+Blender/Sculta负责参考资产制作，不替代现有Provider、`ResolvedTimeline`或HyperFrames最终renderer。白模与工程检查不保证模型服从，仍须沿原逐镜Gate验收exact输出；不因存在白模或Sculta能力而重做已验收素材或搭建新基础设施。

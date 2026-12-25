@@ -40,3 +40,12 @@ def test_blender_protocol_remains_required_without_loading_all_domains():
     value = description("scenario-blender-expert")
     assert "before every Blender task" in value
     assert "only for the corresponding task" in value
+
+
+def test_sculta_metadata_declares_task_and_exclusion():
+    value = description("sculta-modeling")
+    assert value.startswith("Use for ")
+    assert "Not for" in value
+    assert "Provider" in value
+    for excluded in ("rigging", "animation", "playblast"):
+        assert excluded in value

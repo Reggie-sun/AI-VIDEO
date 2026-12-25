@@ -4,11 +4,13 @@ enable_fanout = true
 multi_agent = true
 multi_agent_v2 = true
 
-# Project-local authoring channel; asset evaluation stays in the existing
-# blender-agent-studio plugin. See docs/blender-routing.md.
 [mcp_servers.blender]
 command = "/home/reggie/.local/bin/uvx"
-args = ["--python", "3.11", "blender-mcp==1.8.7"]
+args = [
+    "--python",
+    "3.11",
+    "blender-mcp==1.8.7",
+]
 enabled = true
 startup_timeout_sec = 120.0
 tool_timeout_sec = 120.0
@@ -38,7 +40,10 @@ VIDEO_MCP_WHISPER_DEVICE = "cpu"
 
 [mcp_servers.video-analysis]
 command = "/home/reggie/.local/share/ai-video/video-analysis-mcp/bin/python"
-args = ["-m", "ai_video_mcp"]
+args = [
+    "-m",
+    "ai_video_mcp",
+]
 cwd = "/home/reggie/vscode_folder/AI-VIDEO"
 
 [mcp_servers.video-analysis.env]
@@ -70,22 +75,26 @@ cwd = "/home/reggie/vscode_folder/MCP/mcp-server-codegraph"
 [mcp_servers.codegraph.env]
 CODEGRAPH_INDEX_PATH = "/home/reggie/vscode_folder/AI-VIDEO/.codegraph-cache/index.json"
 
-# aoci MCP server(由 aoci init 写入;项目级配置)
-# 说明: Codex 仅对"受信任项目"加载项目级 .codex/config.toml,
-#       首次在本仓运行 Codex 时请按其提示信任本项目。
 [mcp_servers.aoci]
 command = "/home/reggie/.local/share/aoci-code/v0.1.0-rc14/aoci"
-args = ["--repo", "/home/reggie/vscode_folder/AI-VIDEO", "mcp"]
+args = [
+    "--repo",
+    "/home/reggie/vscode_folder/AI-VIDEO",
+    "mcp",
+]
 
-# Project-scoped browser automation; local package pinned to @playwright/mcp 0.0.83.
 [mcp_servers.playwright]
 command = "/home/reggie/.local/bin/node"
 args = [
     "/home/reggie/.local/share/ai-video/playwright-mcp/node_modules/@playwright/mcp/cli.js",
-    "--browser", "chrome",
-    "--executable-path", "/usr/bin/google-chrome",
-    "--user-data-dir", "/home/reggie/.local/share/ai-video/playwright-mcp/profile",
-    "--output-dir", "/home/reggie/.local/share/ai-video/playwright-mcp/output",
+    "--browser",
+    "chrome",
+    "--executable-path",
+    "/usr/bin/google-chrome",
+    "--user-data-dir",
+    "/home/reggie/.local/share/ai-video/playwright-mcp/profile",
+    "--output-dir",
+    "/home/reggie/.local/share/ai-video/playwright-mcp/output",
 ]
 cwd = "/home/reggie/vscode_folder/AI-VIDEO"
 startup_timeout_sec = 30
@@ -98,9 +107,48 @@ XDG_RUNTIME_DIR = "/run/user/1000"
 
 [mcp_servers.patchright]
 command = "/home/reggie/.local/bin/node"
-args = ["/home/reggie/vscode_folder/AI-VIDEO/scripts/patchright_mcp.cjs", "--runtime-dir", "/home/reggie/.local/share/ai-video/patchright-mcp", "--mcp-runtime-dir", "/home/reggie/.local/share/ai-video/playwright-mcp", "--profile-dir", "/home/reggie/.config/chrome-profiles/cp-e7be810d639e", "--output-dir", "/home/reggie/.local/share/ai-video/patchright-mcp/output"]
+args = [
+    "/home/reggie/vscode_folder/AI-VIDEO/scripts/patchright_mcp.cjs",
+    "--runtime-dir",
+    "/home/reggie/.local/share/ai-video/patchright-mcp",
+    "--mcp-runtime-dir",
+    "/home/reggie/.local/share/ai-video/playwright-mcp",
+    "--profile-dir",
+    "/home/reggie/.config/chrome-profiles/cp-e7be810d639e",
+    "--output-dir",
+    "/home/reggie/.local/share/ai-video/patchright-mcp/output",
+]
 
 [mcp_servers.patchright.env]
 DISPLAY = ":1"
 XAUTHORITY = "/run/user/1000/gdm/Xauthority"
 XDG_RUNTIME_DIR = "/run/user/1000"
+
+[mcp_servers.agentcut]
+command = "/home/reggie/.nvm/versions/node/v22.21.0/bin/node"
+args = ["/home/reggie/.npm/_npx/64c16334b8e61aaf/node_modules/agentcut/dist/index.js"]
+
+[mcp_servers.agentcut.env]
+AGENTCUT_WORKSPACE = "/home/reggie/Agentcut"
+AGENTCUT_PORT = "32118"
+
+[mcp_servers.elevenlabs-direct]
+command = "/home/reggie/.local/share/elevenlabs-direct/launch.sh"
+
+[mcp_servers.scriptforge]
+command = "/home/reggie/.local/share/weekly-copy-mcp/runtime/.venv/bin/skillport-mcp"
+
+[mcp_servers.scriptforge.env]
+SKILLPORT_SKILLS_DIR = "/home/reggie/.local/share/weekly-copy-mcp/skills"
+SKILLPORT_DB_PATH = "/home/reggie/.cache/weekly-copy-mcp/AI-VIDEO/index"
+SKILLPORT_EMBEDDING_PROVIDER = "none"
+
+[mcp_servers.sculta]
+command = "/home/reggie/.local/share/ai-video/sculta/v0.5.1/sculta-mcp"
+args = [
+    "--root",
+    "/home/reggie/vscode_folder/AI-VIDEO",
+]
+enabled = true
+startup_timeout_sec = 30.0
+tool_timeout_sec = 60.0

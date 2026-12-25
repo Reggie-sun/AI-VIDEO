@@ -23,6 +23,8 @@ FORBIDDEN_SKILL_IDENTITIES = (
     "higgsfield_troubleshoot",
     "open-video",
     "open_video",
+    "sculta-modeling",
+    "sculta_modeling",
     "seedance-authoring",
     "seedance_authoring",
     "video-shotcraft",

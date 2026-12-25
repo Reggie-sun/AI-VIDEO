@@ -124,6 +124,15 @@
         "SKILLPORT_DB_PATH": "/home/reggie/.cache/weekly-copy-mcp/AI-VIDEO/index",
         "SKILLPORT_EMBEDDING_PROVIDER": "none"
       }
+    },
+    "sculta": {
+      "type": "stdio",
+      "command": "/home/reggie/.local/share/ai-video/sculta/v0.5.1/sculta-mcp",
+      "args": [
+        "--root",
+        "/home/reggie/vscode_folder/AI-VIDEO"
+      ],
+      "env": {}
     }
   }
 }
