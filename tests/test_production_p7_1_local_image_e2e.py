@@ -8,6 +8,7 @@ import zlib
 from pathlib import Path
 
 import pytest
+pytestmark = pytest.mark.slow_e2e
 
 from ai_video.errors import AiVideoError, ErrorCode
 from ai_video.comfy_client import JobResult, JobStatus

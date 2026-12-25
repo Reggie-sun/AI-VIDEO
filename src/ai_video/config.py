@@ -11,11 +11,15 @@ from pydantic import ValidationError
 from ai_video.errors import AiVideoError, ErrorCode, config_error
 from ai_video.models import ProjectConfig, ShotList, ShotSpec
 
+_YAML_SAFE_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
 
 def load_yaml(path: str | Path) -> dict:
     yaml_path = Path(path)
     try:
-        data = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
+        data = yaml.load(
+            yaml_path.read_text(encoding="utf-8"), Loader=_YAML_SAFE_LOADER
+        )
     except OSError as exc:
         raise config_error(
             ErrorCode.CONFIG_INVALID,

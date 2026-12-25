@@ -8,6 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+pytestmark = pytest.mark.slow_e2e
 
 from ai_video.errors import AiVideoError, ErrorCode
 from ai_video.production.ad_creative import (

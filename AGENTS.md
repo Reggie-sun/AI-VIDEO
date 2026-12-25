@@ -135,13 +135,13 @@
 
 ## Verification Contract
 
-Harness 分级验证：修改后仅跑 `focused`（受影响模块精准测试），功能完成后跑 `related`（加关联模块与接口契约回归），合并或发布前跑 `full`（完整套件）；receipt 须标明级别，低级别通过不得说成完整回归。
+Harness 分级（2026-12-25 修订：旧为单核串行、三级重跑、推前必跑本地 `full`；收益：消 16–86m 阻塞并保留全部不变量）：改后 `focused`（就地快检），完成 `related`（`xdist` 并行+去重/receipt 复用），合并/发布前 CI `mandatory-gate` 跑 `full`（本地 `make harness-full` 按需）；低级不冒充全量。
 
-入口见 [Verification Details](.agent/context/control-plane-playbook.md#4-verification-pilot-and-delivery-details)；必须用 exact staged snapshot 或 commit range 运行，并保留对应级别 receipt。缺精准映射时明确报告或升级，不悄悄扩跑，不刷新 baseline 掩盖 regression。
+入口：[Verification Details](.agent/context/control-plane-playbook.md#4-verification-pilot-and-delivery-details)；以 exact staged/range 留 receipt。缺映射须报告或升级，不刷 baseline。
 
-Harness 不拦截任意 tool/shell、不调度 Agent、不读 secret、不跑 live media、不改 Production、不代签 P6/Final Acceptance。CI 证据由 CI 自产，workflow 文件不证明服务端执行。离线 PASS 只证明被测行为，exit 0、`PARSED` 或 tests 通过不代替要求的 review 或真实验收。
+Harness 不调 Agent、不读 secret、不跑 live media、不改 Production、不代签 P6/Final Acceptance；CI 自产证据。离线 PASS 不代 review/验收。
 
-证据分 execution、structure、function、criteria、final review 五层；`PASS/DONE/ACCEPTED` 须有对应证据，无法验证标 `NOT_EVALUATED`。
+证据五层（execution/structure/function/criteria/final review）；`PASS/DONE/ACCEPTED` 须有据，未验 `NOT_EVALUATED`。
 
 ## Completion Standard
 

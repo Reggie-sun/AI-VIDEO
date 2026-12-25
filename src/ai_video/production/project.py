@@ -1027,27 +1027,28 @@ from ai_video.production._creative_project_reader import _build_loaded_project
 def _load_active_dependency_graph(
     root: Path,
     pointer: DependencyGraphSnapshotPointer,
+    cache: _project_evidence.DependencyVerificationCache | None = None,
 ) -> DependencyGraphSnapshot:
-    if pointer.path != canonical_dependency_graph_snapshot_path(pointer.revision_id):
-        raise _invalid("Active dependency graph path is noncanonical.")
-    try:
-        snapshot = _read_regular_file_nofollow(
-            root / pointer.path,
-            contained_by=root / "state",
-        )
-        if snapshot.file_sha256 != pointer.file_sha256:
-            raise ValueError("file hash mismatch")
-        graph = DependencyGraphSnapshot.model_validate_json(snapshot.data)
-        if (
-            graph.revision_id != pointer.revision_id
-            or graph.content_hash != pointer.content_hash
-            or dependency_graph_semantic_sha256(graph) != pointer.content_hash
-        ):
-            raise ValueError("semantic identity mismatch")
-    except (AiVideoError, OSError, ValidationError, ValueError) as exc:
-        detail = exc.technical_detail if isinstance(exc, AiVideoError) else str(exc)
-        raise _invalid("Could not verify active dependency graph.", detail) from exc
-    return graph
+    def _load() -> DependencyGraphSnapshot:
+        if pointer.path != canonical_dependency_graph_snapshot_path(pointer.revision_id):
+            raise _invalid("Active dependency graph path is noncanonical.")
+        try:
+            snapshot = _read_regular_file_nofollow(root / pointer.path, contained_by=root / "state")
+            if snapshot.file_sha256 != pointer.file_sha256:
+                raise ValueError("file hash mismatch")
+            graph = DependencyGraphSnapshot.model_validate_json(snapshot.data)
+            if (
+                graph.revision_id != pointer.revision_id
+                or graph.content_hash != pointer.content_hash
+                or dependency_graph_semantic_sha256(graph) != pointer.content_hash
+            ):
+                raise ValueError("semantic identity mismatch")
+        except (AiVideoError, OSError, ValidationError, ValueError) as exc:
+            detail = exc.technical_detail if isinstance(exc, AiVideoError) else str(exc)
+            raise _invalid("Could not verify active dependency graph.", detail) from exc
+        return graph
+
+    return _project_evidence.get_cached(cache, "graphs", _project_evidence.DependencyVerificationCache.graph_key(pointer), _load)
 
 
 def _verify_dependency_project_evidence(
@@ -1055,29 +1056,29 @@ def _verify_dependency_project_evidence(
     evidence: ProjectDependencyEvidence,
     node: DependencyNode | None = None,
     context: tuple[DependencyGraphSnapshot, DependencyNodeState] | None = None,
+    cache: _project_evidence.DependencyVerificationCache | None = None,
 ) -> None:
     root = bundle.root
-    path = _resolve_candidate_project_path(root, evidence.pointer.path)
-    _verify_snapshot_file_hash(path, evidence.pointer.file_sha256, "project evidence")
-    project = _load_yaml_artifact(path, ProductionProject)
+    def _load_proj():
+        path = _resolve_candidate_project_path(root, evidence.pointer.path)
+        _verify_snapshot_file_hash(path, evidence.pointer.file_sha256, "project evidence")
+        project = _load_yaml_artifact(path, ProductionProject)
+        refs = project.artifacts
+        return project, (
+            _load_referenced_artifact(root, refs.brief, ProductionBrief),
+            _load_referenced_artifact(root, refs.story, Story),
+            *(_load_referenced_artifact(root, item, Character) for item in refs.characters),
+            *(_load_referenced_artifact(root, item, Scene) for item in refs.scenes),
+            _load_referenced_artifact(root, refs.storyboard, Storyboard),
+            *(_load_referenced_artifact(root, item, Shot) for item in refs.shots),
+        )
+    project, artifacts = _project_evidence.get_cached(cache, "project_artifacts", _project_evidence.DependencyVerificationCache.project_key(evidence.pointer), _load_proj)
     if (
         project.project_id != bundle.manifest.project_id
         or project.revision != evidence.pointer.revision
         or project.content_hash != evidence.pointer.content_hash
     ):
         raise _invalid("Project dependency evidence identity is invalid.")
-    refs = project.artifacts
-    artifacts = (
-        _load_referenced_artifact(root, refs.brief, ProductionBrief),
-        _load_referenced_artifact(root, refs.story, Story),
-        *(
-            _load_referenced_artifact(root, item, Character)
-            for item in refs.characters
-        ),
-        *(_load_referenced_artifact(root, item, Scene) for item in refs.scenes),
-        _load_referenced_artifact(root, refs.storyboard, Storyboard),
-        *(_load_referenced_artifact(root, item, Shot) for item in refs.shots),
-    )
     matches = _project_evidence.matching_evidence_artifacts(
         artifacts, evidence.artifact_id
     )
@@ -1094,7 +1095,7 @@ def _verify_dependency_project_evidence(
             bundle, evidence
         )
         if origin_pointer is not None:
-            origin_graph = _load_active_dependency_graph(root, origin_pointer)
+            origin_graph = _load_active_dependency_graph(root, origin_pointer, cache)
         _project_evidence.verify_active_shot_projection_evidence(
             bundle, evidence, node, graph, state, artifact, origin_graph
         )
@@ -1106,7 +1107,7 @@ def _verify_dependency_project_evidence(
             bundle, evidence
         )
         if origin_pointer is not None:
-            origin_graph = _load_active_dependency_graph(root, origin_pointer)
+            origin_graph = _load_active_dependency_graph(root, origin_pointer, cache)
         current_matches = tuple(
             item
             for item in (*bundle.characters, *bundle.scenes)
@@ -1137,15 +1138,14 @@ def _verify_dependency_registry_evidence(
     bundle: LoadedProductionProject,
     evidence: RegistryDependencyEvidence,
     node: DependencyNode | None = None,
+    cache: _project_evidence.DependencyVerificationCache | None = None,
 ) -> None:
     root = bundle.root
-    path = _resolve_candidate_registry_path(root, evidence.pointer.path)
-    _verify_snapshot_file_hash(path, evidence.pointer.file_sha256, "registry evidence")
-    registry, _ = load_asset_registry(
-        evidence.pointer.path,
-        root,
-        _resolve_input(root, bundle.project.asset_root, allowed_root=root / "assets"),
-    )
+    def _load_reg():
+        path = _resolve_candidate_registry_path(root, evidence.pointer.path)
+        _verify_snapshot_file_hash(path, evidence.pointer.file_sha256, "registry evidence")
+        return load_asset_registry(evidence.pointer.path, root, _resolve_input(root, bundle.project.asset_root, allowed_root=root / "assets"))[0]
+    registry = _project_evidence.get_cached(cache, "registries", _project_evidence.DependencyVerificationCache.registry_key(evidence.pointer), _load_reg)
     assets = tuple(
         item for item in registry.assets if item.asset_id == evidence.artifact_id
     )
@@ -1262,42 +1262,19 @@ def _verify_dependency_registry_evidence(
 def _load_exact_render_state(
     bundle: LoadedProductionProject,
     pointer: RenderStateSnapshotPointer,
+    cache: _project_evidence.DependencyVerificationCache | None = None,
 ) -> RenderStateSnapshot:
-    root = bundle.root
-    state, _ = _read_render_model(
-        root,
-        pointer.path,
-        RenderStateSnapshot,
-        expected_file_hash=pointer.file_sha256,
-        label="dependency render state",
-    )
-    if (
-        not verify_artifact_hash(state)
-        or state.revision != pointer.revision
-        or state.content_hash != pointer.content_hash
-    ):
-        raise _invalid("Render dependency evidence identity is invalid.")
-    project_path = _resolve_candidate_project_path(root, state.project.path)
-    registry_path = _resolve_candidate_registry_path(root, state.registry.path)
-    _verify_snapshot_file_hash(
-        project_path, state.project.file_sha256, "render evidence project"
-    )
-    _verify_snapshot_file_hash(
-        registry_path, state.registry.file_sha256, "render evidence registry"
-    )
-    historical = load_production_project_candidate(
-        root,
-        bundle.manifest,
-        state.project.path,
-        state.registry.path,
-    )
-    _verify_manifest_snapshot_identity(historical, state.project, state.registry)
-    return load_verified_render_state(
-        root,
-        pointer,
-        project=state.project,
-        registry=state.registry,
-    )
+    def _load() -> RenderStateSnapshot:
+        root = bundle.root
+        state, _ = _read_render_model(root, pointer.path, RenderStateSnapshot, expected_file_hash=pointer.file_sha256, label="dependency render state")
+        if not verify_artifact_hash(state) or state.revision != pointer.revision or state.content_hash != pointer.content_hash:
+            raise _invalid("Render dependency evidence identity is invalid.")
+        _verify_snapshot_file_hash(_resolve_candidate_project_path(root, state.project.path), state.project.file_sha256, "render evidence project")
+        _verify_snapshot_file_hash(_resolve_candidate_registry_path(root, state.registry.path), state.registry.file_sha256, "render evidence registry")
+        historical = load_production_project_candidate(root, bundle.manifest, state.project.path, state.registry.path)
+        _verify_manifest_snapshot_identity(historical, state.project, state.registry)
+        return load_verified_render_state(root, pointer, project=state.project, registry=state.registry)
+    return _project_evidence.get_cached(cache, "render_states", _project_evidence.DependencyVerificationCache.render_key(pointer), _load)
 
 
 def _verify_dependency_render_evidence(
@@ -1307,8 +1284,9 @@ def _verify_dependency_render_evidence(
     node: DependencyNode | None = None,
     graph: DependencyGraphSnapshot | None = None,
     require_current: bool = False,
+    cache: _project_evidence.DependencyVerificationCache | None = None,
 ) -> None:
-    state = _load_exact_render_state(bundle, evidence.pointer)
+    state = _load_exact_render_state(bundle, evidence.pointer, cache)
     if not require_current:
         return
     if node is None or graph is None:
@@ -1346,12 +1324,9 @@ def _verify_dependency_render_evidence(
     }.issubset(edge_pairs):
         raise _invalid("Fresh render evidence unit has an invalid dependency shape.")
 
-    timeline, _ = _read_render_model(
-        bundle.root,
-        state.timeline.path,
-        ResolvedTimeline,
-        expected_file_hash=state.timeline.file_sha256,
-        label="dependency render timeline",
+    timeline = _project_evidence.get_cached(
+        cache, "timelines", (Path(state.timeline.path), state.timeline.file_sha256),
+        lambda: _read_render_model(bundle.root, state.timeline.path, ResolvedTimeline, expected_file_hash=state.timeline.file_sha256, label="dependency render timeline")[0],
     )
     composition_content = {
         item.key: item.fingerprint for item in composition.contributions
@@ -1380,7 +1355,11 @@ def _verify_dependency_render_evidence(
 def _verify_manifest_dependency_states(
     bundle: LoadedProductionProject,
     graph: DependencyGraphSnapshot,
+    *,
+    cache: _project_evidence.DependencyVerificationCache | None = None,
 ) -> None:
+    if cache is None:
+        cache = _project_evidence.DependencyVerificationCache()
     states = bundle.manifest.dependency_states
     state_by_id = {state.node_id: state for state in states}
     node_by_id = {node.node_id: node for node in graph.nodes}
@@ -1396,7 +1375,7 @@ def _verify_manifest_dependency_states(
         elif state.graph_revision_id == graph.revision_id:
             raise _invalid("Superseded dependency state must preserve its origin revision.")
 
-    desired = desired_fingerprints(graph)
+    desired = cache.get_desired(graph)
     for node_id in sorted(active_ids):
         state = state_by_id[node_id]
         node = node_by_id[node_id]
@@ -1410,24 +1389,18 @@ def _verify_manifest_dependency_states(
         if isinstance(evidence, ProjectDependencyEvidence):
             if node.kind is not DependencyNodeKind.CREATIVE_ARTIFACT:
                 raise _invalid("Project evidence has an invalid dependency owner.")
-            _verify_dependency_project_evidence(bundle, evidence, node, (graph, state))
+            _verify_dependency_project_evidence(bundle, evidence, node, (graph, state), cache)
         elif isinstance(evidence, RegistryDependencyEvidence):
             if node.kind is not DependencyNodeKind.ASSET:
                 raise _invalid("Registry evidence has an invalid dependency owner.")
-            _verify_dependency_registry_evidence(bundle, evidence, node)
+            _verify_dependency_registry_evidence(bundle, evidence, node, cache)
         elif isinstance(evidence, RenderDependencyEvidence):
             if node.kind in {
                 DependencyNodeKind.CREATIVE_ARTIFACT,
                 DependencyNodeKind.ASSET,
             }:
                 raise _invalid("Render evidence has an invalid dependency owner.")
-            _verify_dependency_render_evidence(
-                bundle,
-                evidence,
-                node=node,
-                graph=graph,
-                require_current=state.lifecycle is DependencyLifecycle.FRESH,
-            )
+            _verify_dependency_render_evidence(bundle, evidence, node=node, graph=graph, require_current=state.lifecycle is DependencyLifecycle.FRESH, cache=cache)
 
     render_domain_ids = {
         node.node_id
@@ -1459,17 +1432,19 @@ def _verify_manifest_dependency_states(
             raise _invalid("Active render evidence requires active_render_state.")
     elif active_render_pointers != {bundle.manifest.active_render_state}:
         _project_evidence.verify_retired_render_unit(
-            bundle, graph, _load_active_dependency_graph, _load_exact_render_state
+            bundle, graph,
+            lambda r, p: _load_active_dependency_graph(r, p, cache),
+            lambda b, p: _load_exact_render_state(b, p, cache),
         )
 
     for node_id in sorted(set(state_by_id) - active_ids):
         evidence = state_by_id[node_id].applied_evidence
         if isinstance(evidence, ProjectDependencyEvidence):
-            _verify_dependency_project_evidence(bundle, evidence)
+            _verify_dependency_project_evidence(bundle, evidence, cache=cache)
         elif isinstance(evidence, RegistryDependencyEvidence):
-            _verify_dependency_registry_evidence(bundle, evidence)
+            _verify_dependency_registry_evidence(bundle, evidence, cache=cache)
         elif isinstance(evidence, RenderDependencyEvidence):
-            _verify_dependency_render_evidence(bundle, evidence)
+            _verify_dependency_render_evidence(bundle, evidence, cache=cache)
 
     try:
         resolved = resolve_dependency_state(graph, states)
@@ -1562,11 +1537,10 @@ def load_production_project(path: str | Path) -> LoadedProductionProject:
     _verify_active_voice_evidence(bundle)
     verify_active_image_evidence(bundle)
     verify_paid_provider_evidence(root, manifest)
+    verify_cache = _project_evidence.DependencyVerificationCache.seed_from_bundle(bundle)
     if manifest.active_dependency_graph is not None:
-        dependency_graph = _load_active_dependency_graph(
-            root, manifest.active_dependency_graph
-        )
-        _verify_manifest_dependency_states(bundle, dependency_graph)
+        dependency_graph = _load_active_dependency_graph(root, manifest.active_dependency_graph, verify_cache)
+        _verify_manifest_dependency_states(bundle, dependency_graph, cache=verify_cache)
         bundle = bundle.model_copy(update={"dependency_graph": dependency_graph})
     bundle = load_active_review_state(root, bundle)
     # Revalidate immutable lineage after attaching review state. Current-use
@@ -1576,7 +1550,7 @@ def load_production_project(path: str | Path) -> LoadedProductionProject:
     verify_commercial_source_project_state(bundle)
     if manifest.active_render_state is not None:
         render_state = (
-            _load_exact_render_state(bundle, manifest.active_render_state)
+            _load_exact_render_state(bundle, manifest.active_render_state, verify_cache)
             if manifest_supports(manifest.schema_version, ManifestCapability.DEPENDENCY_GRAPH)
             else load_verified_render_state(
                 root,

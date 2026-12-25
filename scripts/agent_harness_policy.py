@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import fnmatch
+import heapq
 import re
 from collections.abc import Iterable, Mapping
 from pathlib import Path
@@ -15,6 +16,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CHECK_ID_PATTERN = re.compile(r"[A-Za-z0-9._-]+")
 DEFAULT_EXECUTION_PRIORITY = 100
 VERIFICATION_LEVELS = ("focused", "related", "full")
+PYTEST_PARALLEL_DISTS = ("loadscope", "loadfile", "load", "worksteal")
 
 
 def unique(values: Iterable[str]) -> list[str]:
@@ -112,6 +114,8 @@ def validate_policy(policy: object, *, source: str | Path) -> dict[str, Any]:
         for flag in ("scope_diff", "task_architecture", "scope_paths"):
             if not isinstance(config.get(flag, False), bool):
                 raise ValueError(f"check {check_id!r} {flag} must be boolean")
+        if "parallel" in config and not isinstance(config["parallel"], bool):
+            raise ValueError(f"check {check_id!r} parallel must be boolean")
         for dependency_path in string_list(
             config, "npm_workspace_dependency_paths"
         ):
@@ -210,6 +214,21 @@ def validate_policy(policy: object, *, source: str | Path) -> dict[str, Any]:
         string_list(policy, key)
     if not isinstance(policy.get("capture_pytest_junit", False), bool):
         raise ValueError("capture_pytest_junit must be boolean")
+    parallel_cfg = policy.get("pytest_parallel")
+    if parallel_cfg is not None:
+        if not isinstance(parallel_cfg, dict):
+            raise ValueError("pytest_parallel must be a mapping")
+        if not isinstance(parallel_cfg.get("enabled", False), bool):
+            raise ValueError("pytest_parallel.enabled must be boolean")
+        for key in ("min_test_targets", "max_workers"):
+            value = parallel_cfg.get(key)
+            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+                raise ValueError(f"pytest_parallel.{key} must be a positive integer")
+        dist = parallel_cfg.get("dist", "loadscope")
+        if dist not in PYTEST_PARALLEL_DISTS:
+            raise ValueError(
+                f"pytest_parallel.dist must be one of {PYTEST_PARALLEL_DISTS}"
+            )
     return policy
 
 
@@ -228,16 +247,49 @@ def ordered_check_ids(
     check_ids: Iterable[str], policy: Mapping[str, Any]
 ) -> list[str]:
     selected = unique(check_ids)
+    selected_set = set(selected)
     original_order = {check_id: index for index, check_id in enumerate(selected)}
-    return sorted(
-        selected,
-        key=lambda check_id: (
+
+    def _priority(check_id: str) -> int:
+        return int(
             policy["checks"][check_id].get(
                 "execution_priority", DEFAULT_EXECUTION_PRIORITY
-            ),
-            original_order[check_id],
-        ),
-    )
+            )
+        )
+
+    def _rank(check_id: str) -> tuple[int, int]:
+        return (_priority(check_id), original_order[check_id])
+
+    # Place covering checks ahead of covered checks when doing so respects priority.
+    outgoing: dict[str, set[str]] = {check_id: set() for check_id in selected}
+    indegree: dict[str, int] = {check_id: 0 for check_id in selected}
+    for covered_id in selected:
+        covered_priority = _priority(covered_id)
+        for group in coverage_groups(policy, covered_id):
+            if group and all(member in selected_set for member in group):
+                if all(_priority(member) <= covered_priority for member in group):
+                    for member in group:
+                        if covered_id not in outgoing[member]:
+                            outgoing[member].add(covered_id)
+                            indegree[covered_id] += 1
+
+    heap: list[tuple[tuple[int, int], str]] = [
+        (_rank(check_id), check_id)
+        for check_id in selected
+        if indegree[check_id] == 0
+    ]
+    heapq.heapify(heap)
+    result: list[str] = []
+    while heap:
+        _key, current = heapq.heappop(heap)
+        result.append(current)
+        for dependent in outgoing[current]:
+            indegree[dependent] -= 1
+            if indegree[dependent] == 0:
+                heapq.heappush(heap, (_rank(dependent), dependent))
+    if len(result) != len(selected):
+        return sorted(selected, key=_rank)
+    return result
 
 
 def inspect_paths(

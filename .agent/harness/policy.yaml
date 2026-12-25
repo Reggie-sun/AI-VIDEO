@@ -4,6 +4,12 @@ runs_dir: .agent/harness/runs
 default_timeout_seconds: 900
 capture_pytest_junit: true
 
+pytest_parallel:
+  enabled: true
+  min_test_targets: 3
+  max_workers: 12
+  dist: worksteal
+
 note: >
   This policy maps an exact staged or commit-range task delta to mandatory existing
   tests and checks. The Harness does not dispatch agents, modify product state, run
@@ -228,6 +234,11 @@ checks:
     argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_aoci_project_cognition.py, -q]
     cwd: .
     description: Verify tracked AOCI cognition roots, contained baseline paths, and Git exclusion of runtime history.
+  ecommerce_production_job_fast_tests:
+    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_production_ecommerce_job.py, tests/test_production_ecommerce_job_repair.py, tests/test_production_ecommerce_job_assembly.py, tests/test_production_ecommerce_job_contracts.py, tests/test_production_ecommerce_job_compiler.py, tests/test_production_ecommerce_job_projection.py, tests/test_production_ecommerce_job_review.py, tests/test_production_delivery_packager.py, tests/test_ecommerce_ad_workflow_handoff.py, -q]
+    cwd: .
+    covered_by_check_ids: [ecommerce_production_job_tests]
+    description: Fast focused Ecommerce Job unit/contract suite without heavy multi-shot E2E modules.
   ecommerce_production_job_tests:
     argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_production_ecommerce_job.py, tests/test_production_ecommerce_job_repair.py, tests/test_production_ecommerce_job_assembly.py, tests/test_production_ecommerce_job_contracts.py, tests/test_production_ecommerce_job_compiler.py, tests/test_production_ecommerce_job_projection.py, tests/test_production_ecommerce_job_review.py, tests/test_production_ecommerce_job_e2e.py, tests/test_production_ecommerce_post_media_e2e.py, tests/test_production_delivery_packager.py, tests/test_ecommerce_ad_workflow_handoff.py, -q]
     cwd: .
@@ -268,7 +279,7 @@ checks:
     cwd: .
     description: Verify reference-edit timing, all three pinned Agentcut layer outputs, and canonical offline narration replay.
   harness_tests:
-    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_docs_contract_gate.py, tests/test_agent_harness.py, tests/test_agent_harness_policy.py, tests/test_agent_harness_levels.py, tests/test_agent_harness_canvas_data.py, tests/test_record_ai_video_session_hook.py, tests/test_claude_code_adapter.py, -q, --durations=20, --durations-min=0.1]
+    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_docs_contract_gate.py, tests/test_agent_harness.py, tests/test_agent_harness_policy.py, tests/test_agent_harness_levels.py, tests/test_agent_harness_perf.py, tests/test_agent_harness_canvas_data.py, tests/test_record_ai_video_session_hook.py, tests/test_claude_code_adapter.py, -q, --durations=20, --durations-min=0.1]
     cwd: .
     description: Verify Harness scope, routing, isolation, receipts, and Make targets.
   local_comfyui_supervisor_tests:
@@ -341,6 +352,11 @@ checks:
     argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_production_commercial_execution.py, tests/test_production_commercial_reference.py, tests/test_production_commercial_source_preparation.py, tests/test_production_commercial_visual_review.py, tests/test_production_ecommerce_ad_coordinator.py, tests/test_production_ecommerce_post_media_e2e.py, tests/test_production_ecommerce_product_interaction_e2e.py, tests/test_production_ad_creative.py, tests/test_planning_video_planner.py, tests/test_shot_readiness_gate.py, tests/test_production_video_requirement.py, tests/test_production_shot_router.py, tests/test_production_provider_neutral_adapters.py, tests/test_production_image_import.py, tests/test_production_review.py, tests/test_production_repair.py, tests/test_production_state_commit.py, tests/test_production_state_recovery.py, tests/test_production_state_commit_structure.py, -q]
     cwd: .
     description: Verify product-aware commercial source projection, registered import, semantic approval, planner routing, scoped repair, replay, and recovery without Provider effects.
+  production_image_fast_tests:
+    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_production_image.py, tests/test_production_comfy_image.py, tests/test_production_comfy_masked_image.py, tests/test_image_edit_mask.py, tests/test_production_image_import.py, -q]
+    cwd: .
+    covered_by_check_ids: [production_image_tests]
+    description: Fast focused production image unit/contract suite without heavy local E2E modules.
   production_image_tests:
     argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_production_image.py, tests/test_production_image_e2e.py, tests/test_production_comfy_image.py, tests/test_production_comfy_masked_image.py, tests/test_image_edit_mask.py, tests/test_production_image_import.py, tests/test_production_p7_1_local_image_e2e.py, tests/test_comfy_client.py, tests/test_workflow_loader.py, -q]
     cwd: .
@@ -360,6 +376,36 @@ checks:
     cwd: .
     covered_by_check_ids: [production_dependency_tests]
     description: Verify image/P7 graph and selective rebuild boundaries; skip only after the full dependency owner passes in this run.
+  jimeng_provider_tests:
+    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_production_jimeng.py, tests/test_jimeng_cli_transport.py, tests/test_jimeng_shot_modes.py, tests/test_jimeng_causal_compilation.py, tests/test_jimeng_authored_prompt.py, tests/test_jimeng_fresh_admission.py, -q]
+    cwd: .
+    covered_by_check_ids: [production_video_provider_tests]
+    description: Verify Jimeng adapter, CLI transport, shot modes, and authored prompt contracts offline.
+  seedance_provider_tests:
+    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_production_seedance.py, tests/test_production_seedance_rejection.py, tests/test_production_seedance_local_video.py, tests/test_production_seedance_mixed_reference.py, tests/test_seedance_source_prompt.py, tests/test_seedance_prompt_fidelity.py, tests/test_seedance_durable_fidelity.py, -q]
+    cwd: .
+    covered_by_check_ids: [production_video_provider_tests]
+    description: Verify Seedance adapter, rejection, local-video reference, and prompt fidelity contracts offline.
+  minimax_h3_provider_tests:
+    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_production_minimax_h3.py, tests/test_production_metaso_h3.py, tests/test_production_minimax_h3_max.py, tests/test_production_minimax_hailuo.py, tests/test_production_local_h3_provider_family.py, -q]
+    cwd: .
+    covered_by_check_ids: [production_video_provider_tests]
+    description: Verify MiniMax H3, Metaso H3, Hailuo, and local H3 provider-family contracts offline.
+  comfy_video_provider_tests:
+    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_production_comfy_video.py, tests/test_production_comfy_t8_video.py, tests/test_production_comfy_t8_turbo_video.py, tests/test_production_comfy_t8_native_turbo_video.py, tests/test_production_comfy_t8_native_long_video.py, -q]
+    cwd: .
+    covered_by_check_ids: [production_video_provider_tests]
+    description: Verify local ComfyUI/T8 video provider adapters and native turbo/long workflow contracts offline.
+  paid_provider_safety_tests:
+    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_production_paid_provider.py, tests/test_production_paid_budget_extension.py, tests/test_paid_budget_read_traversal.py, tests/test_production_paid_submit_quota.py, tests/test_production_video_unsubmitted.py, tests/test_production_paid_provider_state.py, tests/test_production_paid_provider_e2e.py, -q]
+    cwd: .
+    covered_by_check_ids: [production_video_provider_tests]
+    description: Verify paid-provider permit, budget, quota, unknown-stop, and replay safety invariants offline.
+  video_continuity_evaluator_tests:
+    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_production_continuity_evaluator.py, tests/test_production_continuity_onnx_backend.py, tests/test_production_local_continuity_reviewer.py, tests/test_production_continuity_review_coordinator.py, -q]
+    cwd: .
+    covered_by_check_ids: [production_video_provider_tests]
+    description: Verify video continuity evaluator, ONNX backend, and review coordinator contracts offline.
   production_video_provider_tests:
     argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_production_jimeng.py, tests/test_jimeng_cli_transport.py, tests/test_jimeng_shot_modes.py, tests/test_jimeng_causal_compilation.py, tests/test_jimeng_authored_prompt.py, tests/test_jimeng_fresh_admission.py, tests/test_production_paid_provider.py, tests/test_production_paid_budget_extension.py, tests/test_paid_budget_read_traversal.py, tests/test_production_paid_submit_quota.py, tests/test_production_video_unsubmitted.py, tests/test_production_paid_provider_state.py, tests/test_production_paid_provider_e2e.py, tests/test_production_video.py, tests/test_video_nominal_endpoint_recovery.py, tests/test_video_candidate.py, tests/test_video_generation.py, tests/test_production_video_pre_generation.py, tests/test_production_ecommerce_shot_candidate_gate.py, tests/test_production_continuity_evaluator.py, tests/test_production_continuity_onnx_backend.py, tests/test_production_local_continuity_reviewer.py, tests/test_production_continuity_review_coordinator.py, tests/test_production_video_fake.py, tests/test_production_video_state_recovery.py, tests/test_production_generated_video_e2e.py, tests/test_production_local_video_state.py, tests/test_production_comfy_video.py, tests/test_production_comfy_t8_video.py, tests/test_production_comfy_t8_turbo_video.py, tests/test_production_comfy_t8_native_turbo_video.py, tests/test_production_comfy_t8_native_long_video.py, tests/test_production_local_h3_provider_family.py, tests/test_production_minimax_h3.py, tests/test_production_metaso_h3.py, tests/test_production_minimax_h3_max.py, tests/test_production_minimax_hailuo.py, tests/test_production_seedance.py, tests/test_production_seedance_rejection.py, tests/test_seedance_source_prompt.py, tests/test_shot_continuity_source_review.py, tests/test_shot_continuity_source_operator.py, tests/test_shot_continuity_source_transport.py, -q, --durations=20, --durations-min=0.1]
     cwd: .
@@ -493,6 +539,7 @@ checks:
       - composition_strategy_proposal_tests
       - composition_architecture_tests
       - ecommerce_ad_workflow_skill_tests
+      - ecommerce_production_job_fast_tests
       - ecommerce_production_job_tests
       - aoci_project_cognition_tests
       - drama_authoring_source_binding_tests
@@ -520,11 +567,18 @@ checks:
       - native_audio_retime_tests
       - production_dependency_tests
       - production_review_tests
+      - production_image_fast_tests
       - production_image_tests
       - production_image_reader_tests
       - production_image_state_tests
       - production_image_dependency_tests
       - final_output_no_regression_tests
+      - jimeng_provider_tests
+      - seedance_provider_tests
+      - minimax_h3_provider_tests
+      - comfy_video_provider_tests
+      - paid_provider_safety_tests
+      - video_continuity_evaluator_tests
       - production_video_provider_tests
       - seedance_local_video_tests
       - shot_continuity_p0_tests
@@ -770,6 +824,7 @@ categories:
       - tests/test_agent_harness.py
       - tests/test_agent_harness_policy.py
       - tests/test_agent_harness_levels.py
+      - tests/test_agent_harness_perf.py
       - tests/test_agent_harness_canvas_data.py
       - tests/test_docs_contract_gate.py
       - tests/test_agent_rules_gate.py
@@ -1322,7 +1377,7 @@ categories:
     exclude_patterns:
       - src/ai_video/production/_image_project_reader.py
       - src/ai_video/production/_image_video_lineage.py
-    focused_check_ids: [production_image_tests]
+    focused_check_ids: [production_image_fast_tests]
     check_ids:
       - production_image_tests
       - production_image_reader_tests
@@ -1423,11 +1478,69 @@ categories:
     check_ids:
       - shot_continuity_p0_tests
       - task_architecture_gate
-  production_video_provider:
+  jimeng_video_provider:
     patterns:
-      - src/ai_video/download.py
-      - scripts/execute_shot_continuity_source.py
-      - tests/fixtures/generated_video/**
+      - src/ai_video/production/jimeng*.py
+      - src/ai_video/production/_jimeng_project_reader.py
+      - src/ai_video/production/_state_commit_jimeng.py
+      - src/ai_video/production/jimeng_browser.cjs
+      - tests/test_production_jimeng.py
+      - tests/test_jimeng_cli_transport.py
+      - tests/test_jimeng_shot_modes.py
+      - tests/test_jimeng_causal_compilation.py
+      - tests/test_jimeng_authored_prompt.py
+      - tests/test_jimeng_fresh_admission.py
+    focused_check_ids: [jimeng_provider_tests]
+    check_ids:
+      - jimeng_provider_tests
+      - paid_provider_safety_tests
+      - provider_neutral_video_requirement_tests
+      - task_architecture_gate
+  vidu_video_provider:
+    patterns:
+      - src/ai_video/production/vidu.py
+      - src/ai_video/production/_vidu_prompt.py
+      - src/ai_video/production/_vidu_subjects.py
+      - src/ai_video/production/vidu_profile.py
+      - src/ai_video/production/vidu_download.py
+      - src/ai_video/production/vidu_source.py
+      - tests/test_production_vidu.py
+      - tests/test_production_vidu_prompt.py
+      - tests/test_production_vidu_subjects.py
+      - tests/test_production_vidu_download.py
+    focused_check_ids: [production_vidu_tests]
+    check_ids:
+      - production_vidu_tests
+      - paid_provider_safety_tests
+      - provider_neutral_video_requirement_tests
+      - task_architecture_gate
+  seedance_video_provider:
+    patterns:
+      - src/ai_video/production/seedance.py
+      - src/ai_video/production/seedance_rejection.py
+      - src/ai_video/production/seedance_asset.py
+      - src/ai_video/production/seedance_mixed_reference.py
+      - src/ai_video/production/seedance_reference_image.py
+      - src/ai_video/production/seedance_native_prompt.py
+      - src/ai_video/production/seedance_capabilities.py
+      - src/ai_video/production/seedance_local_video.py
+      - src/ai_video/production/seedance_reference_duration.py
+      - src/ai_video/production/seedance_profile.py
+      - tests/test_production_seedance.py
+      - tests/test_production_seedance_rejection.py
+      - tests/test_production_seedance_local_video.py
+      - tests/test_production_seedance_mixed_reference.py
+      - tests/test_seedance_source_prompt.py
+      - tests/test_seedance_prompt_fidelity.py
+      - tests/test_seedance_durable_fidelity.py
+    focused_check_ids: [seedance_provider_tests]
+    check_ids:
+      - seedance_provider_tests
+      - paid_provider_safety_tests
+      - provider_neutral_video_requirement_tests
+      - task_architecture_gate
+  minimax_h3_video_provider:
+    patterns:
       - workflows/bindings/minimax_h3_fl2va*
       - workflows/profiles/minimax_h3_fl2va*
       - workflows/templates/minimax_h3_fl2va*
@@ -1443,31 +1556,46 @@ categories:
       - workflows/bindings/minimax_h3_t8_ref2va_turbo_native_17s_v3*
       - workflows/profiles/minimax_h3_t8_ref2va_turbo_native_17s_v3*
       - workflows/templates/minimax_h3_t8_ref2va_turbo_native_17s_v3*
-      - src/ai_video/production/jimeng*.py
-      - src/ai_video/production/_jimeng_project_reader.py
-      - src/ai_video/production/_state_commit_jimeng.py
-      - src/ai_video/production/jimeng_browser.cjs
       - src/ai_video/production/minimax_h3.py
       - src/ai_video/production/metaso_h3.py
       - src/ai_video/production/minimax_h3_max.py
       - src/ai_video/production/minimax_hailuo.py
-      - src/ai_video/production/vidu.py
-      - src/ai_video/production/_vidu_prompt.py
-      - src/ai_video/production/_vidu_subjects.py
+      - src/ai_video/production/local_h3_provider_family.py
+      - tests/test_production_minimax_h3.py
+      - tests/test_production_metaso_h3.py
+      - tests/test_production_minimax_h3_max.py
+      - tests/test_production_minimax_hailuo.py
+      - tests/test_production_local_h3_provider_family.py
+    focused_check_ids: [minimax_h3_provider_tests]
+    check_ids:
+      - minimax_h3_provider_tests
+      - paid_provider_safety_tests
+      - provider_neutral_video_requirement_tests
+      - task_architecture_gate
+  comfy_video_provider:
+    patterns:
+      - src/ai_video/production/comfy_video.py
+      - src/ai_video/production/comfy_t8_video.py
+      - src/ai_video/production/comfy_t8_turbo_video.py
+      - src/ai_video/production/comfy_t8_native_turbo_profile.py
+      - src/ai_video/production/comfy_t8_native_turbo_video.py
+      - tests/test_production_comfy_video.py
+      - tests/test_production_comfy_t8_video.py
+      - tests/test_production_comfy_t8_turbo_video.py
+      - tests/test_production_comfy_t8_native_turbo_video.py
+      - tests/test_production_comfy_t8_native_long_video.py
+    focused_check_ids: [comfy_video_provider_tests]
+    check_ids:
+      - comfy_video_provider_tests
+      - video_continuity_evaluator_tests
+      - provider_neutral_video_requirement_tests
+      - task_architecture_gate
+  production_video_provider:
+    patterns:
+      - src/ai_video/download.py
+      - scripts/execute_shot_continuity_source.py
+      - tests/fixtures/generated_video/**
       - src/ai_video/production/video_subjects.py
-      - src/ai_video/production/vidu_profile.py
-      - src/ai_video/production/vidu_download.py
-      - src/ai_video/production/vidu_source.py
-      - src/ai_video/production/seedance.py
-      - src/ai_video/production/seedance_rejection.py
-      - src/ai_video/production/seedance_asset.py
-      - src/ai_video/production/seedance_mixed_reference.py
-      - src/ai_video/production/seedance_reference_image.py
-      - src/ai_video/production/seedance_native_prompt.py
-      - src/ai_video/production/seedance_capabilities.py
-      - src/ai_video/production/seedance_local_video.py
-      - src/ai_video/production/seedance_reference_duration.py
-      - src/ai_video/production/seedance_profile.py
       - src/ai_video/production/remote_media.py
       - src/ai_video/production/paid_provider.py
       - src/ai_video/production/paid_provider_budget_extension.py
@@ -1496,12 +1624,6 @@ categories:
       - src/ai_video/production/video_generation.py
       - src/ai_video/production/video_pre_generation.py
       - src/ai_video/production/local_video.py
-      - src/ai_video/production/comfy_video.py
-      - src/ai_video/production/comfy_t8_video.py
-      - src/ai_video/production/comfy_t8_turbo_video.py
-      - src/ai_video/production/comfy_t8_native_turbo_profile.py
-      - src/ai_video/production/comfy_t8_native_turbo_video.py
-      - src/ai_video/production/local_h3_provider_family.py
       - src/ai_video/production/shot_continuity_m0_caller.py
       - src/ai_video/production/shot_continuity_m0_feasibility.py
       - src/ai_video/production/shot_continuity_m0_motion_tail.py
@@ -1529,27 +1651,6 @@ categories:
       - tests/test_production_video_unsubmitted.py
       - tests/test_production_paid_provider_state.py
       - tests/test_production_paid_provider_e2e.py
-      - tests/test_production_jimeng.py
-      - tests/test_jimeng_cli_transport.py
-      - tests/test_jimeng_shot_modes.py
-      - tests/test_jimeng_causal_compilation.py
-      - tests/test_jimeng_authored_prompt.py
-      - tests/test_jimeng_fresh_admission.py
-      - tests/test_production_minimax_h3.py
-      - tests/test_production_metaso_h3.py
-      - tests/test_production_minimax_h3_max.py
-      - tests/test_production_minimax_hailuo.py
-      - tests/test_production_vidu.py
-      - tests/test_production_vidu_prompt.py
-      - tests/test_production_vidu_subjects.py
-      - tests/test_production_vidu_download.py
-      - tests/test_production_seedance.py
-      - tests/test_production_seedance_rejection.py
-      - tests/test_production_seedance_local_video.py
-      - tests/test_production_seedance_mixed_reference.py
-      - tests/test_seedance_source_prompt.py
-      - tests/test_seedance_prompt_fidelity.py
-      - tests/test_seedance_durable_fidelity.py
       - tests/test_production_video.py
       - tests/test_video_nominal_endpoint_recovery.py
       - tests/test_production_ecommerce_shot_candidate_gate.py
@@ -1564,12 +1665,6 @@ categories:
       - tests/test_production_video_state_recovery.py
       - tests/test_production_generated_video_e2e.py
       - tests/test_production_local_video_state.py
-      - tests/test_production_comfy_video.py
-      - tests/test_production_comfy_t8_video.py
-      - tests/test_production_comfy_t8_turbo_video.py
-      - tests/test_production_comfy_t8_native_turbo_video.py
-      - tests/test_production_comfy_t8_native_long_video.py
-      - tests/test_production_local_h3_provider_family.py
       - tests/test_shot_continuity_m0_caller.py
       - tests/test_shot_continuity_m0_feasibility.py
       - tests/test_shot_continuity_m0_operator.py
@@ -1787,7 +1882,7 @@ categories:
       - tests/test_ecommerce_ad_workflow_handoff.py
       - .agents/skills/ecommerce-ad-workflow/scripts/export_runtime_handoff.py
       - .agents/skills/ecommerce-ad-workflow/schemas/ecommerce-production-handoff.schema.json
-    focused_check_ids: [ecommerce_production_job_tests]
+    focused_check_ids: [ecommerce_production_job_fast_tests]
     check_ids:
       - ecommerce_production_job_tests
       - ecommerce_ad_workflow_skill_tests
@@ -1913,6 +2008,7 @@ categories:
     focused_check_ids: [ecommerce_ad_workflow_skill_tests]
     check_ids:
       - ecommerce_ad_workflow_skill_tests
+      - ecommerce_production_job_fast_tests
       - ecommerce_production_job_tests
       - task_architecture_gate
   product_runtime_skill_boundary_test:

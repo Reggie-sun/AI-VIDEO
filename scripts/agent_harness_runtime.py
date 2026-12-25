@@ -103,6 +103,7 @@ def run_command(
             return value.decode("utf-8", "replace")
         return value or ""
 
+    process: subprocess.Popen[str] | None = None
     try:
         process = subprocess.Popen(
             list(argv),
@@ -117,11 +118,14 @@ def run_command(
         )
         stdout, stderr = process.communicate(timeout=timeout_seconds)
     except subprocess.TimeoutExpired as exc:
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        stdout, stderr = process.communicate()
+        if process is not None:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            stdout, stderr = process.communicate()
+        else:
+            stdout, stderr = exc.stdout, exc.stderr
         return CommandResult(
             status="timed_out",
             exit_code=None,
@@ -138,6 +142,17 @@ def run_command(
             stderr="",
             error=f"{type(exc).__name__}: {exc}",
         )
+    except BaseException:
+        if process is not None:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            try:
+                process.communicate(timeout=5)
+            except Exception:
+                pass
+        raise
     return CommandResult(
         status="passed" if process.returncode == 0 else "failed",
         exit_code=process.returncode,

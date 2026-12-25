@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+pytestmark = pytest.mark.slow_e2e
 from pydantic import ValidationError
 
 from ai_video.errors import AiVideoError, ErrorCode

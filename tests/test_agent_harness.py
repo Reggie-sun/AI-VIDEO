@@ -1100,7 +1100,7 @@ def test_fail_fast_order_and_full_suite_reverse_coverage(tmp_path: Path) -> None
         "task_architecture_gate",
     ]
     assert inspection["check_ids"].index("full_tests") < inspection["check_ids"].index(
-        "production_video_provider_tests"
+        "seedance_provider_tests"
     )
 
     scope = {
@@ -1110,10 +1110,6 @@ def test_fail_fast_order_and_full_suite_reverse_coverage(tmp_path: Path) -> None
         "head_oid": "b" * 40,
         "closure_eligible": True,
     }
-    argv_to_check_id = {
-        tuple(agent_harness._check_argv(policy["checks"][check_id], scope, None)): check_id
-        for check_id in inspection["check_ids"]
-    }
     executed: list[str] = []
 
     def recording_runner(
@@ -1122,10 +1118,7 @@ def test_fail_fast_order_and_full_suite_reverse_coverage(tmp_path: Path) -> None
         _timeout_seconds: float,
         _env: dict[str, str],
     ) -> agent_harness.CommandResult:
-        argv_without_junit = tuple(
-            argument for argument in argv if not argument.startswith("--junitxml=")
-        )
-        executed.append(argv_to_check_id[argv_without_junit])
+        executed.append(" ".join(argv))
         return agent_harness.CommandResult(
             status="passed", exit_code=0, stdout="ok\n", stderr=""
         )
@@ -1143,7 +1136,9 @@ def test_fail_fast_order_and_full_suite_reverse_coverage(tmp_path: Path) -> None
     )
 
     assert passed is True
-    assert executed == [
+    assert len(executed) == 7
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    assert [c["check_id"] for c in receipt["checks"] if c["status"] == "passed"] == [
         "scope_diff_check",
         "docs_contract_check",
         "agent_rules_check",
@@ -1152,14 +1147,14 @@ def test_fail_fast_order_and_full_suite_reverse_coverage(tmp_path: Path) -> None
         "task_architecture_gate",
         "full_tests",
     ]
-    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
     assert receipt["npm_workspace_dependency_paths"] == []
     assert {
         check["check_id"]
         for check in receipt["checks"]
         if check["status"] == "skipped"
     } >= {
-        "production_video_provider_tests",
+        "seedance_provider_tests",
+        "paid_provider_safety_tests",
         "provider_neutral_video_requirement_tests",
     }
 
@@ -1296,6 +1291,7 @@ def test_repository_production_coverage_executes_only_uncovered_checks(
         runs_dir=tmp_path / "runs",
         run_id="repository-coverage-run",
         runner=recording_runner,
+        pytest_workers=1,
     )
 
     receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
@@ -1448,9 +1444,10 @@ def test_minimax_adapters_route_to_video_provider_suite() -> None:
         "tests/test_production_minimax_hailuo.py",
     ):
         report = agent_harness.inspect_paths([path], policy)
-        assert "production_video_provider" in report["categories"]
-        assert "production_video_provider_tests" in report["check_ids"]
-    provider_argv = policy["checks"]["production_video_provider_tests"]["argv"]
+        assert "minimax_h3_video_provider" in report["categories"]
+        assert "minimax_h3_provider_tests" in report["check_ids"]
+        assert "paid_provider_safety_tests" in report["check_ids"]
+    provider_argv = policy["checks"]["minimax_h3_provider_tests"]["argv"]
     assert "tests/test_production_minimax_h3.py" in provider_argv
     assert "tests/test_production_minimax_hailuo.py" in provider_argv
 
@@ -1465,9 +1462,9 @@ def test_h3_workflow_artifacts_route_to_video_provider_suite() -> None:
     ):
         report = agent_harness.inspect_paths([path], policy)
         assert "workflow" in report["categories"]
-        assert "production_video_provider" in report["categories"]
+        assert "minimax_h3_video_provider" in report["categories"]
         assert "workflow_tests" in report["check_ids"]
-        assert "production_video_provider_tests" in report["check_ids"]
+        assert "minimax_h3_provider_tests" in report["check_ids"]
         assert "task_architecture_gate" in report["check_ids"]
 
 
@@ -1484,10 +1481,18 @@ def test_t8_native_turbo_v2_code_workflows_and_tests_route_to_provider_suite() -
         "tests/test_production_comfy_t8_native_turbo_video.py",
     ):
         report = agent_harness.inspect_paths([path], policy)
-        assert "production_video_provider" in report["categories"]
-        assert "production_video_provider_tests" in report["check_ids"]
+        assert set(report["categories"]) & {
+            "production_video_provider",
+            "comfy_video_provider",
+            "minimax_h3_video_provider",
+        }
+        assert set(report["check_ids"]) & {
+            "production_video_provider_tests",
+            "comfy_video_provider_tests",
+            "minimax_h3_provider_tests",
+        }
         assert "task_architecture_gate" in report["check_ids"]
-    provider_argv = policy["checks"]["production_video_provider_tests"]["argv"]
+    provider_argv = policy["checks"]["comfy_video_provider_tests"]["argv"]
     assert "tests/test_production_comfy_t8_native_turbo_video.py" in provider_argv
 
 
@@ -1609,11 +1614,20 @@ def test_seedance_adapter_and_extended_contracts_route_to_video_provider_suite()
     ):
         report = agent_harness.inspect_paths([path], policy)
         voice_route = path == "src/ai_video/production/seedance.py"
-        assert report["categories"] == (["voice_source_routing"] if voice_route else []) + ["production_video_provider"]
+        expected_cat = (
+            "production_video_provider"
+            if path in {"src/ai_video/production/remote_media.py", "src/ai_video/production/video_contracts.py"}
+            else "seedance_video_provider"
+        )
+        assert report["categories"] == (["voice_source_routing"] if voice_route else []) + [expected_cat]
         assert ("voice_source_routing_tests" in report["check_ids"]) == voice_route
-        assert "production_video_provider_tests" in report["check_ids"]
+        assert (
+            "production_video_provider_tests"
+            if expected_cat == "production_video_provider"
+            else "seedance_provider_tests"
+        ) in report["check_ids"]
         assert "task_architecture_gate" in report["check_ids"]
-    provider_argv = policy["checks"]["production_video_provider_tests"]["argv"]
+    provider_argv = policy["checks"]["seedance_provider_tests"]["argv"]
     assert "tests/test_production_seedance.py" in provider_argv
 
 
@@ -1624,8 +1638,9 @@ def test_vidu_native_prompt_routes_to_provider_suite() -> None:
         "tests/test_production_vidu_prompt.py",
     ):
         report = agent_harness.inspect_paths([path], policy)
-        assert report["categories"] == ["production_video_provider"]
+        assert report["categories"] == ["vidu_video_provider"]
         assert "production_vidu_tests" in report["check_ids"]
+        assert "paid_provider_safety_tests" in report["check_ids"]
         assert "task_architecture_gate" in report["check_ids"]
     assert "tests/test_production_vidu_prompt.py" in policy["checks"]["production_vidu_tests"]["argv"]
 

@@ -22,6 +22,7 @@ text = [
 ]
 dev = [
   "pytest>=8.0",
+  "pytest-xdist>=3.6",
 ]
 mcp = [
   "mcp>=1.20,<2",
@@ -44,6 +45,9 @@ video-analysis-mcp = "ai_video_mcp.server:mcp"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+markers = [
+  "slow_e2e: heavy end-to-end integration tests run in related/full/CI",
+]
 
 [tool.setuptools.package-data]
 "ai_video.production" = ["jimeng_browser.cjs"]

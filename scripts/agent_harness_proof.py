@@ -9,8 +9,16 @@ from typing import Any
 
 try:
     from scripts.agent_harness_policy import coverage_groups
+    from scripts.agent_harness_reuse import (
+        extract_plain_pytest_files,
+        verify_reused_check_record,
+    )
 except ModuleNotFoundError:  # Direct ``python scripts/agent_harness.py`` execution.
     from agent_harness_policy import coverage_groups  # type: ignore[no-redef]
+    from agent_harness_reuse import (  # type: ignore[no-redef]
+        extract_plain_pytest_files,
+        verify_reused_check_record,
+    )
 
 
 ArgvBuilder = Callable[
@@ -113,6 +121,9 @@ def validate_execution_records(
     records_valid = True
     coverage_closed = True
     passed_check_ids: set[str] = set()
+    passed_files: dict[str, str] = {}
+    runs_dir = receipt_dir.parent if receipt_dir is not None else None
+    parallel_cfg = policy.get("pytest_parallel") or {}
     for check_index, record in enumerate(records, start=1):
         check_id = record.get("check_id")
         if not isinstance(check_id, str) or check_id not in policy["checks"]:
@@ -122,15 +133,47 @@ def validate_execution_records(
         config = policy["checks"][check_id]
         status = record.get("status")
         if status == "skipped":
-            recorded_covering_ids = record.get("covered_by_check_ids")
-            allowed_groups = coverage_groups(policy, check_id)
-            valid_coverage = (
-                record.get("reason") == "covered by passed checks"
-                and isinstance(recorded_covering_ids, list)
-                and all(isinstance(item, str) for item in recorded_covering_ids)
-                and recorded_covering_ids in allowed_groups
-                and all(item in passed_check_ids for item in recorded_covering_ids)
-            )
+            reason = record.get("reason")
+            if reason == "covered by passed checks":
+                recorded_covering_ids = record.get("covered_by_check_ids")
+                allowed_groups = coverage_groups(policy, check_id)
+                valid_coverage = (
+                    isinstance(recorded_covering_ids, list)
+                    and all(isinstance(item, str) for item in recorded_covering_ids)
+                    and recorded_covering_ids in allowed_groups
+                    and all(item in passed_check_ids for item in recorded_covering_ids)
+                )
+            elif reason == "covered by passed test files":
+                plain_files = extract_plain_pytest_files(
+                    config["argv"], cwd=config.get("cwd", ".")
+                )
+                covered_by_files = record.get("covered_by_files")
+                valid_coverage = (
+                    plain_files is not None
+                    and isinstance(covered_by_files, Mapping)
+                    and set(plain_files) <= set(covered_by_files)
+                    and all(
+                        isinstance(owner, str)
+                        and owner in passed_check_ids
+                        and passed_files.get(path) == owner
+                        for path, owner in covered_by_files.items()
+                        if path in plain_files
+                    )
+                )
+            elif reason == "reused from verified prior receipt":
+                valid_coverage = verify_reused_check_record(
+                    record, runs_dir=runs_dir, receipt=receipt, policy=policy
+                )
+                if valid_coverage:
+                    passed_check_ids.add(check_id)
+                    plain_files = extract_plain_pytest_files(
+                        config["argv"], cwd=config.get("cwd", ".")
+                    )
+                    if plain_files is not None:
+                        for path in plain_files:
+                            passed_files.setdefault(path, check_id)
+            else:
+                valid_coverage = False
             coverage_closed = coverage_closed and valid_coverage
             records_valid = records_valid and valid_coverage
             continue
@@ -149,7 +192,53 @@ def validate_execution_records(
                 records_valid = False
             else:
                 junit_path = receipt_dir / f"{check_index:02d}-{check_id}.junit.xml"
-        expected_argv = list(argv_builder(config, scope, junit_path))
+        workers = record.get("pytest_workers")
+        dist = record.get("pytest_dist")
+        parallel_ok = True
+        extra_kwargs: dict[str, Any] = {}
+        if workers is not None or dist is not None:
+            max_workers = int(parallel_cfg.get("max_workers", 0))
+            parallel_ok = (
+                bool(parallel_cfg.get("enabled", False))
+                and isinstance(workers, int)
+                and not isinstance(workers, bool)
+                and 1 < workers <= max_workers
+                and dist == parallel_cfg.get("dist", "loadscope")
+            )
+            if parallel_ok:
+                extra_kwargs["workers"] = workers
+                extra_kwargs["dist"] = dist
+        plain_files = extract_plain_pytest_files(
+            config["argv"], cwd=config.get("cwd", ".")
+        )
+        deduped = record.get("deduplicated_files")
+        dedup_ok = True
+        remaining_files: list[str] | None = None
+        if deduped is not None:
+            covered_by_files = record.get("covered_by_files")
+            dedup_ok = (
+                plain_files is not None
+                and isinstance(deduped, list)
+                and all(isinstance(p, str) for p in deduped)
+                and isinstance(covered_by_files, Mapping)
+                and set(deduped) == set(covered_by_files)
+                and all(
+                    p in plain_files
+                    and isinstance(owner, str)
+                    and owner in passed_check_ids
+                    and passed_files.get(p) == owner
+                    for p, owner in covered_by_files.items()
+                )
+            )
+            if dedup_ok and plain_files is not None:
+                dedup_set = set(deduped)
+                remaining_files = [p for p in plain_files if p not in dedup_set]
+                extra_kwargs["test_files_override"] = remaining_files
+        expected_argv = list(
+            argv_builder(config, scope, junit_path, **extra_kwargs)
+            if extra_kwargs
+            else argv_builder(config, scope, junit_path)
+        )
         expected_cwd = Path(config.get("cwd", ".")).as_posix() or "."
         artifact_records_valid = (
             isinstance(record.get("stdout"), Mapping)
@@ -163,7 +252,9 @@ def validate_execution_records(
         exit_code = record.get("exit_code")
         duration_ms = record.get("duration_ms")
         valid_pass = (
-            record.get("argv") == expected_argv
+            parallel_ok
+            and dedup_ok
+            and record.get("argv") == expected_argv
             and record.get("cwd") == expected_cwd
             and record.get("description") == config.get("description", "")
             and isinstance(exit_code, int)
@@ -178,6 +269,9 @@ def validate_execution_records(
         )
         records_valid = records_valid and valid_pass
         passed_check_ids.add(check_id)
+        if valid_pass and plain_files is not None:
+            for path in (remaining_files if remaining_files is not None else plain_files):
+                passed_files.setdefault(path, check_id)
 
     return {
         "check_records_complete": complete,

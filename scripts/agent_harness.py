@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
@@ -24,6 +26,11 @@ try:
     from scripts import agent_harness_receipt as receipt_io
 except ModuleNotFoundError:  # Direct ``python scripts/agent_harness.py`` execution.
     import agent_harness_receipt as receipt_io  # type: ignore[no-redef]
+
+try:
+    from scripts import agent_harness_reuse as reuse_io
+except ModuleNotFoundError:  # Direct ``python scripts/agent_harness.py`` execution.
+    import agent_harness_reuse as reuse_io  # type: ignore[no-redef]
 
 try:
     from scripts.agent_harness_policy import (
@@ -370,12 +377,68 @@ def isolated_verification_workspace(
                 )
 
 
+def _resolve_pytest_workers(
+    config: Mapping[str, Any],
+    policy: Mapping[str, Any],
+    *,
+    explicit_workers: int | str | None = None,
+    test_file_count: int | None = None,
+) -> tuple[int, str] | None:
+    parallel_cfg = policy.get("pytest_parallel")
+    if not isinstance(parallel_cfg, Mapping) or not parallel_cfg.get("enabled", False):
+        return None
+    if config.get("parallel") is False or "pytest" not in config["argv"]:
+        return None
+    if importlib.util.find_spec("xdist") is None:
+        return None
+    raw = (
+        explicit_workers
+        if explicit_workers is not None
+        else os.environ.get("AI_VIDEO_HARNESS_WORKERS")
+    )
+    if raw is not None and str(raw).strip().lower() in {"0", "1", "off", "false", "serial"}:
+        return None
+    argv = config["argv"]
+    min_targets = int(parallel_cfg.get("min_test_targets", 3))
+    explicit_files = (
+        test_file_count
+        if test_file_count is not None
+        else sum(1 for a in argv if isinstance(a, str) and a.startswith("tests/") and a.endswith(".py"))
+    )
+    has_selector = "-k" in argv or "-m" in argv
+    eligible = (
+        config.get("parallel") is True
+        or explicit_files >= min_targets
+        or (explicit_files == 0 and (has_selector or test_file_count is None))
+    )
+    if not eligible:
+        return None
+    max_workers = int(parallel_cfg.get("max_workers", 12))
+    if raw is None or str(raw).strip().lower() == "auto":
+        requested = os.cpu_count() or 1
+    else:
+        try:
+            requested = int(str(raw).strip())
+        except ValueError:
+            return None
+    workers = min(max(requested, 1), max_workers)
+    if workers <= 1:
+        return None
+    return workers, str(parallel_cfg.get("dist", "loadscope"))
+
+
 def _check_argv(
     config: Mapping[str, Any],
     scope: Mapping[str, Any],
     junit_path: Path | None,
+    *,
+    workers: int | None = None,
+    dist: str = "loadscope",
+    test_files_override: Sequence[str] | None = None,
 ) -> tuple[str, ...]:
     argv = tuple(config["argv"])
+    if test_files_override is not None:
+        argv = reuse_io.replace_pytest_files(argv, test_files_override)
     if argv[0] == "python":
         argv = (sys.executable, *argv[1:])
     if config.get("scope_diff"):
@@ -390,7 +453,23 @@ def _check_argv(
         argv = (*argv, *(f"--paths={path}" for path in scope["changed_paths"]))
     if junit_path is not None and "pytest" in argv:
         argv = (*argv, f"--junitxml={junit_path}")
+    if workers is not None and workers > 1 and "pytest" in argv:
+        argv = (*argv, "-p", "xdist", "-n", str(workers), "--dist", dist)
     return argv
+
+
+def _staged_index_fingerprint(project_root: Path) -> tuple[str, int, int, str] | None:
+    try:
+        head = _git_text(project_root, ["rev-parse", "HEAD"])
+        index_path = Path(
+            _git_text(project_root, ["rev-parse", "--git-path", "index"])
+        )
+        if not index_path.is_absolute():
+            index_path = project_root / index_path
+        st = index_path.stat()
+        return (head, st.st_mtime_ns, st.st_size, _sha256(index_path.read_bytes()))
+    except (OSError, subprocess.CalledProcessError, ValueError):
+        return None
 
 
 def _verification_snapshot(snapshot_after, source_snapshot):
@@ -414,6 +493,10 @@ def verify_inspection(
     workspace_cleanup_required: bool = False,
     snapshot_after: Callable[[], Mapping[str, Any]] | None = None,
     runner: Runner = run_command,
+    reuse_prior_runs: bool = False,
+    pytest_workers: int | str | None = None,
+    fast_staged_drift_check: bool = False,
+    workspace_isolated: bool = True,
 ) -> tuple[Path, bool]:
     validate_completion_scope(scope)
     if inspection.get("unfocused_paths"):
@@ -467,129 +550,246 @@ def verify_inspection(
         ),
         "checks": [],
     }
+    if not workspace_isolated:
+        receipt["workspace_isolated"] = False
     receipt_io.write_receipt(receipt_path, receipt)
 
     env = build_check_environment()
     passed = True
+    interrupted = False
     drift_snapshot = None
     passed_check_ids: set[str] = set()
+    passed_files: dict[str, str] = {}
     check_ids = list(inspection["check_ids"])
-    for check_index, check_id in enumerate(check_ids, start=1):
-        checkpoint = _verification_snapshot(snapshot_after, source_snapshot)
-        if checkpoint != dict(source_snapshot):
-            passed = False
-            drift_snapshot = checkpoint
-            for skipped_id in check_ids[check_index - 1:]:
-                receipt["checks"].append({
-                    "check_id": skipped_id, "status": "skipped",
-                    "reason": "blocked by source scope change",
-                })
-            break
-        config = policy["checks"][check_id]
-        passed_covering_group = next(
-            (
-                group
-                for group in _coverage_groups(policy, check_id)
-                if all(
-                    covering_check_id in passed_check_ids
-                    for covering_check_id in group
-                )
-            ),
-            None,
+    reusable_checks: dict[str, dict[str, str]] = {}
+    if reuse_prior_runs:
+        reusable_checks, _ = reuse_io.find_reusable_checks(
+            resolved_runs_dir,
+            source_snapshot=source_snapshot,
+            policy_sha256=receipt["policy_sha256"],
+            environment=receipt["environment"],
+            policy=policy,
+            exclude_run_id=run_id,
         )
-        if passed_covering_group is not None:
-            receipt["checks"].append(
-                {
-                    "check_id": check_id,
-                    "status": "skipped",
-                    "reason": "covered by passed checks",
-                    "covered_by_check_ids": passed_covering_group,
-                }
+    initial_index_stamp = (
+        _staged_index_fingerprint(resolved_root)
+        if fast_staged_drift_check and scope.get("mode") == "staged"
+        else None
+    )
+    try:
+        for check_index, check_id in enumerate(check_ids, start=1):
+            if (
+                initial_index_stamp is not None
+                and _staged_index_fingerprint(resolved_root) == initial_index_stamp
+            ):
+                checkpoint = dict(source_snapshot)
+            else:
+                checkpoint = _verification_snapshot(snapshot_after, source_snapshot)
+            if checkpoint != dict(source_snapshot):
+                passed = False
+                drift_snapshot = checkpoint
+                for skipped_id in check_ids[check_index - 1:]:
+                    receipt["checks"].append({
+                        "check_id": skipped_id, "status": "skipped",
+                        "reason": "blocked by source scope change",
+                    })
+                break
+            config = policy["checks"][check_id]
+            passed_covering_group = next(
+                (
+                    group
+                    for group in _coverage_groups(policy, check_id)
+                    if all(
+                        covering_check_id in passed_check_ids
+                        for covering_check_id in group
+                    )
+                ),
+                None,
             )
-            receipt_io.write_receipt(receipt_path, receipt)
-            continue
-        junit_path = None
-        if policy.get("capture_pytest_junit", False) and "pytest" in config["argv"]:
-            junit_path = run_dir / f"{check_index:02d}-{check_id}.junit.xml"
-        argv = _check_argv(config, scope, junit_path)
-        cwd = (resolved_execution_root / config.get("cwd", ".")).resolve()
-        if not cwd.is_relative_to(resolved_execution_root):
-            raise ValueError(f"check {check_id!r} cwd escaped execution root")
-        timeout_seconds = float(
-            config.get("timeout_seconds", policy["default_timeout_seconds"])
-        )
-        print(f"[harness] START {check_id} timeout={timeout_seconds:g}s", flush=True)
-        started = time.monotonic()
-        try:
-            result = runner(
-                argv,
-                cwd,
-                timeout_seconds,
-                env,
-            )
-        except Exception as exc:
-            result = CommandResult(
-                status="failed",
-                exit_code=None,
-                stdout="",
-                stderr="",
-                error=f"{type(exc).__name__}: {exc}",
-            )
-        duration_ms = round((time.monotonic() - started) * 1000)
-        stdout_path = run_dir / f"{check_index:02d}-{check_id}.stdout.log"
-        stderr_path = run_dir / f"{check_index:02d}-{check_id}.stderr.log"
-        check_record: dict[str, Any] = {
-            "check_id": check_id,
-            "argv": list(argv),
-            "cwd": cwd.relative_to(resolved_execution_root).as_posix() or ".",
-            "description": config.get("description", ""),
-            "exit_code": result.exit_code,
-            "duration_ms": duration_ms,
-            "status": result.status,
-            "timed_out": result.timed_out,
-            "error": result.error,
-        }
-        try:
-            check_record["stdout"] = receipt_io.write_artifact(
-                run_dir, stdout_path, result.stdout
-            )
-            check_record["stderr"] = receipt_io.write_artifact(
-                run_dir, stderr_path, result.stderr
-            )
-            if junit_path is not None and junit_path.is_file():
-                check_record["junit"] = receipt_io.write_artifact(
-                    run_dir, junit_path, junit_path.read_bytes()
-                )
-        except OSError as exc:
-            check_record["status"] = "failed"
-            check_record["error"] = f"artifact write failed: {type(exc).__name__}: {exc}"
-        receipt["checks"].append(check_record)
-        print(
-            f"[harness] {check_record['status'].upper()} {check_id} "
-            f"duration={duration_ms / 1000:.3f}s",
-            flush=True,
-        )
-        if result.stdout:
-            print(result.stdout, end="" if result.stdout.endswith("\n") else "\n")
-        if result.stderr:
-            print(
-                result.stderr,
-                end="" if result.stderr.endswith("\n") else "\n",
-                file=sys.stderr,
-            )
-        if check_record["status"] != "passed":
-            passed = False
-            for skipped_id in check_ids[check_index:]:
+            if passed_covering_group is not None:
                 receipt["checks"].append(
                     {
-                        "check_id": skipped_id,
+                        "check_id": check_id,
                         "status": "skipped",
-                        "reason": f"blocked by failed check {check_id}",
+                        "reason": "covered by passed checks",
+                        "covered_by_check_ids": passed_covering_group,
                     }
                 )
-            break
-        passed_check_ids.add(check_id)
+                receipt_io.write_receipt(receipt_path, receipt)
+                continue
+            plain_files = reuse_io.extract_plain_pytest_files(
+                config["argv"], cwd=config.get("cwd", ".")
+            )
+            if check_id in reusable_checks:
+                ref = reusable_checks[check_id]
+                receipt["checks"].append(
+                    {
+                        "check_id": check_id,
+                        "status": "skipped",
+                        "reason": "reused from verified prior receipt",
+                        "reused_from_run_id": ref["run_id"],
+                        "reused_from_receipt_sha256": ref["receipt_sha256"],
+                    }
+                )
+                print(
+                    f"[harness] REUSED {check_id} from={ref['run_id']}",
+                    flush=True,
+                )
+                passed_check_ids.add(check_id)
+                if plain_files is not None:
+                    for test_file in plain_files:
+                        passed_files.setdefault(test_file, check_id)
+                receipt_io.write_receipt(receipt_path, receipt)
+                continue
+            deduplicated_files: list[str] = []
+            covered_by_files: dict[str, str] = {}
+            remaining_files: list[str] | None = None
+            if plain_files is not None:
+                omitted = [f for f in plain_files if f in passed_files]
+                if omitted:
+                    covered_by_files = {f: passed_files[f] for f in omitted}
+                    deduplicated_files = omitted
+                    remaining = [f for f in plain_files if f not in passed_files]
+                    if not remaining:
+                        receipt["checks"].append(
+                            {
+                                "check_id": check_id,
+                                "status": "skipped",
+                                "reason": "covered by passed test files",
+                                "covered_by_files": covered_by_files,
+                            }
+                        )
+                        print(
+                            f"[harness] SKIP {check_id} (covered by passed test files)",
+                            flush=True,
+                        )
+                        receipt_io.write_receipt(receipt_path, receipt)
+                        continue
+                    remaining_files = remaining
+            junit_path = None
+            if policy.get("capture_pytest_junit", False) and "pytest" in config["argv"]:
+                junit_path = run_dir / f"{check_index:02d}-{check_id}.junit.xml"
+            parallel_choice = _resolve_pytest_workers(
+                config,
+                policy,
+                explicit_workers=pytest_workers,
+                test_file_count=(
+                    len(remaining_files)
+                    if remaining_files is not None
+                    else (len(plain_files) if plain_files is not None else None)
+                ),
+            )
+            workers = parallel_choice[0] if parallel_choice else None
+            dist = parallel_choice[1] if parallel_choice else "loadscope"
+            argv = _check_argv(
+                config,
+                scope,
+                junit_path,
+                workers=workers,
+                dist=dist,
+                test_files_override=remaining_files,
+            )
+            cwd = (resolved_execution_root / config.get("cwd", ".")).resolve()
+            if not cwd.is_relative_to(resolved_execution_root):
+                raise ValueError(f"check {check_id!r} cwd escaped execution root")
+            timeout_seconds = float(
+                config.get("timeout_seconds", policy["default_timeout_seconds"])
+            )
+            worker_note = f" workers={workers}" if workers else ""
+            dedup_note = f" dedup={len(deduplicated_files)}" if deduplicated_files else ""
+            print(
+                f"[harness] START {check_id} timeout={timeout_seconds:g}s{worker_note}{dedup_note}",
+                flush=True,
+            )
+            started = time.monotonic()
+            try:
+                result = runner(
+                    argv,
+                    cwd,
+                    timeout_seconds,
+                    env,
+                )
+            except Exception as exc:
+                result = CommandResult(
+                    status="failed",
+                    exit_code=None,
+                    stdout="",
+                    stderr="",
+                    error=f"{type(exc).__name__}: {exc}",
+                )
+            duration_ms = round((time.monotonic() - started) * 1000)
+            stdout_path = run_dir / f"{check_index:02d}-{check_id}.stdout.log"
+            stderr_path = run_dir / f"{check_index:02d}-{check_id}.stderr.log"
+            check_record: dict[str, Any] = {
+                "check_id": check_id,
+                "argv": list(argv),
+                "cwd": cwd.relative_to(resolved_execution_root).as_posix() or ".",
+                "description": config.get("description", ""),
+                "exit_code": result.exit_code,
+                "duration_ms": duration_ms,
+                "status": result.status,
+                "timed_out": result.timed_out,
+                "error": result.error,
+            }
+            if workers is not None:
+                check_record["pytest_workers"] = workers
+                check_record["pytest_dist"] = dist
+            if deduplicated_files:
+                check_record["deduplicated_files"] = deduplicated_files
+                check_record["covered_by_files"] = covered_by_files
+            try:
+                check_record["stdout"] = receipt_io.write_artifact(
+                    run_dir, stdout_path, result.stdout
+                )
+                check_record["stderr"] = receipt_io.write_artifact(
+                    run_dir, stderr_path, result.stderr
+                )
+                if junit_path is not None and junit_path.is_file():
+                    check_record["junit"] = receipt_io.write_artifact(
+                        run_dir, junit_path, junit_path.read_bytes()
+                    )
+            except OSError as exc:
+                check_record["status"] = "failed"
+                check_record["error"] = f"artifact write failed: {type(exc).__name__}: {exc}"
+            receipt["checks"].append(check_record)
+            print(
+                f"[harness] {check_record['status'].upper()} {check_id} "
+                f"duration={duration_ms / 1000:.3f}s",
+                flush=True,
+            )
+            if result.stdout:
+                print(result.stdout, end="" if result.stdout.endswith("\n") else "\n")
+            if result.stderr:
+                print(
+                    result.stderr,
+                    end="" if result.stderr.endswith("\n") else "\n",
+                    file=sys.stderr,
+                )
+            if check_record["status"] != "passed":
+                passed = False
+                for skipped_id in check_ids[check_index:]:
+                    receipt["checks"].append(
+                        {
+                            "check_id": skipped_id,
+                            "status": "skipped",
+                            "reason": f"blocked by failed check {check_id}",
+                        }
+                    )
+                break
+            passed_check_ids.add(check_id)
+            if plain_files is not None:
+                for test_file in (
+                    remaining_files if remaining_files is not None else plain_files
+                ):
+                    passed_files.setdefault(test_file, check_id)
+            receipt_io.write_receipt(receipt_path, receipt)
+    except BaseException:
+        interrupted = True
+        receipt["status"] = "interrupted"
+        receipt["failure_reason"] = "verification interrupted"
+        receipt["finished_at"] = datetime.now(UTC).isoformat()
         receipt_io.write_receipt(receipt_path, receipt)
+        raise
 
     after = drift_snapshot if drift_snapshot is not None else _verification_snapshot(
         snapshot_after, source_snapshot
@@ -599,7 +799,8 @@ def verify_inspection(
     if not receipt["workspace_stable"]:
         passed = False
         receipt["failure_reason"] = "source scope changed during verification"
-    receipt["status"] = "passed" if passed else "failed"
+    if not interrupted:
+        receipt["status"] = "passed" if passed else "failed"
     receipt["finished_at"] = datetime.now(UTC).isoformat()
     receipt_io.write_receipt(receipt_path, receipt)
     return receipt_path, passed

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import production_project_factory as project_factory
 import pytest
+pytestmark = pytest.mark.slow_e2e
 from production_e2e_support import (
     BaseAiComicCallCounts,
     DeterministicHyperFramesRunner,

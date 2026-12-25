@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
 from ai_video.errors import AiVideoError, ErrorCode
 from ai_video.production.dependency import (
     _shot_projection_fingerprints,
@@ -271,3 +275,102 @@ SHOT_PROJECTION_ROLES = frozenset(
         DependencySemanticRole.COMPOSITION,
     }
 )
+
+
+@dataclass
+class DependencyVerificationCache:
+    """Per-call cache avoiding O(N^2) YAML/registry/render reloads inside one read."""
+
+    project_artifacts: dict[
+        tuple[Path, int, str, str], tuple[Any, tuple[VersionedArtifact, ...]]
+    ] = field(default_factory=dict)
+    registries: dict[tuple[Path, str, str, str], Any] = field(default_factory=dict)
+    render_states: dict[tuple[Path, int, str, str], Any] = field(default_factory=dict)
+    graphs: dict[tuple[Path, str, str, str], DependencyGraphSnapshot] = field(
+        default_factory=dict
+    )
+    timelines: dict[tuple[Path, str], Any] = field(default_factory=dict)
+    desired: dict[tuple[str, str], dict[str, str]] = field(default_factory=dict)
+
+    @staticmethod
+    def project_key(pointer: Any) -> tuple[Path, int, str, str]:
+        return (
+            Path(pointer.path),
+            pointer.revision,
+            pointer.content_hash,
+            pointer.file_sha256,
+        )
+
+    @staticmethod
+    def registry_key(pointer: Any) -> tuple[Path, str, str, str]:
+        return (
+            Path(pointer.path),
+            pointer.revision_id,
+            pointer.content_hash,
+            pointer.file_sha256,
+        )
+
+    @staticmethod
+    def render_key(pointer: Any) -> tuple[Path, int, str, str]:
+        return (
+            Path(pointer.path),
+            pointer.revision,
+            pointer.content_hash,
+            pointer.file_sha256,
+        )
+
+    @staticmethod
+    def graph_key(pointer: Any) -> tuple[Path, str, str, str]:
+        return (
+            Path(pointer.path),
+            pointer.revision_id,
+            pointer.content_hash,
+            pointer.file_sha256,
+        )
+
+    def get_desired(self, graph: DependencyGraphSnapshot) -> dict[str, str]:
+        key = (graph.revision_id, graph.content_hash)
+        cached = self.desired.get(key)
+        if cached is None:
+            cached = desired_fingerprints(graph)
+            self.desired[key] = cached
+        return cached
+
+    @classmethod
+    def seed_from_bundle(
+        cls,
+        bundle: LoadedProductionProject,
+        graph: DependencyGraphSnapshot | None = None,
+    ) -> DependencyVerificationCache:
+        cache = cls()
+        artifacts: tuple[VersionedArtifact, ...] = (
+            bundle.brief,
+            bundle.story,
+            *bundle.characters,
+            *bundle.scenes,
+            bundle.storyboard,
+            *bundle.shots,
+        )
+        cache.project_artifacts[cls.project_key(bundle.manifest.active_project)] = (
+            bundle.project,
+            artifacts,
+        )
+        cache.registries[cls.registry_key(bundle.manifest.active_registry)] = (
+            bundle.registry
+        )
+        if graph is not None and bundle.manifest.active_dependency_graph is not None:
+            cache.graphs[cls.graph_key(bundle.manifest.active_dependency_graph)] = graph
+        return cache
+
+    def get_or_load(self, bucket: dict, key: Any, loader: Any) -> Any:
+        if key in bucket:
+            return bucket[key]
+        value = loader()
+        bucket[key] = value
+        return value
+
+
+def get_cached(cache: DependencyVerificationCache | None, attr: str, key: Any, loader: Any) -> Any:
+    if cache is None:
+        return loader()
+    return cache.get_or_load(getattr(cache, attr), key, loader)

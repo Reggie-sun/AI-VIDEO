@@ -98,13 +98,12 @@ reservation、egress、durable intent、one-use permit。Local video 仍经 `Vid
 
 ## 4. Verification, Pilot And Delivery Details
 
-修改后 `make harness-focused` 测受影响模块；功能完成 `make harness-related` 测关联模块/接口契约；合并/发布前 `make harness-full` 跑全套测试/前端构建。
-使用 exact staged snapshot；range 用 `make harness-verify-range BASE_REF=... LEVEL=focused|related|full`。`make harness-inspect LEVEL=...` 预览，默认 related；focused 缺映射停止。
-receipt 绑定级别、scope/policy/artifact hashes及freshness；focused 不关闭功能验收，related 不证明完整回归；合并/发布用 `verify-receipt ... --require-level full`。coverage、fallback保留；snapshot drift/读取失败停余项。
-`agent_rules_check` 验 references/links/budgets；`agent_rule_invariants` 与原 suites 验迁移 invariant。
-Harness 不生成媒体或读 secret；CI 自产证据；remote enforcement 必须当前 server evidence。
-真实批量媒体前先完成约 30–60 秒、4–8 连续 Shots 的代表性 Pilot，包含任务主要 media/audio/captions/composition，
-人实际观看给 GO/NO-GO；NO-GO 不扩量。Reference asset 不自动成为 Final Shot Visual，跨非连续 Shot 复用须导演理由和人工 review。
+改后 `make harness-focused`（就地快检）；完成 `make harness-related`（`xdist`+去重/复用，`NO_REUSE=1` 关）；合并/发布前 CI 跑 `full`（本地按需）。`make harness-prune` 清旧收据。
+range：`make harness-verify-range BASE_REF=... LEVEL=focused|related|full`；`make harness-inspect` 预览，focused 缺映射停。
+receipt 绑级别/scope/policy/artifact hashes/freshness（2026-12-25 修订：保禁网/脱敏/SHA-256；合并/发布用 `--require-level full`）。coverage/fallback 保留；drift 停。
+`agent_rules_check` 验 links/budgets；`agent_rule_invariants` 与原 suites 验迁移 invariant。
+Harness 不生成媒体或读 secret；CI 自产证据；remote 须 server evidence。
+批量媒体前先做 30–60s、4–8 Shots Pilot 经人实看给 GO/NO-GO。Reference 不自动成为 Final Visual，跨非连续复用须人工 review。
 
 ### Empirical Uncertainty Triage
 

@@ -4,6 +4,7 @@ from dataclasses import replace
 
 import production_project_factory as project_factory
 import pytest
+pytestmark = pytest.mark.slow_e2e
 from production_e2e_support import (
     make_caption_quality_policy,
     make_caption_review_execution,
