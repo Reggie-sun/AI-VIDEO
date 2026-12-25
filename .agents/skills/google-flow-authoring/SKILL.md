@@ -18,17 +18,34 @@ description: "Use only after Google Flow (flow.google.com, 20X Ultra subscriptio
   - 跳过付费/提交前的 `preview_approval`（用户预览参考包并认可）或生成后的 Per-Shot `video-analysis` MCP 逐镜 Gate；
   - 在 `UNKNOWN`（超时/断连/结果不明）时盲目重交或重复扣费。
 
-## Browser & File Staging Contract
+## Browser & Execution Channels (Route A / Route B / Read-Only)
 
-- **唯一浏览器通道**：统一委托 Antigravity 内置 `browser` subagent（`TypeName: "browser"`，`Model: "flash"`，除非用户另行指定）。同一生产会话内通过 `send_message` 复用已有 `conversationId` 标签页，不随意 kill 空闲浏览器子代理。禁止使用 `curl`、自写 Playwright/CDP 脚本或外部浏览器启动器探测 Flow。
+2026-12-25 实盘对照表明：Antigravity 内置 `Chromium 152` 在 `Nano Banana 3` 生成时会触发 `我们发现了一些异常活动`（reCAPTCHA，0 扣点）；同一 ULTRA 账号与代理下，系统真实 Google Chrome 149 首次即通过。因此执行通道严格分层：
+
+1. **Primary Route A — `gflow-cli` / `gflow` MCP（首选生成通道）**
+   - 二进制：`/home/reggie/.local/bin/gflow`（`v0.123.0`），独立配置目录 `/home/reggie/.local/share/gflow-cli` 与 `GFLOW_CLI_ENV_FILE=/home/reggie/.local/share/gflow-cli/.env`（**隔离**仓库根 `.env`，防止误读项目凭据）。
+   - **硬锁定安全参数**：`CHROME_BINARY=/usr/bin/google-chrome`（仅进程环境变量，不进 `.env`）、`GFLOW_CLI_BROWSER_VISIBILITY=headed`、`GFLOW_CLI_TRANSPORT=ui_automation`、`GFLOW_CLI_BROWSER_PROXY=http://127.0.0.1:17987`、`GFLOW_CLI_MAX_CREDITS=30`、`GFLOW_CLI_WIRE_READS=0`、`GFLOW_CLI_TELEMETRY=0`。禁止切回 headless token-minting 或绕过 reCAPTCHA。
+   - **关键退出码与恢复**：
+     - `exit 45`（`CreditCapExceededError`）：单次估算超 `GFLOW_CLI_MAX_CREDITS` 上限，立即停止并核对是否需要显式授权；
+     - `exit 10`（`WafRejectionError` / `PUBLIC_ERROR_UNUSUAL_ACTIVITY`）：风控拒绝，冷却可能长达数小时，**严禁快速重试**；
+     - `exit 4`（`RateLimitError`）：触发限流，停止当前批次并报告；
+     - `OUTCOME_UNKNOWN`：一律先执行 `gflow reconcile <id>`（及只读查 `所有媒体`），严禁盲目重交。
+   - **当前状态**：CLI/MCP 已安装并接入，待一次性 `gflow auth login --browser chrome` 鉴权；鉴权后的真实出片当前为 `NOT_EVALUATED`。
+2. **Fallback Route B — 真实 Google Chrome 149 via `chrome-devtools` MCP**
+   - 当 `gflow` 尚未鉴权或需人工接管 UI 核验时使用；必须使用真实键盘事件 **`type_text`** 输入提示词，**禁止**使用 `.fill()`。遇到弹窗遮挡先按 `Escape`。本机中文系统 Chrome 默认下载目录为 `/home/reggie/下载/`。
+   - 注意：`生成动画` 入口默认视频输出数量为 **`x2`（`48 个点数`）**，提交前必须显式切回 `x1`。
+3. **Read-Only Calibration — Antigravity 内置 `browser` subagent（`Chromium 152`）**
+   - 仅限 **0 积分纯只读 UI 校准**（`flow-sync`）；**严禁**用内置 `Chromium 152` 提交图片或视频生成。同一校准会话复用已有 `conversationId`。
+
+## Auth, Safety & File Staging Contract
+
 - **直达入口**：始终直接打开 `https://flow.google.com/`，避免 `labs.google/fx/tools/flow` 旧重定向触发多余的 `accounts.google.com` SSO 跳转。
 - **快速登录核验（Fast-Path Auth Check）**：先检查当前标签页视觉与 DOM 信号（`账号详情`/`Account details` 与 `ULTRA` 标识、`+ 新建项目`/`+ New project`、已有项目卡片、无 `Sign in` 按钮），确认已登录则直接继续；禁止通过脚本读取 `document.cookie`、`localStorage` 或 `sessionStorage`。
-- **硬安全暂停**：遇到 Google 登录页（`accounts.google.com`）、CAPTCHA / 人机验证、或点数耗尽/付费页（`PAYMENT_REQUIRED`）时立即停止并请用户在浏览器面板手动处理，完成后 `send_message` 续接原标签页。
-- **语义指令**：向 `browser` subagent 下达可见标签与视觉核验目标，不硬编码脆弱 CSS 选择器。
+- **硬安全暂停**：遇到 Google 登录页（`accounts.google.com`）、CAPTCHA / 人机验证、或点数耗尽/付费页（`PAYMENT_REQUIRED`）时立即停止并请用户手动处理，严禁尝试求解或绕过。
 - **本地文件中转**：
-  - 上传素材（参考图、首尾帧）：先复制到 `<Artifact Directory Path>/browser_sandbox/uploads/<filename>`（单段文件名），仅向子代理传裸 `<filename>`。
-  - 视觉对照参考：复制到 `<Artifact Directory Path>/browser_sandbox/references/<filename>`，传完整路径。
-  - 下载产物：记录子代理返回路径后，以 exact copy 转入工作区目录并实测 SHA-256 / 尺寸 / `ffprobe`。
+  - Route A（`gflow` MCP）：受 `GFLOW_CLI_MCP_INPUT_DIRS=/home/reggie/vscode_folder/AI-VIDEO` 与 `GFLOW_CLI_OUTPUT_DIR=/home/reggie/vscode_folder/AI-VIDEO/runs/gflow-outputs` 约束。
+  - Route B（`chrome-devtools` MCP）：从 `/home/reggie/下载/` 以 exact copy 转入工作区目录并实测 SHA-256 / 尺寸 / `ffprobe`。
+  - 只读 `browser` subagent：沿用 `<Artifact Directory Path>/browser_sandbox/{uploads,references}/`。
 
 ## Calibrated Model & Credit Strategy (2026-12-25)
 
@@ -45,7 +62,7 @@ description: "Use only after Google Flow (flow.google.com, 20X Ultra subscriptio
 | 固定 4/6/8 秒低价候选 | `Veo 3.1 - Lite`（`4/6/8 秒`） | **`5 个点数`** |
 
 - 旧模型 `Omni 1.1 Flash`、`Veo 3.1 - Fast`、`Veo 3.1 - Quality`、`Nano Banana Pro` 已于 2026-12-25 实盘下线，禁止再指定。
-- **未评估项**：因 2026-12-25 实盘账号内无既有视频卡片，Surface 6（`场景`、片段编辑器、卡片 `更多选项 -> 下载` 子菜单及 `1080p`/`4K` 下载点数）标记为 **`NOT_EVALUATED`**；首次出片后须实时读取下载子菜单，确认点数前不得点击付费 `4K` 导出。
+- **Surface 6 核验状态（2026-12-25 更新）**：视频卡片 `更多选项`（12 项）、`下载` 子菜单（`270p GIF` / `720p 原始尺寸` / **`1080p 已高清重塑` = `0` 点已实测** / `4K 已高清重塑 · 50 点` 未点击）、图片 `2K` 直接下载（`0` 点、`2720×1530`）与 `/` 斜杠命令已实盘核验。`4K` 实际导出与 `/project/<id>/edit/<clipId>` 编辑器仍为 **`NOT_EVALUATED`**；未经明确确认不得点击付费 `4K` 导出。
 
 ## Controlled Checkpoint Execution Loop
 

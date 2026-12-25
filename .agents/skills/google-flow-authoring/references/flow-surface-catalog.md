@@ -11,7 +11,17 @@
   - `11/19/2026` — `Faster Flow Agent and smarter search in your projects`
   - `11/5/2026` — `Introducing Omni 1.2!`
   - `11/2/2026` — `Easier asset management: undo, collections, and more!`
-- **空项目说明**：巡检时账户无既有项目，仅打开 1 个空白工作区（未生成、未扣费）以核验 Surfaces 3–7。
+- **空项目说明**：初始 0 积分巡检时账户无既有项目，仅打开 1 个空白工作区核验 Surfaces 3–5 & 7；随后同日经真实 Google Chrome 149（Route B）实测 1 张 `Nano Banana 3` `2K` 图片（`0` 点）+ 1 段 `Omni 1.2 Flash` `720p` `8s` 视频（`24` 点）+ `1080p 已高清重塑` 下载（`0` 点，余额快照 `25,050 -> 25,026`），补齐了 Surface 6 的卡片菜单、下载子菜单与 `/` 斜杠命令。
+
+## Browser Compatibility Matrix (2026-12-25)
+
+同 ULTRA 账号、同代理出口下实盘对照（不含账号隐私信息）：
+
+| 通道 / 浏览器 | 结果 | 适用边界 |
+| --- | --- | --- |
+| Antigravity 内置 `browser` subagent（`Chromium 152`） | `Nano Banana 3` 生图在 13% 触发 `我们发现了一些异常活动`（0 扣点） | **仅限 0 积分只读 UI 校准**；不得用于生成提交 |
+| 真实 Google Chrome 149（`chrome-devtools` MCP + `type_text`） | **首次即过**：`2720×1530` 图（0 点）+ `8s` `1080p` 视频（24 点）+ 下载（0 点） | **Fallback Route B**（始终用真实键盘 `type_text`，禁用 `.fill()`） |
+| `gflow-cli` `v0.123.0` / `gflow` MCP（`CHROME_BINARY=/usr/bin/google-chrome`，`headed` + `ui_automation`） | 已安装并加固，待一次性 `gflow auth login --browser chrome` | **Primary Route A**（鉴权后真实出片当前 `NOT_EVALUATED`） |
 
 ## Surface 1: Dashboard (`https://flow.google.com/?pli=1`)
 
@@ -75,10 +85,20 @@
   - 默认模型：`🍌 Nano Banana 3`；支持 `+` 素材、`格式`、`上传`、`从项目中添加`、`开始生成`、`完成修改`。
   - 6 个原型预设：`古灵精怪`、`精英人士`、`百变角色`、`邻家面孔`、`邪恶反派`、`幻境之灵`。
 
-## Surface 6: Scenes, Clip Editor & Card Download Submenu — `NOT_EVALUATED`
+## Surface 6: Scenes, Clip Editor & Card Download Submenu (Partially Live-Verified 2026-12-25)
 
-- **状态**：**`NOT_EVALUATED`（2026-12-25）**。因巡检时账户内无既有已生成视频/场景卡片，且巡检严禁消耗点数生成样片，无法核验卡片级 `更多选项 -> 下载` 子菜单各档位（如历史上上游插件记载的 `270p GIF`、`720p Original`、`1080p Upscaled 0 pts`、`4K Upscaled · 50 credits`）以及 `/project/<id>/edit/<clipId>` 编辑器按钮/延展定价。
-- **要求**：在首次真实生成片段落盘前，**不得**假设 `1080p`/`4K` 下载价格或编辑器行为；首片生成后须立即只读核验该子菜单并回填本节。
+- **宽屏输入栏斜杠命令（已实盘验证）**：输入 `/` 弹出 `/image`、`/video`、`/animate`。
+- **图片卡片操作（已实盘验证）**：
+  - 直接 `下载`：`Nano Banana 3` `2K` 导出为 JPEG `2720×1530`（**`0` 点数**，本机中文系统 Chrome 默认落盘 `/home/reggie/下载/`）。
+  - `生成动画`：将该图片载入为 `帧` 模式的 `开始` 帧；**警告：进入后默认视频输出数量为 `x2`（`48 个点数`）**，提交前必须手动切回 `x1`（`24 个点数`）。
+- **视频卡片 `更多选项` 菜单（12 项，已实盘逐字核验）**：
+  `收藏`、`重复使用提示`、`添加到场景`、`添加到提示`、`下载`、`复制`、`重命名`、`分享`、`发布到 YouTube`、`设置项目封面`、`举报输出内容`、`移至回收站`。
+- **视频 `下载` 子菜单（4 档，已实盘逐字核验）**：
+  - `270p GIF 动画`（`0` 点数，未点击）
+  - `720p 原始尺寸`（`0` 点数，未点击）
+  - **`1080p 已高清重塑`**（**`0` 点数，已实测下载**：`1920×1080`、`24 fps`、`8.000s`、H.264 High + AAC-LC `48 kHz` stereo）
+  - `4K 已高清重塑 · 消耗 50 个点数`（**未点击**，实际扣点与画质保持 `NOT_EVALUATED`）
+- **仍为 `NOT_EVALUATED` 的子项**：`/project/<id>/edit/<clipId>` 剪辑编辑器按钮与延展定价、`4K` 实际导出效果与 `场景` 时间线细节（`AI-VIDEO` 内禁止用 Flow `Scenes` 替代 `ResolvedTimeline`）。
 
 ## Surface 7: Tools (`/project/<id>/tools`) & Create Tool (`/project/<id>/create-tool`)
 

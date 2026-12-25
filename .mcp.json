@@ -133,6 +133,32 @@
         "/home/reggie/vscode_folder/AI-VIDEO"
       ],
       "env": {}
+    },
+    "gflow": {
+      "type": "stdio",
+      "command": "/home/reggie/.local/bin/gflow",
+      "args": [
+        "mcp",
+        "run"
+      ],
+      "env": {
+        "CHROME_BINARY": "/usr/bin/google-chrome",
+        "DISPLAY": ":1",
+        "XAUTHORITY": "/run/user/1000/gdm/Xauthority",
+        "XDG_RUNTIME_DIR": "/run/user/1000",
+        "HTTPS_PROXY": "http://127.0.0.1:17987",
+        "HTTP_PROXY": "http://127.0.0.1:17987",
+        "GFLOW_CLI_HOME": "/home/reggie/.local/share/gflow-cli",
+        "GFLOW_CLI_ENV_FILE": "/home/reggie/.local/share/gflow-cli/.env",
+        "GFLOW_CLI_BROWSER_VISIBILITY": "headed",
+        "GFLOW_CLI_TRANSPORT": "ui_automation",
+        "GFLOW_CLI_BROWSER_PROXY": "http://127.0.0.1:17987",
+        "GFLOW_CLI_MAX_CREDITS": "30",
+        "GFLOW_CLI_WIRE_READS": "0",
+        "GFLOW_CLI_TELEMETRY": "0",
+        "GFLOW_CLI_MCP_INPUT_DIRS": "/home/reggie/vscode_folder/AI-VIDEO",
+        "GFLOW_CLI_OUTPUT_DIR": "/home/reggie/vscode_folder/AI-VIDEO/runs/gflow-outputs"
+      }
     }
   }
 }

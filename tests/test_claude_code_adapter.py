@@ -259,7 +259,7 @@ READ_ONLY_ROLE_AGENTS = {
 }
 # 子代理不得持有付费/外部生成通道（这些调用只由主会话执行）。
 PAID_GENERATION_TOOL_PREFIXES = (
-    "mcp__elevenlabs-direct", "mcp__minimax-direct", "mcp__gpt-image-2",
+    "mcp__elevenlabs-direct", "mcp__minimax-direct", "mcp__gpt-image-2", "mcp__gflow",
 )
 
 

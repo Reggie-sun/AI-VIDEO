@@ -4,10 +4,14 @@ Date: 2026-12-25
 
 ## Positioning & Status
 
-Google Flow（`https://flow.google.com/`）以 **Agent-side 受控浏览器执行工作流**（方案 1）融入 `AI-VIDEO`，通过 Antigravity 内置 `browser` subagent（`Model: "flash"`）消耗用户的 **Google AI Ultra（20X）月度订阅额度**，配套项目 Skill [`google-flow-authoring`](../.agents/skills/google-flow-authoring/SKILL.md)。
+Google Flow（`https://flow.google.com/`）以 **Agent-side 受控浏览器执行工作流**融入 `AI-VIDEO`，消耗用户的 **Google AI Ultra（20X）月度订阅额度**，配套项目 Skill [`google-flow-authoring`](../.agents/skills/google-flow-authoring/SKILL.md)。
 
+- **分层执行通道（2026-12-25 实盘修订）**：
+  - **Primary Route A（`gflow-cli` `v0.123.0` / `gflow` MCP）**：已安装并加固，通过真实 `/usr/bin/google-chrome` 的可见窗口 `ui_automation` 模式执行，已接入 `.codex/config.toml`、`.mcp.json` 与 `~/.gemini/config/mcp_config.json`（均在 `tests/test_claude_code_adapter.py` 中列为付费工具前缀 `mcp__gflow`，不暴露给只读子代理）。**鉴权后真实出片当前为 `NOT_EVALUATED`**，待用户完成一次性 `gflow auth login --browser chrome`。
+  - **Fallback Route B（真实 Google Chrome 149 via `chrome-devtools` MCP + `type_text`）**：**已实盘验证通过**（1 图 + 1 视频 + `1080p` 重塑下载，实扣 `24` 点）。
+  - **Read-Only Calibration（Antigravity 内置 `browser` subagent / `Chromium 152`）**：**仅限 0 积分只读 UI 校准**；实测该浏览器提交 `Nano Banana 3` 生图会在 13% 被拦截（`我们发现了一些异常活动`，0 扣点）。
 - **非 Python `VideoProvider`**：当前**不**新增 `src/ai_video/production/` 下的 CDP/Playwright 适配器，`runtime_skill_calls = 0`，不导出浏览器 Cookie/Token，也不改造 `paid_provider.py` 的 `remote_subscription` 契约。
-- **阶段定位**：先用零代码逆向成本把 20X Ultra 额度稳定投入生图、0 积分动态草稿与正片候选；待积累真实 Pilot 成片证据后，再按 `Empirical Validation Priority` 评估是否推进 Phase 2（轻量 Handoff/Ingest Bridge 或正式 Python `VideoProvider`）。
+- **阶段定位**：先用受控 Route A/B 把 20X Ultra 额度稳定投入生图、0 积分动态草稿与正片候选；待积累更多真实 Pilot 成片证据后，再按 `Empirical Validation Priority` 评估是否推进 Phase 2。
 
 ## 2026-12-25 Live Zero-Credit Calibration Summary
 
@@ -20,9 +24,32 @@ Google Flow（`https://flow.google.com/`）以 **Agent-side 受控浏览器执�
   - `Omni 1.2 Flash`：`3–15 秒`（滑块步长 `1 秒`）；`360p` 为 `3s=3 / 8s=8 / 15s=20 点`，`720p` 为 `3s=9 / 8s=24 / 15s=60 点`。
   - 已下线：`Omni 1.1 Flash`、`Veo 3.1 - Fast`、`Veo 3.1 - Quality`。
 - **素材与工具**：`+` 选择器含 8 类过滤（`全部`/`样式`/`图片`/`视频`/`语音`/`角色`/`虚拟形象`/`上传的内容`）；角色创建器默认 `Nano Banana 3`（6 预设）；工具市场新增 8 个 `“Nano Banana 3”工具`（`SVG Editor`、`Image Extract`、`Parallax Poster`、`Blueprint Editor`、`Image Brush`、`Collage`、`Sticker Maker`、`Form Fill`），`创建工具` 当前提示 0 点数。
+- **2026-12-25 Route B 实盘出片与 Surface 6 回填（真实 Google Chrome 149）**：
+  - **图片**：`Nano Banana 3` `2K` 直接下载为 JPEG `2720×1530`（`2.7M` / `2,772,046` bytes，SHA-256 `9185480fe0cd37f7debce97a1feef990c76aee79a1bb494a3873be8e1e277443`，**`0` 点**）。
+  - **视频**：`Omni 1.2 Flash` `720p` `8s` 首帧图生视频（**`24` 点**，余额快照 `25,050 -> 25,026`），经 `更多选项 -> 下载 -> 1080p 已高清重塑` 下载（**`0` 点**）：H.264 High `1920×1080` `24 fps` `8.000s` + AAC-LC `48 kHz` stereo（`7.9M` / `8,278,658` bytes，SHA-256 `8bac54b8bbd02ffd41954ed49d0c099fb3dc5a2cfcc68c0855d11dd80bda3c8c`）。
+  - **实盘踩坑**：`生成动画` 进入视频模式后默认输出数量为 **`x2`（`48` 点）**，提交前必须切回 `x1`；本机中文系统 Chrome 下载目录为 `/home/reggie/下载/`。
 - **当前 `NOT_EVALUATED` 边界**：
-  - **Surface 6（`场景`、片段编辑器、卡片 `更多选项 -> 下载` 子菜单及 `1080p`/`4K` 下载点数）**：巡检时账户无既有视频卡片，**未实盘核验**；首次真实出片后必须先只读查清下载档位与点数，禁止预设 `1080p` 免费或点击付费 `4K`。
-  - **真实媒体质量**：`Omni 1.2 Flash` / `Veo 3.1 - Lite` 的画质、人物一致性及中文对白口型同步均为 `NOT_EVALUATED`。
+  - **`gflow-cli` Route A 鉴权后实盘出片**：尚未完成一次性 `gflow auth login --browser chrome`，端到端 CLI/MCP 生成与 `reconcile` 均为 `NOT_EVALUATED`。
+  - **Surface 6 剩余子项**：`4K 已高清重塑 · 消耗 50 个点数` 未点击，`/project/<id>/edit/<clipId>` 剪辑编辑器与延展定价未核验。
+  - **中文对白口型同步与多镜头连续性**：本次样片无台词且仅单镜头，相关质量维度保持 `NOT_EVALUATED`。
+
+## Hardened `gflow-cli` Configuration (Route A)
+
+为防止 headless reCAPTCHA 风控、仓库 `.env` 泄漏与超额扣点，`gflow` 配置独立存放在仓库外 `/home/reggie/.local/share/gflow-cli/.env`（目录 `0700`、文件 `0600`）：
+
+- 进程环境固定：`CHROME_BINARY=/usr/bin/google-chrome`（`gflow` 仅从进程环境读取此项，不放 `.env`）、`GFLOW_CLI_HOME=/home/reggie/.local/share/gflow-cli`、`GFLOW_CLI_ENV_FILE=/home/reggie/.local/share/gflow-cli/.env`、`HTTPS_PROXY` / `HTTP_PROXY=http://127.0.0.1:17987`、以及 GUI 显示变量 `DISPLAY` / `XAUTHORITY` / `XDG_RUNTIME_DIR`。
+- `.env` 硬锁定：`GFLOW_CLI_BROWSER_VISIBILITY=headed`、`GFLOW_CLI_TRANSPORT=ui_automation`、`GFLOW_CLI_BROWSER_PROXY=http://127.0.0.1:17987`、`GFLOW_CLI_MAX_CREDITS=30`、`GFLOW_CLI_WIRE_READS=0`、`GFLOW_CLI_TELEMETRY=0`、`GFLOW_CLI_MCP_INPUT_DIRS=/home/reggie/vscode_folder/AI-VIDEO`、`GFLOW_CLI_OUTPUT_DIR=/home/reggie/vscode_folder/AI-VIDEO/runs/gflow-outputs`。
+- 不得把 `GFLOW_CLI_HOME` 写进 `$GFLOW_CLI_HOME/.env`（`gflow doctor` 会以 `env.unknown_keys` 报 exit 33）。
+- 首次一次性登录命令（在用户可见桌面终端执行，完成后再通过 `gflow` MCP/CLI 调用）：
+
+```bash
+GFLOW_CLI_HOME=/home/reggie/.local/share/gflow-cli \
+GFLOW_CLI_ENV_FILE=/home/reggie/.local/share/gflow-cli/.env \
+CHROME_BINARY=/usr/bin/google-chrome \
+HTTPS_PROXY=http://127.0.0.1:17987 \
+HTTP_PROXY=http://127.0.0.1:17987 \
+/home/reggie/.local/bin/gflow auth login --browser chrome
+```
 
 ## Production Division of Labor
 
