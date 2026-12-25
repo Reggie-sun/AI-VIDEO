@@ -68,3 +68,9 @@ Sculta 将 `mat(..., color=(r, g, b))` 视为 **sRGB**，并在 `.glb` 导出时
 - `quad`、`wire`、`section`、`scale` 视图及 `.svg` 输出**仅供评审/核对**，不得作为干净的参考图直接送入视频生成。
 - clean 单视角 PNG 仅在主会话（Parent）写入 `Registry` 并经剧情类 `preview_approval`（`user-preview-approval/1`）封存批准后，才可进入生产参考包。
 - 静态 PNG **绝不能**替代 `motion_camera_video`（连续运镜/动作白模）或 Per-Shot Post-Media Gate（`video-analysis` MCP 对 exact MP4 的逐镜裁决）。
+
+## Known Quirks & Reference Record
+
+- **常见语法/变换坑点**：`bevel("all", r)` 须传字符串选择器；`rot(...)` 默认绕世界原点，偏移部件须先旋转再 `move(...)`。
+- **交互审批**：项目级 `sculta` MCP 仅注册于 `.mcp.json` 与 `.codex/config.toml`；在 Codex / Claude Code 中首次调用需交互批准（非交互 `codex exec` 会拒绝工具调用）。
+- **完整基准与排查记录**：遇到安装校验、`--root` 沙箱边界、`.glb` → Blender 5.2.1 导入垫片、路由排查或实测数据时，直接查阅 [Sculta v0.5.1 Integration Record](../../../docs/record_for_agent/2026-12-25-sculta-v0.5.1-integration.md) 与 [Sculta vs Blender Whitebox Benchmark](../../../docs/research/2026-12-25-sculta-vs-blender-whitebox-benchmark.md)。

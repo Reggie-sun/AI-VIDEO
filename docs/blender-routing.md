@@ -6,7 +6,7 @@
 
 ### 3D Tool Routing
 
-按实际需求在四条路径中选择最轻方案（实证对照见 [Sculta vs Blender Whitebox Benchmark](research/2026-12-25-sculta-vs-blender-whitebox-benchmark.md)）：
+按实际需求在四条路径中选择最轻方案（实证对照见 [Sculta vs Blender Whitebox Benchmark](research/2026-12-25-sculta-vs-blender-whitebox-benchmark.md)，安装校验、安全边界、已验证坑点与未验证风险见 [Sculta v0.5.1 Integration Record](record_for_agent/2026-12-25-sculta-v0.5.1-integration.md)）：
 
 | Path | When to use | Deliverable | Skill loading |
 | --- | --- | --- | --- |
