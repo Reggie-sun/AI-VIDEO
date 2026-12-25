@@ -496,10 +496,16 @@ compiler 输出。为切点预留的提前落定时间属于生成余量，必�
 
 ## Agent Image Authoring Workflow
 
-用户要求原图、首帧或局部修图时，默认由 Codex 直接使用自带 Generated Image（`image_gen.imagegen`）；先做最小有界尝试，验实际图片后再接入现有项目。Qwen/ComfyUI 是可选的已封存执行路线，不是这套制作流程的前提。此处是 Agent authoring 指导，不是新的 Product Provider adapter、CLI 生图入口或 runtime Skill invocation。
+用户要求原图、首帧或局部修图时，按以下顺序选择生图入口（2026-12-25 用户修订；旧规则为“默认由 Codex 直接使用自带 Generated Image `image_gen.imagegen`”；收益：GPT 额度不足、以 Gemini/Antigravity 为主力时免耗高价值即梦视频积分，同时保留全部既有准入、预算、permit 与人工验收门禁）：
+
+1. **已有合格本地图 / 当前有额度的订阅内置生图优先（0 额外积分）**：优先复用已有合格图，或调用当前有额度的宿主内置生图——当前主力为 **Antigravity 内置 `image-generator`（Nano Banana）**，GPT/Codex 有额度时照常可用 `image_gen.imagegen`；需要无云端本地像素保护时，可选已封存的本地 ComfyUI（`FLUX.2-klein-4B` / `Qwen-Image-Edit-2511` / [Masked Image Workflow](#masked-image-workflow)）。
+2. **Gemini API（`gemini-nano-banana-3`，`store=false`）**：需要脱离宿主脚本自动出图且已授权时使用（凭据仅经注入 supplier，不读 `.env`/不回显密钥；独立精简内核 `ai-video-lite compose-frames --image-provider auto|gemini` 已对齐）。
+3. **即梦 / Dreamina（`dreamina-canvas` / `Seedream`）严格作为最后兜底**：仅在其余可用生图模型均已无额度且用户明确确认（或在 `ai-video-lite` 中显式传 `--allow-dreamina-image-fallback`）时才消耗即梦积分生图。此优先顺序在 `AI-VIDEO` 内高于通用 `dreamina-canvas-cli` Skill 的“图片优先即梦”默认条款，**不改变即梦作为视频生成主力的地位**。
+
+先做最小有界尝试，验实际图片后再接入现有项目。Qwen/ComfyUI 仍是可选的已封存执行路线，不是这套制作流程的前提。此处是 Agent authoring 指导，不是新的 Product Provider adapter、CLI 生图入口或 runtime Skill invocation。
 
 1. **Bind intent and references.** 保留原文及已满足项，明确唯一编辑对象和目标状态；分别指定原图为编辑底图、人物图为身份参考、姿态/布局图为几何参考。先核对所选下游Provider的实际输入准入、原始产物/编辑产物要求，再投入长修图链；编辑前实际看图，核对 bytes/SHA、输入顺序、机位与邻座空间。不要用头像代替完整身体姿态，也不把参考图的背景或示意线要求生成进照片。
-2. **Adapt supported inputs.** 内置工具接收 `prompt`、`referenced_image_paths` 或 `num_last_images_to_include`、`transparent_background`；两种参考机制不能同时传。prompt表达动作/坐姿、身份、构图、保留区域与禁止改动。它不接收 ComfyUI workflow JSON、`seed`、`steps`、`CFG`、sampler、latent mask 或 ControlNet 参数；骨架/区域示意只能作为可见参考，不能冒充对应节点或硬约束已执行。未暴露的模型身份/采样设置不猜测。
+2. **Adapt supported inputs.** Antigravity `image-generator` 接收完整提示词与参考图路径（按需传本地参考图保真）；Codex `image_gen.imagegen` 接收 `prompt`、`referenced_image_paths` 或 `num_last_images_to_include`、`transparent_background`；两种参考机制不能同时传。prompt表达动作/坐姿、身份、构图、保留区域与禁止改动。它不接收 ComfyUI workflow JSON、`seed`、`steps`、`CFG`、sampler、latent mask 或 ControlNet 参数；骨架/区域示意只能作为可见参考，不能冒充对应节点或硬约束已执行。未暴露的模型身份/采样设置不猜测。
 3. **Generate a bounded candidate.** 核验当前任务授权、明确新单元次数与时间边界、封存 exact 输入/引用和一次调用意图；不借默认路线自动扩大 paid/remote scope。以最少次数取证，保留每次原始输出与失败；timeout/UNKNOWN停止当前单元，不自动重抽、切工具或remint。用户以后明确变更路线也不关闭旧UNKNOWN、退回旧消费或授权盲目重试。
 4. **Review actual media before integration.** 输出以 exact copy 保存进工作目录，实测 SHA、尺寸、通道；逐项检查目标姿态/手脚、身份、道具、空间、机位、非目标人物和额外文字。正常坐姿等语义成功与蒙版外像素零变化分开报告；尺寸变化不能经隐式resize/crop伪装匹配。所选合同需要精确保护区或mask时，必须另有匹配的已验证合成/执行证据，内置生图成功不能代签；缺项/FAIL仍阻断相应使用。
 5. **Import through existing owners.** 仅在实际结果满足相应用途后，沿上文 [Entry And Data](#entry-and-data) 的 `generated_source` exact record/copy入口与 `revise_authoring`，保留完整旧Registry记录和原始 provenance。不能把内置生成图标成human/web import、Qwen输出或已qualified Provider；登记不等于素材验收/activation。原Shot视频、project-local逐镜MCP、声音/字幕、`ResolvedTimeline`和HyperFrames及human1.0x验收继续由原owner执行。
@@ -526,7 +532,7 @@ compiler 输出。为切点预留的提前落定时间属于生成余量，必�
 3. **Respect the current cost constraint.** 用户要求不找付费途径时，不推荐购买权益、充值、收费中转或新增付费Provider。不能由“高级创作权益”推断必须付费；[免费Entry及企业资格](research/2026-10-13-seedance-ai-portrait-input-admission.md#latest-correction--free-entry-and-account-eligibility--2026-10-16)须分别核对。文档存在、旧账号quota和当前已开通是三个不同事实，不把真人入口用于虚构图。Agent不代签人类声明或认证；用户拒绝开通时不自动开通。免费入库不等于免费视频生成，重新生成受信原图也不是免费复用当前图。未核验的当前权限、素材审核及免费额度标`NOT_EVALUATED`；本地profile存在不证明当前runtime就绪或原剧本质量通过。不自动下载模型、上传、提交工单或恢复调用。
 4. **Preserve the accepted picture and story.** 保留已通过图片、source/generation lineage与旧计数；不靠换人物、改画风、隐藏人脸或删原文要求解决准入。社区换渠道成功、裁图/转码成功、同模型旧成功都只在其原条件下成立；不能给当前bytes或后镜状态代签。无符合当前授权、费用约束和完整声画要求的路线时，报告具体缺项并停止当前单元。
 
-只有用户明确选择其他工具，或内置工具在submit前已确认不可用并且另一入口已获授权，才评估既有 `chatgpt-web`、本地ComfyUI或已选择Provider；失败后不能自动fallback。明确选择 `chatgpt-web` 时先核对 `backend_status` ready，保持exact backend，不切 `api/auto`。需要严格局部像素保护时，可选择下文已实现的 [Masked Image Workflow](#masked-image-workflow)，并完整保留其mask/permit/保护复验合同。
+只有用户明确选择其他工具，或内置工具在submit前已确认不可用并且另一入口已获授权，才评估既有 `chatgpt-web`、本地ComfyUI或已选择Provider；失败后不能自动fallback。明确选择 `chatgpt-web` 时先核对 `backend_status` ready，保持exact backend，不切 `api/auto`。需要严格局部像素保护时，可选择下文已实现的 [Masked Image Workflow](#masked-image-workflow)，并完整保留其mask/permit/保护复验合同。调用即梦/Seedream 生图仍严格限定为其余模型均无额度且获明确授权时的最后兜底，UNKNOWN/失败后不得静默回退。
 
 ## Original Asset Preparation
 

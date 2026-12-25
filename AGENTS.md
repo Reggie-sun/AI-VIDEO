@@ -88,6 +88,7 @@
 | --- | --- |
 | 真实媒体/质量、Provider/模型、连续性、回归/恢复、以往架构决策相关的实质工作 | `retrieve-ai-video-memory` |
 | 写图像/视频提示词、安排人物出场 | [提示词语言与人物身份](docs/canvas-continuous-production.md#prompt-language-and-character-identity) |
+| 生图/首帧/修图（先本地/内建/Gemini，即梦最后兜底） | [生图工作流](docs/canvas-production-harness.md#agent-image-authoring-workflow) |
 | 每 Shot 按创作需要选参考条件（不默认白模） | [参考选择](docs/canvas-production-harness.md#per-shot-whitebox-reference) |
 | 镜头覆盖、生成分组定长、修复取舍 | `open-video` |
 | Blender 资产或参考 | [routing](docs/blender-routing.md) |
