@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from ai_video.production.jimeng_contracts import JimengProfile
-from ai_video.production.jimeng_models import JIMENG_MODEL_SPECS
+from ai_video.production.jimeng_models import BROWSER_JIMENG_MODELS, JIMENG_MODEL_SPECS
 from ai_video.production.video import VideoGenerationMode
 
 
@@ -79,7 +79,7 @@ def test_each_model_declares_all_verified_shot_modes(
         assert tuple(binding.role for binding in provider.resolve(request).image_bindings) == roles
 
 
-@pytest.mark.parametrize("model_id", MODEL_IDS)
+@pytest.mark.parametrize("model_id", BROWSER_JIMENG_MODELS)
 @pytest.mark.parametrize("input_mode,native_mode,request_mode,roles,editor_mode", INPUT_MODES)
 def test_native_commercial_and_editor_modes_match_sealed_profile(
     model_id, input_mode, native_mode, request_mode, roles, editor_mode,
@@ -227,7 +227,7 @@ def test_text_to_video_empty_material_dispatch_poll_and_fetch_preserve_identity(
 
 def _prompt_bound(model_id, input_mode, roles=(), asset_ids=()):
     from ai_video.production.jimeng_models import (
-        jimeng_capability_id, jimeng_profile_compiler_id, jimeng_profile_version,
+        jimeng_capability_id, jimeng_profile_version,
     )
 
     profile = _profile(model_id, input_mode)

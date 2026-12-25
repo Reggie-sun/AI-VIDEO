@@ -10,6 +10,7 @@ from typing import Literal
 
 JimengModelId = Literal[
     "seedance_2.5", "seedance_2.0_mini", "seedance_2.0_vip", "seedance_2.0_fast_vip",
+    "seedance_2.6", "seedance_2.6_flash", "seedance_2.5_draft",
 ]
 _MIB = 1024 * 1024
 
@@ -38,6 +39,8 @@ class JimengModelSpec:
     requires_visual: bool
     production_qualification: Literal["UNQUALIFIED"] = "UNQUALIFIED"
     ratios: tuple[str, ...] = ("16:9", "9:16", "1:1", "4:3", "3:4")
+    browser_supported: bool = True
+    draft_promotion_resolutions: tuple[str, ...] = ()
 
 
 # Equal limits remain explicit per model. No catch-all or model-family fallback.
@@ -59,8 +62,32 @@ JIMENG_MODEL_SPECS = MappingProxyType({
         "seedance_2.0_fast_vip", 15, ("720p",), 4000, 12, 9, 3, 3,
         50 * _MIB, 15 * _MIB, 50 * _MIB, 1, 8192, None,
         200, 2160, 2000, 15000, 15400, True),
+    # Live dreamina-canvas 1.6.1 CLI specs (read-only query, 0 credits).
+    "seedance_2.6": JimengModelSpec(
+        "seedance_2.6", 30, ("720p", "1080p", "4k"), 15000, 50, 30, 10, 10,
+        40 * _MIB, 15 * _MIB, 100 * _MIB, 300, 8192, (0.4, 2.5),
+        300, 6000, 1800, 30200, 30200, False,
+        ratios=("21:9", "16:9", "9:16", "1:1", "4:3", "3:4"),
+        browser_supported=False),
+    "seedance_2.6_flash": JimengModelSpec(
+        "seedance_2.6_flash", 30, ("480p", "720p", "1080p"), 15000, 20, 20, 10, 10,
+        40 * _MIB, 15 * _MIB, 100 * _MIB, 300, 8192, (0.4, 2.5),
+        300, 6000, 1800, 30200, 30200, False,
+        ratios=("21:9", "16:9", "9:16", "1:1", "4:3", "3:4"),
+        browser_supported=False),
+    "seedance_2.5_draft": JimengModelSpec(
+        "seedance_2.5_draft", 30, ("480p",), 15000, 50, 30, 10, 10,
+        40 * _MIB, 15 * _MIB, 100 * _MIB, 300, 8192, (0.4, 2.5),
+        300, 6000, 1800, 30200, 30200, False,
+        ratios=("21:9", "16:9", "9:16", "1:1", "4:3", "3:4"),
+        browser_supported=False,
+        draft_promotion_resolutions=("1080p", "4k")),
 })
 JIMENG_MODELS = tuple(JIMENG_MODEL_SPECS)
+BROWSER_JIMENG_MODELS = tuple(
+    model_id for model_id, spec in JIMENG_MODEL_SPECS.items() if spec.browser_supported
+)
+CLI_JIMENG_MODELS = JIMENG_MODELS
 
 
 @dataclass(frozen=True)

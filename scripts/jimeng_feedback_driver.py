@@ -15,6 +15,7 @@ from ai_video.canvas_planning import canvas_feedback_context
 from ai_video.production.generation_decision import DecisionPolicy, ExecutionLimits
 from ai_video.production.generation_feedback import GenerationFeedbackOrchestrator, RegisteredGenerationTarget
 from ai_video.production.jimeng import JimengVideoProvider
+from ai_video.production.jimeng_cli import CLI_BINARY, JimengCliTransport
 from ai_video.production.jimeng_contracts import JimengProfile
 from ai_video.production.paths import _read_regular_file_nofollow
 from ai_video.production.project import load_production_project
@@ -123,6 +124,18 @@ class JimengRuntime:
         if not self.live_transport_supplied:
             raise ValueError("fetch requires an explicitly supplied live transport")
         return self.service.fetch_once(attempt_id=attempt_id)
+
+
+def create_cli_transport(*, binary: str = CLI_BINARY, profile_name: str | None = None,
+                         region: str | None = None, timeout_seconds: float = 120.0,
+                         runner=None, node_title: str | None = None,
+                         update_id: str | None = None) -> JimengCliTransport:
+    """Create the default official dreamina-canvas CLI transport without touching credentials."""
+    return JimengCliTransport(
+        binary=binary, profile_name=profile_name, region=region,
+        timeout_seconds=timeout_seconds, runner=runner,
+        node_title=node_title, update_id=update_id,
+    )
 
 
 def create_runtime(*, project_root: str | Path, configuration: DriverConfiguration,

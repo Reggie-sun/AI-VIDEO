@@ -31,6 +31,8 @@ JIMENG_PROVIDER = "jimeng"
 JIMENG_CAPABILITY = "jimeng-seedance-2.5-multimodal-v1"
 JIMENG_COMPILER = "jimeng-seedance-2.5-video-compiler"
 JIMENG_PROFILE_VERSION = "canvas-seedance-2.5-v1"
+JIMENG_BROWSER_SECRET_ID = "JIMENG_BROWSER_SESSION"
+JIMENG_CLI_SECRET_ID = "JIMENG_CLI_SESSION"
 
 
 class JimengSubmitNotDispatched(AiVideoError):
@@ -53,7 +55,7 @@ class JimengProfile(StrictModel):
     node_id: str = Field(pattern=r"^node_[A-Za-z0-9]{1,64}$")
     duration_seconds: int = Field(strict=True, ge=4, le=30)
     resolution: Literal["480p", "720p", "1080p", "4k"]
-    aspect_ratio: Literal["16:9", "9:16", "1:1", "4:3", "3:4"]
+    aspect_ratio: Literal["21:9", "16:9", "9:16", "1:1", "4:3", "3:4"]
     benefit_amount: int = Field(strict=True, gt=0)
     benefit_type: str = Field(pattern=r"^[A-Za-z0-9_]{1,128}$")
     credit_upper_bound: int = Field(strict=True, gt=0)
@@ -149,6 +151,7 @@ class JimengDispatchIntent(StrictModel):
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
     schema_version: Literal["jimeng-dispatch/1"] = "jimeng-dispatch/1"
+    transport_kind: Literal["browser", "cli"] = "browser"
     attempt_id: str = Field(pattern=r"^[A-Za-z0-9._:/-]{1,256}$")
     request_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
     preview_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
@@ -156,16 +159,32 @@ class JimengDispatchIntent(StrictModel):
     project_id: str = Field(pattern=r"^[0-9a-f-]{36}$")
     node_id: str = Field(pattern=r"^node_[A-Za-z0-9]{1,64}$")
     submit_id: str = Field(pattern=r"^[0-9a-f-]{36}$")
-    resource_id: str = Field(pattern=r"^[0-9a-f-]{36}$")
+    resource_id: str | None = Field(default=None, pattern=r"^[0-9a-f-]{36}$")
     params_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     materials: tuple[JimengMaterial, ...]
     recorded_at: datetime
     content_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
 
+    @property
+    def effect_anchor(self) -> str:
+        if self.transport_kind == "cli":
+            return self.submit_id
+        assert self.resource_id is not None
+        return self.resource_id
+
+    @model_serializer(mode="wrap")
+    def _preserve_legacy_dispatch_bytes(self, handler):
+        data = handler(self)
+        if self.transport_kind == "browser":
+            data.pop("transport_kind", None)
+        return data
+
     @model_validator(mode="after")
     def _seal(self) -> "JimengDispatchIntent":
         if self.recorded_at.tzinfo is None:
             raise ValueError("Jimeng dispatch time must be timezone-aware")
+        if self.transport_kind == "browser" and self.resource_id is None:
+            raise ValueError("Jimeng browser dispatch requires a resource_id")
         if tuple(x.index for x in self.materials) != tuple(range(len(self.materials))):
             raise ValueError("Jimeng materials must retain contiguous native indices")
         if self.content_hash != canonical_sha256(self.model_dump(mode="json", exclude={"content_hash"})):
@@ -192,17 +211,25 @@ class JimengCanvasSnapshot(StrictModel):
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
     schema_version: Literal["jimeng-canvas-snapshot/1"] = "jimeng-canvas-snapshot/1"
+    transport_kind: Literal["browser", "cli"] = "browser"
     attempt_id: str = Field(pattern=r"^[A-Za-z0-9._:/-]{1,256}$")
     dispatch_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
     project_id: str = Field(pattern=r"^[0-9a-f-]{36}$")
     node_id: str = Field(pattern=r"^node_[A-Za-z0-9]{1,64}$")
-    resource_id: str = Field(pattern=r"^[0-9a-f-]{36}$")
+    resource_id: str | None = Field(default=None, pattern=r"^[0-9a-f-]{36}$")
     draft_version: int = Field(strict=True, ge=0)
     head_draft_version: int = Field(strict=True, ge=0)
     draft_json: str = Field(min_length=1)
     draft_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     recorded_at: datetime
     content_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+    @model_serializer(mode="wrap")
+    def _preserve_legacy_canvas_bytes(self, handler):
+        data = handler(self)
+        if self.transport_kind == "browser":
+            data.pop("transport_kind", None)
+        return data
 
     @model_validator(mode="after")
     def _seal(self) -> "JimengCanvasSnapshot":
@@ -215,13 +242,36 @@ class JimengCanvasSnapshot(StrictModel):
         except ValueError as exc:
             raise ValueError("Jimeng canvas draft JSON is invalid") from exc
         nodes = draft.get("nodes") if isinstance(draft, dict) else None
-        if not isinstance(nodes, list) or sum(
-            node.get("id") == self.node_id and
-            isinstance(node.get("data"), dict) and
-            node["data"].get("resourceId") == self.resource_id
-            for node in nodes if isinstance(node, dict)
-        ) != 1:
-            raise ValueError("Jimeng saved draft does not contain the exact output node")
+        if self.transport_kind == "cli":
+            if draft.get("projectId") != self.project_id or not isinstance(nodes, list):
+                raise ValueError("Jimeng CLI node snapshot project or nodes are invalid")
+            found = [
+                entry["node"] for entry in nodes
+                if isinstance(entry, dict) and entry.get("result") == "FOUND"
+                and isinstance(entry.get("node"), dict)
+                and entry["node"].get("nodeId") == self.node_id
+                and entry["node"].get("projectId") == self.project_id
+            ]
+            if len(found) != 1:
+                raise ValueError("Jimeng CLI node snapshot does not contain the exact output node")
+            if self.resource_id is not None:
+                node_obj = found[0]
+                res_ids = {
+                    r.get("resourceId") for r in (node_obj.get("resources") or ())
+                    if isinstance(r, dict)
+                }
+                if node_obj.get("currentResourceId") != self.resource_id and self.resource_id not in res_ids:
+                    raise ValueError("Jimeng CLI node snapshot does not contain the exact resource_id")
+        else:
+            if self.resource_id is None:
+                raise ValueError("Jimeng browser canvas snapshot requires a resource_id")
+            if not isinstance(nodes, list) or sum(
+                node.get("id") == self.node_id and
+                isinstance(node.get("data"), dict) and
+                node["data"].get("resourceId") == self.resource_id
+                for node in nodes if isinstance(node, dict)
+            ) != 1:
+                raise ValueError("Jimeng saved draft does not contain the exact output node")
         if self.content_hash != canonical_sha256(self.model_dump(mode="json", exclude={"content_hash"})):
             raise ValueError("Jimeng canvas snapshot hash mismatch")
         return self

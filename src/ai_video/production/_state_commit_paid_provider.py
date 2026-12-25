@@ -610,7 +610,7 @@ class _StateCommitPaidProviderMixin(_StateCommitJimengMixin):
                 video_state = attempt.video_generation_state
                 if (binding is None or video_state is None
                         or receipt.external_effect_id is None
-                        or receipt.external_effect_id.split(":", 1)[0] != dispatch.resource_id
+                        or receipt.external_effect_id.split(":", 1)[0] != dispatch.effect_anchor
                         or binding.dispatch_hash != dispatch.content_hash
                         or binding.canvas_hash != canvas.content_hash
                         or canvas.dispatch_hash != dispatch.content_hash

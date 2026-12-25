@@ -57,9 +57,12 @@ class _StateCommitJimengMixin:
             raise _state_invalid("Jimeng dispatch differs from the paid video intent.")
         if canvas is not None and (
             canvas.dispatch_hash != dispatch.content_hash
+            or canvas.transport_kind != dispatch.transport_kind
             or canvas.project_id != dispatch.project_id
             or canvas.node_id != dispatch.node_id
-            or canvas.resource_id != dispatch.resource_id
+            or (dispatch.transport_kind == "browser" and canvas.resource_id != dispatch.resource_id)
+            or (dispatch.transport_kind == "cli" and dispatch.resource_id is not None
+                and canvas.resource_id not in {None, dispatch.resource_id})
         ):
             raise _state_invalid("Jimeng saved canvas differs from its dispatch.")
         return (
@@ -125,9 +128,12 @@ class _StateCommitJimengMixin:
                         PaidProviderAttemptPhase.OUTCOME_UNKNOWN,
                     }
                     or dispatch.content_hash != snapshot.dispatch_hash
+                    or dispatch.transport_kind != snapshot.transport_kind
                     or dispatch.project_id != snapshot.project_id
                     or dispatch.node_id != snapshot.node_id
-                    or dispatch.resource_id != snapshot.resource_id):
+                    or (dispatch.transport_kind == "browser" and dispatch.resource_id != snapshot.resource_id)
+                    or (dispatch.transport_kind == "cli" and dispatch.resource_id is not None
+                        and snapshot.resource_id not in {None, dispatch.resource_id})):
                 raise _state_invalid("Jimeng canvas snapshot differs from its paid dispatch.")
             existing = self.read_jimeng_canvas_snapshot(snapshot.attempt_id, required=False)
             if existing is not None:
@@ -225,18 +231,27 @@ class _StateCommitJimengMixin:
                     or proof.project_id != dispatch.project_id
                     or proof.node_id != dispatch.node_id
                     or proof.submit_id != dispatch.submit_id
-                    or proof.resource_id != dispatch.resource_id
+                    or ((proof.task_id == "cli") != (dispatch.transport_kind == "cli"))
+                    or (dispatch.transport_kind == "browser" and proof.resource_id != dispatch.resource_id)
+                    or (dispatch.transport_kind == "cli" and dispatch.resource_id is not None
+                        and proof.resource_id != dispatch.resource_id)
                     or proof.params_sha256 != dispatch.params_sha256
                     or canvas.dispatch_hash != dispatch.content_hash
+                    or canvas.transport_kind != dispatch.transport_kind
                     or canvas.project_id != dispatch.project_id
                     or canvas.node_id != dispatch.node_id
-                    or canvas.resource_id != dispatch.resource_id
+                    or (dispatch.transport_kind == "browser" and canvas.resource_id != dispatch.resource_id)
+                    or (dispatch.transport_kind == "cli" and canvas.resource_id is not None
+                        and proof.resource_id is not None and canvas.resource_id != proof.resource_id)
                     or canvas.recorded_at < dispatch.recorded_at
                     or canvas.recorded_at > proof.observed_at
                     or proof.observed_at < dispatch.recorded_at
                     or proof.observed_at > self._paid_provider_clock()):
                 raise _state_invalid("Jimeng resource readback does not match the sealed dispatch.")
-            effect = f"{proof.resource_id}:{proof.task_id}"
+            effect = (
+                f"{proof.submit_id}:cli" if dispatch.transport_kind == "cli"
+                else f"{proof.resource_id}:{proof.task_id}"
+            )
             for other in manifest.attempts:
                 if other.attempt_id == attempt.attempt_id or other.paid_provider_state is None:
                     continue

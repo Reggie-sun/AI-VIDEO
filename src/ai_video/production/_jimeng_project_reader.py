@@ -111,10 +111,14 @@ def verify_jimeng_task_lineage(
     request = load_video_request_receipt(resolved_root, request_pointer)
     binding = submit.jimeng_accepted_artifacts
     effect = submit.external_effect_id
+    effect_pattern = (
+        r"[0-9a-f-]{36}:cli" if dispatch.transport_kind == "cli"
+        else r"[0-9a-f-]{36}:[0-9]{1,32}"
+    )
     if (submit.outcome is not PaidProviderSubmitOutcome.ACCEPTED
             or not isinstance(effect, str)
-            or re.fullmatch(r"[0-9a-f-]{36}:[0-9]{1,32}", effect) is None
-            or effect.split(":", 1)[0] != dispatch.resource_id
+            or re.fullmatch(effect_pattern, effect) is None
+            or effect.split(":", 1)[0] != dispatch.effect_anchor
             or submit.request_fingerprint != dispatch.request_fingerprint
             or submit.preview_fingerprint != dispatch.preview_fingerprint
             or binding is None
@@ -122,9 +126,12 @@ def verify_jimeng_task_lineage(
             or binding.canvas_hash != canvas.content_hash
             or not dispatch_matches_request(dispatch, request)
             or canvas.dispatch_hash != dispatch.content_hash
+            or canvas.transport_kind != dispatch.transport_kind
             or canvas.project_id != dispatch.project_id
             or canvas.node_id != dispatch.node_id
-            or canvas.resource_id != dispatch.resource_id
+            or (dispatch.transport_kind == "browser" and canvas.resource_id != dispatch.resource_id)
+            or (dispatch.transport_kind == "cli" and dispatch.resource_id is not None
+                and canvas.resource_id not in {None, dispatch.resource_id})
             or canvas.recorded_at < dispatch.recorded_at):
         raise _invalid("Jimeng accepted task differs from sealed dispatch.")
     if proof is None:
@@ -162,9 +169,15 @@ def verify_jimeng_task_lineage(
             or dispatch.project_id != proof.project_id
             or dispatch.node_id != proof.node_id
             or dispatch.submit_id != proof.submit_id
-            or dispatch.resource_id != proof.resource_id
+            or ((proof.task_id == "cli") != (dispatch.transport_kind == "cli"))
+            or (dispatch.transport_kind == "browser" and dispatch.resource_id != proof.resource_id)
+            or (dispatch.transport_kind == "cli" and dispatch.resource_id is not None
+                and dispatch.resource_id != proof.resource_id)
+            or (dispatch.transport_kind == "cli" and canvas.resource_id is not None
+                and proof.resource_id is not None and canvas.resource_id != proof.resource_id)
             or dispatch.params_sha256 != proof.params_sha256
-            or effect != f"{proof.resource_id}:{proof.task_id}"
+            or effect != (f"{proof.submit_id}:cli" if dispatch.transport_kind == "cli"
+                          else f"{proof.resource_id}:{proof.task_id}")
             or prior.submit_receipt_fingerprint != proof.prior_unknown_receipt_fingerprint
             or prior.outcome is not PaidProviderSubmitOutcome.OUTCOME_UNKNOWN
             or prior.external_effect_id is not None

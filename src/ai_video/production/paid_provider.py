@@ -551,16 +551,16 @@ class JimengAcceptedEffectProof(_PaidStrictModel):
     project_id: str = Field(pattern=r"^[0-9a-f-]{36}$")
     node_id: str = Field(pattern=r"^node_[A-Za-z0-9]{1,64}$")
     submit_id: str = Field(pattern=r"^[0-9a-f-]{36}$")
-    resource_id: str = Field(pattern=r"^[0-9a-f-]{36}$")
-    task_id: str = Field(pattern=r"^[0-9]{1,32}$")
+    resource_id: str | None = Field(default=None, pattern=r"^[0-9a-f-]{36}$")
+    task_id: str = Field(pattern=r"^(?:[0-9]{1,32}|cli)$")
     params_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-    observed_status: Literal[200, 1000, 1001]
+    observed_status: Literal[200, 1000, 1001, "pending", "running", "succeeded", "failed"]
     observed_at: datetime
     content_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
 
     @model_validator(mode="after")
     def _validate_seal(self) -> "JimengAcceptedEffectProof":
-        if self.observed_at.tzinfo is None:
+        if self.observed_at.tzinfo is None or ((self.task_id == "cli") != isinstance(self.observed_status, str)) or (self.task_id != "cli" and self.resource_id is None):
             raise ValueError("Jimeng accepted readback requires an aware time")
         if canonical_sha256(self.model_dump(mode="json", exclude={"content_hash"})) != self.content_hash:
             raise ValueError("Jimeng accepted readback hash mismatch")
@@ -649,7 +649,7 @@ class PaidProviderSubmitReceipt(_PaidStrictModel):
             raise ValueError("Jimeng canvas anchor requires a dispatched unknown submit")
         if proof is not None and (
             self.outcome is not PaidProviderSubmitOutcome.ACCEPTED
-            or self.external_effect_id != f"{proof.resource_id}:{proof.task_id}"
+            or self.external_effect_id != f"{proof.submit_id if proof.task_id == 'cli' else proof.resource_id}:{proof.task_id}"
             or self.request_fingerprint != proof.request_fingerprint
             or self.preview_fingerprint != proof.preview_fingerprint
             or artifacts is None

@@ -1,5 +1,22 @@
 # Jimeng Seedance Production Provider
 
+## Official CLI Transport (`JimengCliTransport`)
+
+2026-12-24 起，新增 `JimengCliTransport`（[jimeng_cli.py](../src/ai_video/production/jimeng_cli.py)）通过官方 `dreamina-canvas` CLI 接入同一个 `JimengVideoProvider`、`VideoGenerationService`、`ProductionStateCommitter` 与严格项目 reader 链，取代脆弱的 Chrome/Playwright CDP 作为新模型默认传输路径。历史 `JimengBrowserTransport` / `jimeng_browser.cjs` 与全部既有 CDP dispatch/canvas/receipt 字节及 hash 保持 100% 兼容，不回写历史证据。
+
+- **秘钥与身份元数据**：CLI transport 使用 `SecretReference(kind="secret_store", reference_id="JIMENG_CLI_SESSION")`，每次上传和提交前执行 `auth account` 并校验 `sha256(str(userId)) == profile.account_sha256`；不持久化 `userId`、`displayName`、`requestId`、`consumptionSubject`、`creditConfirmationToken` 或任何签名 URL。
+- **提交与单次围栏**：`submit_cli()` 依次执行 `verify_account` → 纯保存 `node create video`（无 `--run`）→ `node quote` 校验 `totalMaxCredits <= profile.credit_upper_bound` → 如需确认仅在进程内存执行 `node confirm` → `admit(submit_id)` 落盘 `JimengDispatchIntent(transport_kind="cli", resource_id=None)` → 单次 `node run --submit-id <submit_id>`。`admit` 前失败抛 `JimengSubmitNotDispatched`（零扣费）；`admit` 后任意错误、超时或异常响应一律保持 `OUTCOME_UNKNOWN`，绝不自动重试。
+- **锚点与节点快照**：CLI 接受回执锚点为 `external_effect_id="<submit_id>:cli"`，恢复证明 `JimengAcceptedEffectProof` 使用 `task_id="cli"` 与字符串状态（`pending|running|succeeded|failed`）；`absent` 与 `awaiting_confirmation` 在恢复时继续 fail closed 保持 `UNKNOWN`。`JimengCanvasSnapshot(transport_kind="cli")` 存的是经 `sanitize_cli_node_show()` 脱敏后的 `node show` JSON，严格校验 `projectId`、唯一 `FOUND` 节点及可选 `resource_id`。
+- **支持的新 CLI 模型**（`browser_supported=False`，`production_qualification="UNQUALIFIED"`，支持 `21:9/16:9/9:16/1:1/4:3/3:4`）：
+
+| Model | Native ID | Duration | Resolutions | Limits (total/img/aud/vid) | Draft promotion |
+| --- | --- | --- | --- | --- | --- |
+| Seedance 2.6 | `seedance_2.6` | 4–30 秒 | 720p / 1080p / 4k | 50 / 30 / 10 / 10 | 无 |
+| Seedance 2.6 Flash | `seedance_2.6_flash` | 4–30 秒 | 480p / 720p / 1080p | 20 / 20 / 10 / 10 | 无 |
+| Seedance 2.5 Draft | `seedance_2.5_draft` | 4–30 秒 | 480p | 50 / 30 / 10 / 10 | `1080p` / `4k`（`promote_sample`） |
+
+`scripts/jimeng_feedback_driver.py` 提供 `create_cli_transport(...)` 工厂函数；离线单测与 `VideoGenerationService` 端到端测试见 `tests/test_jimeng_cli_transport.py`。`seedance_2.5_draft` 样片转正通过 `provider.promote_sample(...)` 显式调用 `node promote video-sample`，仅允许声明的 `draft_promotion_resolutions`。
+
 ## Scope and Owners
 
 `JimengVideoProvider` 接入现有 `VideoGenerationService`。`ProductionStateCommitter` 独占 Manifest 状态、Paid Provider 意图、预算预留与回执；Registry 和现有视频获取、验证流程负责输入及输出资产。Provider 只映射素材、调用即梦画布原生运行时、查询任务并下载结果，不选择 Shot、不判断创作质量、不激活媒体、不决定修复或再次付费。

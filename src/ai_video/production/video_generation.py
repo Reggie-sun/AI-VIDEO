@@ -321,7 +321,7 @@ class VideoGenerationService:
                 try:
                     dispatch = self._committer.read_jimeng_dispatch(attempt_id)
                     canvas = self._committer.read_jimeng_canvas_snapshot(attempt_id)
-                    if (result.external_effect_id.split(":", 1)[0] != dispatch.resource_id
+                    if (result.external_effect_id.split(":", 1)[0] != dispatch.effect_anchor
                             or dispatch.content_hash != canvas.dispatch_hash):
                         raise ValueError("Jimeng accepted evidence identity changed")
                     jimeng_artifacts = JimengAcceptedArtifacts(

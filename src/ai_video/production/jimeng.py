@@ -18,9 +18,11 @@ from ai_video.production.jimeng_authored_prompt import (
     FINAL_TEXT_PATH, is_automatic_prose, lacks_authored_text, missing_authored_text_error,
 )
 from ai_video.production.jimeng_contracts import (
-    JIMENG_ORIGIN, JIMENG_PROVIDER, JimengDispatchIntent,
-    JimengCanvasSnapshot, JimengMaterial, JimengProfile, JimengSubmitNotDispatched,
+    JIMENG_BROWSER_SECRET_ID, JIMENG_CLI_SECRET_ID, JIMENG_ORIGIN, JIMENG_PROVIDER,
+    JimengCanvasSnapshot, JimengDispatchIntent, JimengMaterial, JimengProfile,
+    JimengSubmitNotDispatched,
 )
+from ai_video.production.jimeng_cli import cli_video_params
 from ai_video.production.jimeng_models import (
     JIMENG_INPUT_MODE_SPECS, JIMENG_MODEL_SPECS,
 )
@@ -29,13 +31,13 @@ from ai_video.production.jimeng_prompt import (
 )
 from ai_video.production.minimax_h3 import _consume_permit, _permit_is_valid
 from ai_video.production.paid_provider import (
-    JimengAcceptedEffectProof, PaidProviderCallPreview, PaidProviderEgressItem,
+    JimengAcceptedEffectProof, PaidProviderEgressItem,
     PaidProviderSubmitOutcome,
     validate_paid_provider_authorization,
 )
 from ai_video.production.video import (
     BillingKind, ResolvedVideoGenerationRequest, VideoCapabilityVariant,
-    VideoExecutionKind, VideoFetchReceipt, VideoFlexibleOutputRequirement,
+    VideoExecutionKind, VideoFetchReceipt,
     VideoGenerationMode, VideoGenerationPreview, VideoGenerationRequest,
     VideoMediaCapability, VideoOutputCapability, VideoOutputRecoveryStrategy,
     VideoProviderCapabilities, VideoSubmission, VideoSubmitResult, VideoTaskObservation,
@@ -47,6 +49,21 @@ from ai_video.production.video_contracts import VideoBindingCardinalityConstrain
 _MARKER = re.compile(r"\{\{(image|audio|video):([0-9]+)\}\}")
 _ANY_MARKER = re.compile(r"\{\{[^{}]*\}\}")
 _SAFE_EFFECT = re.compile(r"^[0-9a-f-]{36}:[0-9]{1,32}$")
+_SAFE_CLI_EFFECT = re.compile(r"^[0-9a-f-]{36}:cli$")
+_CLI_PROVEN_STATES = frozenset({"pending", "running", "succeeded", "failed"})
+
+
+def _cli_resource_id(op: Mapping[str, object], *, require_succeeded: bool = False) -> str | None:
+    resources = op.get("resources")
+    if not isinstance(resources, list):
+        return None
+    matches = [
+        item.get("resourceId") for item in resources
+        if isinstance(item, Mapping) and isinstance(item.get("resourceId"), str)
+        and re.fullmatch(r"[0-9a-f-]{36}", item["resourceId"]) is not None
+        and (not require_succeeded or str(item.get("state") or "").lower() in {"succeeded", ""})
+    ]
+    return matches[0] if len(matches) == 1 else None
 
 
 def _error(code: ErrorCode, message: str) -> AiVideoError:
@@ -361,25 +378,57 @@ class JimengVideoProvider:
             egress_item_ids=tuple(x.item_id for x in egress_items),
         )
 
-    def _save_canvas(self, intent: JimengDispatchIntent) -> JimengCanvasSnapshot:
+    @property
+    def _is_cli_transport(self) -> bool:
+        return getattr(self._transport, "transport_kind", "browser") == "cli"
+
+    @property
+    def expected_secret_reference_id(self) -> str:
+        return JIMENG_CLI_SECRET_ID if self._is_cli_transport else JIMENG_BROWSER_SECRET_ID
+
+    def promote_sample(
+        self, *, resolution: str, credit_ceiling: int,
+        submit_id: str | None = None, title: str | None = None,
+    ) -> Mapping[str, object]:
+        if not self._is_cli_transport:
+            raise _error(ErrorCode.VIDEO_CAPABILITY_UNSUPPORTED,
+                         "Sample promotion requires JimengCliTransport.")
+        return self._transport.promote_sample(
+            profile=self._profile, resolution=resolution, credit_ceiling=credit_ceiling,
+            submit_id=submit_id, title=title,
+        )
+
+    def _save_canvas(self, intent: JimengDispatchIntent, *, resource_id: str | None = None) -> JimengCanvasSnapshot:
         existing = self._committer.read_jimeng_canvas_snapshot(intent.attempt_id, required=False)
         if existing is not None:
             if (existing.dispatch_hash != intent.content_hash
-                    or existing.resource_id != intent.resource_id):
+                    or existing.transport_kind != intent.transport_kind
+                    or (intent.transport_kind == "browser" and existing.resource_id != intent.resource_id)):
                 raise _error(ErrorCode.VIDEO_PROVIDER_OUTCOME_UNKNOWN,
                              "Jimeng saved canvas does not match the sealed dispatch.")
             return existing
         try:
-            saved = self._transport.read_saved_canvas(
-                profile=self._profile, resource_id=intent.resource_id)
-            snapshot = JimengCanvasSnapshot.create(
-                attempt_id=intent.attempt_id, dispatch_hash=intent.content_hash,
-                project_id=intent.project_id, node_id=intent.node_id,
-                resource_id=intent.resource_id,
-                draft_version=saved["draft_version"],
-                head_draft_version=saved["head_draft_version"],
-                draft_json=saved["draft_json"], recorded_at=self._now(),
-            )
+            if intent.transport_kind == "cli":
+                saved = self._transport.read_node(profile=self._profile)
+                snapshot = JimengCanvasSnapshot.create(
+                    transport_kind="cli", attempt_id=intent.attempt_id,
+                    dispatch_hash=intent.content_hash, project_id=intent.project_id,
+                    node_id=intent.node_id, resource_id=resource_id,
+                    draft_version=saved["draft_version"],
+                    head_draft_version=saved["head_draft_version"],
+                    draft_json=saved["draft_json"], recorded_at=self._now(),
+                )
+            else:
+                saved = self._transport.read_saved_canvas(
+                    profile=self._profile, resource_id=intent.resource_id)
+                snapshot = JimengCanvasSnapshot.create(
+                    attempt_id=intent.attempt_id, dispatch_hash=intent.content_hash,
+                    project_id=intent.project_id, node_id=intent.node_id,
+                    resource_id=intent.resource_id,
+                    draft_version=saved["draft_version"],
+                    head_draft_version=saved["head_draft_version"],
+                    draft_json=saved["draft_json"], recorded_at=self._now(),
+                )
             return self._committer.record_jimeng_canvas_snapshot(snapshot)
         except Exception:
             raise _error(ErrorCode.VIDEO_PROVIDER_OUTCOME_UNKNOWN,
@@ -395,10 +444,13 @@ class JimengVideoProvider:
         binding = build_video_paid_permit_binding(request, video_preview, paid_preview, authorization)
         if (paid_preview.billing_mode != "remote_metered"
                 or paid_preview.secret_reference.kind != "secret_store"
-                or paid_preview.secret_reference.reference_id != "JIMENG_BROWSER_SESSION"
+                or paid_preview.secret_reference.reference_id != self.expected_secret_reference_id
                 or paid_preview.egress_items != self.egress_items(request)
                 or not _permit_is_valid(permit, binding)):
             raise _error(ErrorCode.VIDEO_REQUEST_INVALID, "Jimeng paid egress or permit mismatch.")
+        if not self._is_cli_transport and not JIMENG_MODEL_SPECS[self._profile.model_id].browser_supported:
+            raise _error(ErrorCode.VIDEO_CAPABILITY_UNSUPPORTED,
+                         "Selected Jimeng model requires JimengCliTransport.")
         refs = []
         for index, item in enumerate(_ordered_bindings(request)):
             try:
@@ -425,6 +477,9 @@ class JimengVideoProvider:
                 storage_id=storage_id,
                 image_role=item.role if item.role in {"first_frame", "last_frame"} else None))
         materials = tuple(refs)
+        if self._is_cli_transport:
+            return self._submit_cli(request=request, paid_preview=paid_preview,
+                authorization=authorization, permit=permit, binding=binding, materials=materials)
         material_params = []
         for entry in materials:
             if entry.kind == "image":
@@ -503,6 +558,81 @@ class JimengVideoProvider:
             external_effect_id=f"{intent.resource_id}:{ack['task_id']}",
             submitted_at=self._now())
 
+    def _submit_cli(self, *, request, paid_preview, authorization, permit, binding, materials):
+        params = cli_video_params(profile=self._profile, prompt=request.prompt_text, materials=materials)
+        params_hash = canonical_sha256(params)
+        try:
+            validate_paid_provider_authorization(paid_preview, authorization, now=self._now())
+        except AiVideoError:
+            raise _error(ErrorCode.VIDEO_PROVIDER_FAILED,
+                         "Jimeng authorization expired during reference upload; no generation was submitted.") from None
+        if not _consume_permit(permit, binding):
+            raise _error(ErrorCode.PAID_PROVIDER_AUTHORIZATION_REQUIRED,
+                         "Jimeng submit permit was already consumed.")
+        admitted = False
+
+        def admit_cli(submit_id: str) -> None:
+            nonlocal admitted
+            try:
+                validate_paid_provider_authorization(paid_preview, authorization, now=self._now())
+            except AiVideoError:
+                raise _error(ErrorCode.VIDEO_PROVIDER_OUTCOME_UNKNOWN,
+                             "Jimeng authorization expired before CLI dispatch; keep UNKNOWN.") from None
+            if admitted:
+                raise _error(ErrorCode.VIDEO_PROVIDER_OUTCOME_UNKNOWN,
+                             "Jimeng CLI submission tried to dispatch twice.")
+            intent = JimengDispatchIntent.create(
+                transport_kind="cli", attempt_id=paid_preview.attempt_id,
+                request_fingerprint=request.resolved_generation_hash,
+                preview_fingerprint=paid_preview.preview_fingerprint,
+                account_sha256=self._profile.account_sha256,
+                project_id=self._profile.project_id, node_id=self._profile.node_id,
+                submit_id=submit_id, resource_id=None, params_sha256=params_hash,
+                materials=materials, recorded_at=self._now(),
+            )
+            self._committer.record_jimeng_dispatch(intent)
+            admitted = True
+
+        try:
+            ack = self._transport.submit_cli(
+                profile=self._profile, cli_params=params, materials=materials, admit=admit_cli)
+        except JimengSubmitNotDispatched:
+            if not admitted:
+                raise
+            raise _error(ErrorCode.VIDEO_PROVIDER_OUTCOME_UNKNOWN,
+                         "Jimeng CLI dispatch is sealed; keep UNKNOWN and query only.") from None
+        except Exception:
+            raise _error(ErrorCode.VIDEO_PROVIDER_OUTCOME_UNKNOWN,
+                         "Jimeng CLI submit outcome is unknown; query the sealed submit_id and never retry.") from None
+        if not admitted or not isinstance(ack, Mapping):
+            raise _error(ErrorCode.VIDEO_PROVIDER_OUTCOME_UNKNOWN,
+                         "Jimeng CLI submit has no sealed dispatch or acknowledgement.")
+        intent = self._committer.read_jimeng_dispatch(paid_preview.attempt_id)
+        if ack.get("submit_id") != intent.submit_id or ack.get("state") not in _CLI_PROVEN_STATES:
+            raise _error(ErrorCode.VIDEO_PROVIDER_OUTCOME_UNKNOWN,
+                         "Jimeng CLI acknowledgement identity is incomplete; query only.")
+        self._save_canvas(intent, resource_id=ack.get("resource_id") if isinstance(ack.get("resource_id"), str) else None)
+        return VideoSubmitResult.create(resolved=request,
+            external_effect_id=f"{intent.submit_id}:cli", submitted_at=self._now())
+
+    def _cli_operation(self, submission, receipt):
+        effect = receipt.external_effect_id
+        if (receipt.outcome.value != "accepted" or not isinstance(effect, str)
+                or _SAFE_CLI_EFFECT.fullmatch(effect) is None):
+            raise _error(ErrorCode.VIDEO_REQUEST_INVALID, "Jimeng CLI accepted task ID is invalid.")
+        submit_id = effect.split(":", 1)[0]
+        intent = self._committer.read_jimeng_dispatch(receipt.attempt_id)
+        if (intent.transport_kind != "cli" or intent.submit_id != submit_id
+                or intent.request_fingerprint != receipt.request_fingerprint
+                or intent.preview_fingerprint != receipt.preview_fingerprint
+                or submission.paid_submit_receipt_fingerprint != receipt.submit_receipt_fingerprint):
+            raise _error(ErrorCode.VIDEO_REQUEST_INVALID, "Jimeng CLI task and paid receipt differ.")
+        try:
+            op = self._transport.read_operation(profile=self._profile, submit_id=submit_id)
+        except Exception:
+            raise _error(ErrorCode.VIDEO_PROVIDER_FAILED, "Jimeng CLI operation query failed.") from None
+        return op, intent
+
     def _resource(self, submission, receipt):
         effect = receipt.external_effect_id
         if (receipt.outcome.value != "accepted" or not isinstance(effect, str)
@@ -551,6 +681,40 @@ class JimengVideoProvider:
                 or dispatch.request_fingerprint != prior.request_fingerprint):
             raise _error(ErrorCode.VIDEO_REQUEST_INVALID,
                          "Jimeng recovery profile or request differs from sealed dispatch.")
+        if (dispatch.transport_kind == "cli") != self._is_cli_transport:
+            raise _error(ErrorCode.VIDEO_REQUEST_INVALID,
+                         "Jimeng recovery transport differs from sealed dispatch.")
+        if dispatch.transport_kind == "cli":
+            try:
+                op = self._transport.read_operation(
+                    profile=self._profile, submit_id=dispatch.submit_id)
+            except Exception:
+                raise _error(ErrorCode.VIDEO_PROVIDER_OUTCOME_UNKNOWN,
+                             "Jimeng CLI operation read is unavailable; keep UNKNOWN.") from None
+            op_state = op.get("state")
+            if op_state not in _CLI_PROVEN_STATES:
+                raise _error(ErrorCode.VIDEO_PROVIDER_OUTCOME_UNKNOWN,
+                             "Jimeng CLI operation has no proven accepted state; keep UNKNOWN.")
+            res_id = _cli_resource_id(op)
+            self._save_canvas(dispatch, resource_id=res_id)
+            proof = JimengAcceptedEffectProof.create(
+                request_fingerprint=prior.request_fingerprint,
+                preview_fingerprint=prior.preview_fingerprint,
+                dispatch_hash=dispatch.content_hash,
+                prior_unknown_receipt_fingerprint=prior.submit_receipt_fingerprint,
+                base_budget_hash=manifest.active_paid_provider_budget.content_hash,
+                account_sha256=dispatch.account_sha256, project_id=dispatch.project_id,
+                node_id=dispatch.node_id, submit_id=dispatch.submit_id,
+                resource_id=res_id, task_id="cli",
+                params_sha256=dispatch.params_sha256,
+                observed_status=op_state, observed_at=self._now(),
+            )
+            self._committer.reconcile_jimeng_unknown(proof)
+            reconciled = self._committer._paid_attempt(self._committer._read_manifest(), attempt_id)
+            receipt = self._committer._reopen_paid_submit(
+                reconciled.paid_provider_state.submit_receipt)
+            request = self._committer._reopen_video_request(reconciled.video_generation_state.request)
+            return VideoSubmission.from_paid_submit_receipt(resolved=request, receipt=receipt)
         try:
             resource = self._transport.read_resource(profile=self._profile,
                 resource_id=dispatch.resource_id)
@@ -582,6 +746,26 @@ class JimengVideoProvider:
         return VideoSubmission.from_paid_submit_receipt(resolved=request, receipt=receipt)
 
     def get_status(self, submission, submit_receipt):
+        if self._is_cli_transport:
+            op, _ = self._cli_operation(submission, submit_receipt)
+            op_state = op.get("state")
+            if op_state == "pending":
+                state, progress, file_id = VideoTaskState.RUNNING, 0, None
+            elif op_state == "running":
+                state, progress, file_id = VideoTaskState.RUNNING, 500, None
+            elif op_state == "failed":
+                state, progress, file_id = VideoTaskState.FAILED, None, None
+            elif op_state == "succeeded":
+                res_id = _cli_resource_id(op, require_succeeded=True)
+                if res_id is None:
+                    raise _error(ErrorCode.VIDEO_PROVIDER_FAILED,
+                                 "Jimeng CLI succeeded operation has no unique resourceId.")
+                state, progress, file_id = VideoTaskState.SUCCEEDED, 1000, res_id
+            else:
+                raise _error(ErrorCode.VIDEO_PROVIDER_FAILED,
+                             "Jimeng CLI operation state is not a verified running or terminal state.")
+            return VideoTaskObservation.create(submission=submission, state=state,
+                observed_at=self._now(), progress_milli=progress, provider_file_id=file_id)
         resource, video, _ = self._resource(submission, submit_receipt)
         status = resource.get("status")
         if status == 200:
@@ -602,6 +786,24 @@ class JimengVideoProvider:
                 or observation.paid_submit_receipt_fingerprint
                 != submit_receipt.submit_receipt_fingerprint):
             raise _error(ErrorCode.VIDEO_REQUEST_INVALID, "Jimeng fetch observation is not exact.")
+        if self._is_cli_transport:
+            op, _ = self._cli_operation(submission, submit_receipt)
+            res_id = _cli_resource_id(op, require_succeeded=True)
+            if op.get("state") != "succeeded" or res_id is None or res_id != observation.provider_file_id:
+                raise _error(ErrorCode.VIDEO_PROVIDER_FAILED,
+                             "Jimeng CLI completed result identity changed.")
+            try:
+                size, digest = self._transport.download_resource(
+                    profile=self._profile, resource_id=res_id, sink=sink)
+            except Exception:
+                raise _error(ErrorCode.VIDEO_PROVIDER_FAILED,
+                             "Jimeng CLI result download failed.") from None
+            if type(size) is not int or size <= 0 or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+                raise _error(ErrorCode.VIDEO_ARTIFACT_INVALID,
+                             "Jimeng CLI download has no verified bytes.")
+            return VideoFetchReceipt.create(submission=submission, observation=observation,
+                content_type="video/mp4", size_bytes=size, artifact_sha256=digest,
+                fetched_at=self._now())
         resource, video, _ = self._resource(submission, submit_receipt)
         if resource.get("status") != 1000 or video.get("vid") != observation.provider_file_id:
             raise _error(ErrorCode.VIDEO_PROVIDER_FAILED, "Jimeng completed result identity changed.")
