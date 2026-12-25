@@ -24,10 +24,10 @@ Useful examples include:
 - `ResolvedTimeline canonical timing alternate path`
 - `generated video provider lifecycle unknown outcome`
 
-Run:
+Run (prefer `.venv/bin/python` so `chromadb>=1.0` matches the local shards; plain `python` works when `.venv` is activated):
 
 ```bash
-python -m scripts.agent_memory --scope superpowers search \
+.venv/bin/python -m scripts.agent_memory --scope superpowers search \
   "<task-specific query>" --top-k 8 --json
 ```
 

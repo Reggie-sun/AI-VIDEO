@@ -26,10 +26,10 @@ Useful examples include:
 - `state recovery incident single writer design`
 - `native audio observed artifact canonical mixer ownership`
 
-Run:
+Run (prefer `.venv/bin/python` so `chromadb>=1.0` matches the local shards; plain `python` works when `.venv` is activated):
 
 ```bash
-python -m scripts.agent_memory --scope all search \
+.venv/bin/python -m scripts.agent_memory --scope all search \
   "<task-specific query>" --top-k 8 --json
 ```
 

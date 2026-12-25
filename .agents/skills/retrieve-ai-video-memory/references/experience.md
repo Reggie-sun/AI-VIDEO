@@ -27,10 +27,10 @@ Useful examples include:
 - `Seedance fetched candidate native audio failure`
 - `ProductionStateCommitter recovery unknown outcome`
 
-Run:
+Run (prefer `.venv/bin/python` so `chromadb>=1.0` matches the local shards; plain `python` works when `.venv` is activated):
 
 ```bash
-python -m scripts.agent_memory --scope experience search \
+.venv/bin/python -m scripts.agent_memory --scope experience search \
   "<task-specific query>" --top-k 8 --json
 ```
 
