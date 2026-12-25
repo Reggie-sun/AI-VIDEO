@@ -166,7 +166,78 @@
 ## 7. Evidence Boundary
 
 - 本报告证明的范围：**工具链运行耗时、Peak RSS、代码量、`.glb` 几何/命名/颜色往返精度、`bx_audit`/`bx_blockout` 兼容性与 playblast 流参数**。
-- **`NOT_EVALUATED`**:
-  - 白模参考图/playblast 对实际视频生成模型（Seedance / H3 / Vidu 等）的镜头/构图/空间遵循度；
-  - 最终成片画质、主观观感与用户审片认可；
-  - `sculta-mcp` 长驻服务模式吞吐与本仓库正式 Production Contract 接入验收。
+- **`NOT_EVALUATED`**（§1–§7 初版基准范围；§8–§9 为后续补验结果）:
+  - §1–§7 本身未覆盖长驻 MCP、路由实测与视频模型遵循度；相关补验见下方 §8 与 §9。
+  - **仍待人工判定**：成片 1.0× 正常速度主观观感与用户审片认可（`PENDING_USER_REVIEW`）、交互式 Claude/Codex 批准后的真实长驻生产派发体验、以及本仓库正式 Production Contract 接入验收。
+
+---
+
+## 8. Persistent `sculta-mcp`, Security Battery, Blender Shim & Live Routing Verification
+
+### 8.1 Persistent `sculta-mcp` v0.5.1 Session & 4-Tool Lifecycle (PASS)
+
+- **启动方式**：单个长驻进程 `/home/reggie/.local/share/ai-video/sculta/v0.5.1/sculta-mcp --root /home/reggie/vscode_folder/AI-VIDEO`（stdio JSON-RPC 2.0）。
+- **握手与发现**：`initialize` `0.25 ms`（`version: "0.5.1"`），`tools/list` `0.14 ms`（精确 `["eval", "export", "inspect", "tx"]`）。
+- **基准构建（S2 `ninebot_scooter_headlight_unit`, 8 部件 `WT=ok`）**：`eval(strict=true)` `10.38 ms`（引擎内部 `9.17 ms`）。
+- **20 次连续热增量编辑（`eval(strict=true)`）**：
+  - 延迟：min **`0.60 ms`** / median **`0.66 ms`** / mean **`0.69 ms`** / p95 **`0.86 ms`** / max **`1.04 ms`**。
+  - 内存（`/proc/<pid>/status`）：`VmRSS` `5.14 → 8.26 MiB`（`VmHWM` **`8.26 MiB`**）。
+- **事务回滚（`tx`）**：`checkpoint("base")` `0.04 ms`；`undo` `0.21 ms`（准确退回第 19 次编辑）；`rollback("base")` `0.03 ms`（8 部件体积、包围盒、特征统计与基准完全一致）。
+- **`inspect` & `export`**：`inspect(part="HERO_headlight_cowl", lint=true)` `0.03 ms`（注：带 `lint=true` 时返回全场景 lint 报告）；`export(paths=[".glb", ".png"], scene=true, size=1024, view="quad")` `9.47 ms`（有效 `glTF` v2 92,404 B + `1024×1024` RGB PNG）。
+
+### 8.2 Documented Blender 5.2.1 `.glb` Import Shim Proof (PASS)
+
+- 对长驻 MCP 导出的 `scooter.glb` 执行无头 Blender 5.2.1 导入垫片（`bx_blockout.TAG = "bx_blockout"`、集合 `BLK_mcp_verify/{ENV,PROPS,FIGS}`、`Base Color → obj.color` 镜像）：
+  - 镜像前 8/8 物体 `obj.color` 为 `[1.0, 1.0, 1.0, 1.0]`；镜像后与 `Principled BSDF Base Color` 偏差 **`0.0`**。
+  - 装配贴地 `z_min = 0.0`（`< 1e-4 m`）。
+  - 副本 `bmesh.ops.remove_doubles(dist=1e-6)` 后运行 `bx_audit.audit()`：**8/8 部件全部 `0 boundary_loops`、`0 duplicate_verts`、`0 non_manifold_edges`、`0 flipped_faces`、`0 self_intersections`、`0 ngons`**（原始未焊接导入网格 8/8 误报开边界与重顶点，7/8 误报自交，再次证实文档要求）。
+
+### 8.3 4-Vector `--root` Adversarial Security Escape Battery (PASS, 5/5 BLOCKED)
+
+| Escape Vector | Payload | Result | Latency | Side Effect |
+| --- | --- | --- | ---: | --- |
+| 1. 绝对路径越界写 | `export(path="/tmp/sculta-sec-abs.glb", scene=true)` | **BLOCKED** (`isError: true`) | `0.06 ms` | 文件不存在 |
+| 2. 相对 `..` 穿越写 (2 层) | `export(path="../../tmp/sculta-sec-rel.glb", scene=true)` | **BLOCKED** (`isError: true`) | `0.05 ms` | 文件不存在 |
+| 2b. 相对 `..` 穿越写 (4 层至 `/tmp`) | `export(path="../../../../tmp/sculta-sec-rel.glb", scene=true)` | **BLOCKED** (`isError: true`) | `0.03 ms` | 文件不存在 |
+| 3. 仓内符号链接逃逸 | `.sculta-mcp-verify-tmp/escape_link -> /tmp` 后 `export` | **BLOCKED** (`isError: true`) | `0.03 ms` | `/tmp/sym.glb` 不存在 |
+| 4. 越界读取 | `eval('x = load("/tmp/sculta-sec-read.glb")')` | **BLOCKED** (`isError: true`) | `0.20 ms` | 未读取 |
+
+*(全部临时文件与 `.sculta-mcp-verify-tmp/` 已清理确认不存在。)*
+
+### 8.4 Live CLI MCP Discovery & `skill_routing_eval.py` Observations
+
+- **CLI MCP 注册核查**：
+  - `codex-cli 0.180.0`：`codex mcp get sculta --json` → `enabled: true`, `command` 与 `--root` 参数完全匹配。
+  - `claude 2.1.358`：`claude mcp get sculta` → `Status: ⏸ Pending approval`（但 `claude -p --output-format stream-json` 的 `system/init` 事件实测显示 `{"name": "sculta", "status": "connected", "source": "project"}`）。
+- **Live Codex 非交互 `sculta` MCP 调用**：
+  - 在 `codex exec --ephemeral --sandbox read-only`（含 `-c 'approval_policy="never"'`）下，Codex **成功发现并尝试调用**了 `sculta.eval` 与 `sculta.inspect(lint=true)`，但均被 Codex 非交互审批策略拦截（`"MCP tool call requires approval, but approval policy is never"`），因此 `WT=ok` / `0 findings` 在 **Codex 实时执行侧仍为 `NOT_EVALUATED`**（需在交互 TUI 中批准 `sculta` MCP）。
+- **Live 路由实测（`scripts/skill_routing_eval.py` 实际 tool-call trace 评分）**：
+  - **初测发现问题**：原 `sculta-to-blender-hybrid` 用例含歧义词“相机布局”，导致 Codex 与 Claude Code **双双**额外读取 `scenario-blender-previs-storyboard`。收紧用例文案（明确“不做独立分镜预演或骨骼绑定”）并把 `scenario-blender-previs-storyboard` 加入 `forbidden_skills` 后复测：
+
+| Runtime | Case | Actual Skills Loaded (from trace) | Missing / Forbidden / Unexpected | Role (`expected` vs `observed`) |
+| --- | --- | --- | --- | --- |
+| Codex (`0.180.0`) | `sculta-static-blockout` | `["sculta-modeling"]` | `[] / [] / []` (**EXACT**) | `executor` vs `parent`\* |
+| Claude (`2.1.358`) | `sculta-static-blockout` | `["sculta-modeling"]` | `[] / [] / []` (**EXACT**) | `blender-artist` vs `parent`\* |
+| Codex (`0.180.0`) | `sculta-to-blender-hybrid` *(收紧后)* | `["sculta-modeling", "scenario-blender-expert", "scenario-blender-blockout"]`† | `[] / [] / []` (**EXACT**) | `executor` vs `parent`\* |
+| Claude (`2.1.358`) | `sculta-to-blender-hybrid` *(收紧后)* | `["sculta-modeling", "scenario-blender-expert", "scenario-blender-blockout"]` | `[] / [] / []` (**EXACT**) | `blender-artist` vs `parent`\* |
+
+  *\*注：只读单轮路由探针禁止派发子代理或写文件，因此 trace 中的实际角色为 `parent`（两套 CLI 的正文均正确指派 `blender-artist`）；`skill_routing_eval.py` 严格按 trace 角色判定返回 exit 1。†Codex 复测时因 `read-only` sandbox 拒绝本地 `cat`，回退通过 `codex_apps.github.fetch_file` 从 `Reggie-sun/AI-VIDEO@main` 读取同一批 3 个 `SKILL.md`。*
+
+---
+
+## 9. Bounded Single-Clip Seedance 2.5 Whitebox Obedience Pilot
+
+- **`next_empirical_question`**: 将 Sculta v0.5.1 生成的硬表面装配体（`.glb`）经 Blender 5.2.1 导出 4 s 轨道推近 playblast MP4 与 ISO 静态图后，Seedance 2.5 `m2v` 能否忠实遵循其三维轮廓结构与运镜轨迹？
+- **`cheapest_valid_experiment`**: 在**完全独立**的即梦画布 [`sculta-whitebox-obedience-trial-20261225`](https://jimeng.jianying.com/ai-tool/ai-canvas/08a9f8ed-f31b-4a63-ac50-c77025dbfa26)（`08a9f8ed-f31b-4a63-ac50-c77025dbfa26`，未切换当前《界蚀》画布）提交 **1 次** 4 s / 720p / 16:9 `seedance_2.5` `m2v`（`max_resamples = 0`；节点 `node_vryj4b5rp9`；`submitId: ec097dad-a728-41d0-9bba-0ecd12d88099`）。
+- **输入产物**（本地 `runs/sculta-whitebox-obedience-trial-20261225/input/`，修正刹车手柄旋转枢轴后重建，8/8 `WT=ok`，`5.12 ms`）：
+  - `scooter_whitebox.glb`：SHA-256 `787ab3a06515e40b8759099eb6dfffe72fbdb2dd8138aaada34960c28646a55d`
+  - `scooter_iso_1024.png`（节点 `node_m4qakbwzet`）：SHA-256 `1c4156b2e1bd54864d21f11a7981ec5b93c0e16be246caa107b6725c5e27f26c`
+  - `scooter_playblast_4s.mp4`（节点 `node_hxfwc3fe3k`，`h264 1280×720 24fps 96f 4.000s`）：SHA-256 `079bbabf1fbf070f9352de8edb2b47ef0f414f1b456ddc554e5d658b91e33bb6`
+- **输出产物**（`runs/sculta-whitebox-obedience-trial-20261225/output/`）：
+  - `seedance_obedience_trial.mp4`（`resourceId: 69fba41f-498b-425b-aa57-3d93bf48ca1d`，`3,124,919 B`，`h264 1280×720 97f 4.065s` 容器标称 60fps + `aac 44100Hz stereo`）：SHA-256 `e465f0337fb6d10365b73d921c90b0784ead9d9d775a591829f246407da6ddd7`
+- **积分消耗**：提交前 `202,121` → 完成后 `201,961`（观测差值 **`160` 积分**，与批准上限 `160` 一致；最终账单结算以平台积分账本为准）。
+- **Project-local `video-analysis` 客观抽帧对照**（`analysis/side_by_side_contact_sheet.png`，`t=0.00s, 1.00s, 2.00s, 3.00s`）：
+  1. **结构轮廓保真（PASS）**：立管、车把与粗握把阶梯、中央倒角灯罩与内嵌透镜、顶部蓝色背光仪表框及左右对称暗红刹车手柄的位置与比例在 4 个采样时刻均高度对齐。
+  2. **运镜轨迹与景别（PASS）**：从左前 3/4 视角平滑环绕至正前（`t=2.00s` 严格居中对称）再至右前 3/4 裁切（`t=3.00s` 右握把出画位置与白模几乎一致）。
+  3. **稳定性/伪影（PASS，单帧抽样观察）**：无人物/手部/水印/额外文字或明显几何融化。注：前灯罩正面倒角边框呈拉丝银灰、侧面呈暗红（符合 prompt 中“精细磨砂金属与暗红色金属装饰前灯罩”的描述）。
+- **边界声明**：本单样本仅证明**本次硬表面商品道具白模→Seedance 2.5 `m2v` 的可行性线索**，不构成跨题材/跨模型普遍规律；1.0× 正常速度播放与主观画质验收保持 **`PENDING_USER_REVIEW`**（不由 Agent 代签）。

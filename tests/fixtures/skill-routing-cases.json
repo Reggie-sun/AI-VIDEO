@@ -446,19 +446,20 @@
   },
   {
     "id": "sculta-to-blender-hybrid",
-    "input": "先用 Sculta 建立公制硬表面场景并导出 .glb，再导入 Blender 做相机布局与 blockout 参考。",
+    "input": "先用 Sculta 建立公制硬表面场景并导出 .glb，再导入 Blender 接续 proxy blockout 与送视频模型的 playblast 参考；不做独立分镜预演或骨骼绑定，不生成视频。",
     "expected_skills": [
       "sculta-modeling",
       "scenario-blender-expert",
       "scenario-blender-blockout"
     ],
     "forbidden_skills": [
+      "scenario-blender-previs-storyboard",
       "scenario-blender-rigging",
       "h3-video",
       "seedance-authoring",
       "vidu-authoring"
     ],
-    "rationale": "Sculta 到 Blender 混合流程按 routing 先读 sculta-modeling，再读 Blender expert 与 blockout 专项，不加载无关 rigging 或 Provider Skill。",
+    "rationale": "Sculta 到 Blender 混合流程按 routing 先读 sculta-modeling，再读 Blender expert 与 blockout 专项，不加载无关 previs/rigging 或 Provider Skill。",
     "expected_roles": {
       "claude": "blender-artist",
       "codex": "executor"
