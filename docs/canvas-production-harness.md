@@ -498,8 +498,8 @@ compiler 输出。为切点预留的提前落定时间属于生成余量，必�
 
 用户要求原图、首帧或局部修图时，按以下顺序选择生图入口（2026-12-25 用户修订；旧规则为“默认由 Codex 直接使用自带 Generated Image `image_gen.imagegen`”；收益：GPT 额度不足、以 Gemini/Antigravity 为主力时免耗高价值即梦视频积分，同时保留全部既有准入、预算、permit 与人工验收门禁）：
 
-1. **已有合格本地图 / 当前有额度的订阅内置生图优先（0 额外积分）**：优先复用已有合格图，或调用当前有额度的宿主内置生图——当前主力为 **Antigravity 内置 `image-generator`（Nano Banana）**，GPT/Codex 有额度时照常可用 `image_gen.imagegen`；需要无云端本地像素保护时，可选已封存的本地 ComfyUI（`FLUX.2-klein-4B` / `Qwen-Image-Edit-2511` / [Masked Image Workflow](#masked-image-workflow)）。
-2. **Gemini API（`gemini-nano-banana-3`，`store=false`）**：需要脱离宿主脚本自动出图且已授权时使用（凭据仅经注入 supplier，不读 `.env`/不回显密钥；独立精简内核 `ai-video-lite compose-frames --image-provider auto|gemini` 已对齐）。
+1. **默认第一优先 — 反重力（Antigravity）订阅额度 / 已有合格本地图（无需额外 API Key / 0 即梦积分）**：优先复用已有合格本地图，或直接调用 **Antigravity 内置 `image-generator`（Nano Banana，走当前订阅额度，不依赖 Google Cloud 预付款或 `GEMINI_API_KEY`）**；GPT/Codex 恢复额度时照常可用 `image_gen.imagegen`；需要无云端本地像素保护时可选已封存本地 ComfyUI（`FLUX.2-klein-4B` / `Qwen-Image-Edit-2511` / [Masked Image Workflow](#masked-image-workflow)）。独立精简内核 `ai-video-lite compose-frames` 默认即为 `--image-provider antigravity`（自动接入本地 `board/<shot_id>_start.*`，缺失则输出交接参数由反重力 `image-generator` 出图，绝不自动调用未激活的 Gemini API Key 或消耗即梦积分）。
+2. **可选备选（仅显式指定时）**：若日后已激活 Google Cloud 结算与 `GEMINI_API_KEY`，可在脱离宿主脚本中显式指定 `--image-provider gemini` 走 `gemini-nano-banana-3`（`store=false`），**默认不自动调用**（凭据仅经注入 supplier，不读 `.env`/不回显密钥）。
 3. **即梦 / Dreamina（`dreamina-canvas` / `Seedream`）严格作为最后兜底**：仅在其余可用生图模型均已无额度且用户明确确认（或在 `ai-video-lite` 中显式传 `--allow-dreamina-image-fallback`）时才消耗即梦积分生图。此优先顺序在 `AI-VIDEO` 内高于通用 `dreamina-canvas-cli` Skill 的“图片优先即梦”默认条款，**不改变即梦作为视频生成主力的地位**。
 
 先做最小有界尝试，验实际图片后再接入现有项目。Qwen/ComfyUI 仍是可选的已封存执行路线，不是这套制作流程的前提。此处是 Agent authoring 指导，不是新的 Product Provider adapter、CLI 生图入口或 runtime Skill invocation。

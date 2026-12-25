@@ -15,18 +15,18 @@ Date: 2026-12-25
 
 ## Current Runtime Truth
 
-- 主仓 `AI-VIDEO`（`main`）工作流修订提交：`81161f09ce140a3d6f5b577ca20ba237c2d88d71`（仅改 [AGENTS.md](../../AGENTS.md) 与 [docs/canvas-production-harness.md](../canvas-production-harness.md)）。
-- 独立精简内核与重构工作树已先完成代码对齐（均未 push，保持与进行中实验兼容）：
-  - `ai-video-lite`（`main`）：`120e806`（`30/30` pytest，`1,983 / 2,000` eff LOC）
-  - `AI-VIDEO-rebirth`（`refactor/ai-video-rebirth`）：`a382662d`（`30/30` pytest）
+- 主仓 `AI-VIDEO`（`main`）工作流修订提交：`81161f09ce140a3d6f5b577ca20ba237c2d88d71`（初始三级路由）；后续细化为默认显式走反重力内置 `image-generator` 订阅额度（见本记录当前提交）。
+- 独立精简内核与重构工作树已对齐代码（均未 push，保持与进行中实验兼容）：
+  - `ai-video-lite`（`main`）：`120e806` → `8ece84a`（默认 `--image-provider antigravity`，`34/34` pytest，`1,988 / 2,000` eff LOC）
+  - `AI-VIDEO-rebirth`（`refactor/ai-video-rebirth`）：`a382662d` → `b40e093f`（`34/34` pytest）
 - 零修改范围：`AI-VIDEO` Python 运行时代码、`.env`、Secret Service、全局 `~/.agents/skills/dreamina-canvas-cli/SKILL.md`、历史媒体目录及仓库原有 34,110 个暂存文件均保持原样；未触发任何 live/付费 Provider 调用。
 - 会话 `a7233dec` 进行中的 `projects/breakthrough_stairwell_light` 实验未受影响（`DreaminaCanvasAdapter.create_image(...)` 直接调用兼容保留）。
 
 ## Session Work And Decisions
 
 1. **确立 `AI-VIDEO` 三级生图优先级（2026-12-25 修订）**：
-   - **第一优先（0 额外积分）**：复用已有合格本地图，或使用当前有额度的宿主内置生图（当前主力为 **Antigravity 内置 `image-generator` / Nano Banana**；GPT/Codex 有额度时照常可用 `image_gen.imagegen`）；需要无云端本地像素保护时可选已封存本地 ComfyUI（`FLUX.2-klein-4B` / `Qwen-Image-Edit-2511` / Masked Image Workflow）。
-   - **第二优先**：脱离宿主脚本自动出图且已授权时使用 **Gemini API（`gemini-nano-banana-3`，`store=false`）**（凭据仅经注入 supplier，不读 `.env`/不回显密钥；`ai-video-lite compose-frames --image-provider auto|gemini` 已对齐）。
+   - **默认第一优先（反重力订阅额度 / 0 额外 API 费 / 0 即梦积分）**：复用已有合格本地图，或直接调用 **Antigravity 内置 `image-generator`（Nano Banana，不依赖 Google Cloud `$30` 预付款或 `GEMINI_API_KEY`）**；GPT/Codex 恢复额度时照常可用 `image_gen.imagegen`；需要无云端本地像素保护时可选已封存本地 ComfyUI（`FLUX.2-klein-4B` / `Qwen-Image-Edit-2511` / Masked Image Workflow）。`ai-video-lite compose-frames` 默认 `--image-provider antigravity`（自动复用本地 `board/<shot_id>_start.*`，缺失则输出交接参数由反重力 `image-generator` 生成）。
+   - **可选备选（仅显式指定时）**：若日后已激活 Google Cloud 结算与 `GEMINI_API_KEY`，可显式传 `--image-provider gemini` 走 **Gemini API（`gemini-nano-banana-3`，`store=false`）**，默认不自动调用（凭据仅经注入 supplier，不读 `.env`/不回显密钥）。
    - **最后兜底**：**即梦 / Dreamina（`dreamina-canvas` / `Seedream`）生图**仅在其余可用生图模型均无额度且用户明确确认（或在 `ai-video-lite` 显式传 `--allow-dreamina-image-fallback`）时使用；`UNKNOWN` 或非额度失败不得静默回退重试。
 2. **明确边界覆盖**：上述优先级在 `AI-VIDEO` 内高于通用 `dreamina-canvas-cli` Skill 的“图片优先即梦”默认条款，但不改变即梦作为视频生成主力的地位，也不削弱任何既有准入、预算、permit 与人工验收门禁。
 3. **主仓文档落地**：
@@ -39,7 +39,7 @@ Date: 2026-12-25
 - Harness `related` 验证（`390ac270..81161f09`）：
   - Receipt（相对路径）：`.agent/harness/runs/image-authoring-priority-20261225-related/receipt.json`
   - 结果：`passed: true`, `fresh: true`, `closure_eligible: true`, `verification_level: "related"`（`product_runtime_skill_boundary_tests` 2 passed、`harness_tests` 341 passed、`agent_rule_invariants` 44 passed、`skill_routing_tests` 44 passed）。
-- 独立仓库离线测试：`ai-video-lite` 与 `AI-VIDEO-rebirth` 均 `30 passed`，有效行数 `1,983 / 2,000`。
+- 独立仓库离线测试：`ai-video-lite` 与 `AI-VIDEO-rebirth` 均 `34 passed`，有效行数 `1,988 / 2,000`。
 
 ## Assessment
 
