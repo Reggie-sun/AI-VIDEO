@@ -102,7 +102,8 @@
     "forbidden_skills": [
       "h3-video",
       "seedance-authoring",
-      "vidu-authoring"
+      "vidu-authoring",
+      "google-flow-authoring"
     ],
     "rationale": "通用术语不是 Provider 选择。",
     "expected_roles": {
@@ -117,7 +118,8 @@
     "forbidden_skills": [
       "h3-video",
       "seedance-authoring",
-      "vidu-authoring"
+      "vidu-authoring",
+      "google-flow-authoring"
     ],
     "rationale": "通用术语不是 Provider 选择。",
     "expected_roles": {
@@ -132,7 +134,8 @@
     "forbidden_skills": [
       "h3-video",
       "seedance-authoring",
-      "vidu-authoring"
+      "vidu-authoring",
+      "google-flow-authoring"
     ],
     "rationale": "通用术语不是 Provider 选择。",
     "expected_roles": {
@@ -327,7 +330,8 @@
     "forbidden_skills": [
       "h3-video",
       "seedance-authoring",
-      "vidu-authoring"
+      "vidu-authoring",
+      "google-flow-authoring"
     ],
     "rationale": "通用 Gate 读 playbook 与 video-analysis，不加载 H3 authoring。",
     "expected_roles": {
@@ -415,7 +419,8 @@
     "forbidden_skills": [
       "h3-video",
       "seedance-authoring",
-      "vidu-authoring"
+      "vidu-authoring",
+      "google-flow-authoring"
     ],
     "rationale": "出现 Provider 名称但明确排除，不自动选择。",
     "expected_roles": {
@@ -463,6 +468,42 @@
     "expected_roles": {
       "claude": "blender-artist",
       "codex": "executor"
+    }
+  },
+  {
+    "id": "google-flow-video",
+    "input": "已有 approved Shot，明确选定 Google Flow（Omni 1.2 Flash / Veo 3.1）；适配 prompt 并读取实时点数读数，不自动整批重抽。",
+    "expected_skills": [
+      "google-flow-authoring"
+    ],
+    "forbidden_skills": [
+      "h3-video",
+      "seedance-authoring",
+      "vidu-authoring",
+      "open-video"
+    ],
+    "rationale": "已选 Google Flow，读取 google-flow-authoring 做受控适配与实时点数核验，不重新创作或加载其他 Provider Skill。",
+    "expected_roles": {
+      "claude": "parent",
+      "codex": "parent"
+    }
+  },
+  {
+    "id": "google-flow-image-ingredients",
+    "input": "已有批准的角色与场景参考需求，明确选定 Google Flow（Nano Banana 3 / Create character）制作参考图并回流 AI-VIDEO Registry。",
+    "expected_skills": [
+      "google-flow-authoring"
+    ],
+    "forbidden_skills": [
+      "h3-video",
+      "seedance-authoring",
+      "vidu-authoring",
+      "open-video"
+    ],
+    "rationale": "已选 Google Flow 准备参考资产，读取 google-flow-authoring 并按 canonical generated_source 流程回流。",
+    "expected_roles": {
+      "claude": "parent",
+      "codex": "parent"
     }
   }
 ]

@@ -11,7 +11,7 @@ def description(name):
     return yaml.safe_load((ROOT / name / 'SKILL.md').read_text().split('---', 2)[1])['description']
 
 
-@pytest.mark.parametrize('name', ['h3-video', 'seedance-authoring', 'vidu-authoring'])
+@pytest.mark.parametrize('name', ['h3-video', 'seedance-authoring', 'vidu-authoring', 'google-flow-authoring'])
 def test_provider_metadata_requires_selection_and_rejects_generic_mode_trigger(name):
     value = description(name)
     assert 'selected' in value

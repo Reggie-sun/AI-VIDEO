@@ -15,6 +15,8 @@ FORBIDDEN_PATH_FRAGMENTS = (
 FORBIDDEN_SKILL_IDENTITIES = (
     "ecommerce-ad-workflow",
     "ecommerce_ad_workflow",
+    "google-flow-authoring",
+    "google_flow_authoring",
     "hell-grind-aigc-skill",
     "hell_grind_aigc_skill",
     "higgsfield-seedance",
