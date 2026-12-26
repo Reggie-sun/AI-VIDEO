@@ -408,6 +408,9 @@ def _runtime(
             root=root,
             inputs=inputs,
             target_shot_id=inputs.project.shots[1].shot_id,
+            # The follow-up requests reuse the initial request's exact frame.
+            # Declare it on the second Shot so it has its own matching preview.
+            first_frame_asset_id=inputs.project.registry.assets[0].asset_id,
         )
     loaded = inputs.project
     commercial_profile = (
