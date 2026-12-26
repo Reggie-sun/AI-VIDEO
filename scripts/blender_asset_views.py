@@ -37,10 +37,24 @@ def _production_faces():
     print(json.dumps(exposed_faces(CameraPose.model_validate(camera), pose)))
 
 
+def _project_python():
+    # Blender 5 may expose its bundled python3 as sys.executable. It lacks
+    # the application dependencies, so prefer the project environment.
+    python = _REPO / ".venv/bin/python"
+    if python.is_file():
+        return python
+    # An isolated checkout under ordinary Python can use its invoking venv.
+    active = Path(sys.executable)
+    app = getattr(sys.modules.get("bpy"), "app", None)
+    if not getattr(app, "binary_path", "") and active.name.lower().startswith(("python", "pypy")):
+        return active
+    raise ValueError("Blender capture requires the project's .venv/bin/python")
+
+
 def _faces(camera, subject, anchor):
     # Neither object names nor measurements become executable arguments.
     result = subprocess.run(
-        [str(_REPO / ".venv/bin/python"), "-I", "-B", str(Path(__file__).resolve()),
+        [str(_project_python()), "-I", "-B", str(Path(__file__).resolve()),
          "--measure"],
         cwd=_REPO, input=json.dumps([camera, subject, anchor], allow_nan=False),
         capture_output=True, text=True, timeout=60,

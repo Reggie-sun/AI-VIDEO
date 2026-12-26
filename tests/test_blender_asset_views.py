@@ -218,3 +218,19 @@ def test_recessed_surface_requires_full_threshold_on_one_plane(
 
     stage.scene.ray_cast = recessed
     assert stage.run()["faces"] == expected
+
+
+def test_python_worktree_and_blender_choose_separate_interpreters(tmp_path, monkeypatch):
+    monkeypatch.setattr(capture, "_REPO", tmp_path)
+    monkeypatch.setattr(sys, "executable", "/external/venv/bin/python3")
+    assert capture._project_python() == Path("/external/venv/bin/python3")
+    monkeypatch.setitem(sys.modules, "bpy", NS(app=NS(binary_path="/opt/blender/blender")))
+    with pytest.raises(ValueError, match="requires"):
+        capture._project_python()
+    monkeypatch.setattr(sys, "executable", "/opt/blender/blender")
+    with pytest.raises(ValueError, match="requires"):
+        capture._project_python()
+    project_python = tmp_path / ".venv/bin/python"
+    project_python.parent.mkdir(parents=True)
+    project_python.touch()
+    assert capture._project_python() == project_python
