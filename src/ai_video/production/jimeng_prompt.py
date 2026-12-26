@@ -13,6 +13,7 @@ from ai_video.production.jimeng_models import (
     jimeng_capability_id,
     jimeng_profile_compiler_id,
     jimeng_profile_version,
+    jimeng_truck_presets,
 )
 from ai_video.production.video import VideoGenerationMode
 
@@ -163,6 +164,11 @@ def compile_jimeng_native_prompt(
         return _unsupported(provider_bound, "adapter_compiler_id")
     model_id, input_mode = exact_modes[0]
     mode = JIMENG_INPUT_MODE_SPECS[input_mode]
+    # A preset changes the profile, preview and resolved request. A mention in
+    # prose never opts into a CLI tool. Recheck on both fresh and replay paths.
+    version = provider_bound.provider_profile.profile_version
+    preset = next((item for item in jimeng_truck_presets(model_id, input_mode)
+                   if version == jimeng_profile_version(model_id, input_mode, item)), None)
 
     # The label alone is insufficient. Rebind the selected compiler to the
     # exact provider, model, capability, profile version, and request mode.
@@ -172,13 +178,20 @@ def compile_jimeng_native_prompt(
         or provider_bound.model_id != model_id
         or provider_bound.provider_profile.profile_id != "jimeng"
         or provider_bound.provider_profile.profile_version
-        != jimeng_profile_version(model_id, input_mode)
+        != jimeng_profile_version(model_id, input_mode, preset)
         or provider_bound.capability_id != jimeng_capability_id(model_id, input_mode)
         or provider_bound.mode is not VideoGenerationMode(mode.generation_mode)
         or provider_bound.compiler_contract.compiler_id != compiler_id
         or provider_bound.compiler_contract.compiler_version != compiler_version
     ):
         return _unsupported(provider_bound, "selected_jimeng_mode_identity")
+
+    if preset is not None:
+        intent = requirement.generation_intent
+        motion = intent.primary_camera_motion
+        if (motion is None or motion.movement_kind.value != preset
+                or intent.camera_endpoint.position_lock):
+            return _unsupported(provider_bound, "generation_intent.primary_camera_motion")
 
     from ai_video.production.jimeng_authored_prompt import (
         AUTHORED_GRAMMAR_SUFFIX, compile_authored_text, has_authored_text,

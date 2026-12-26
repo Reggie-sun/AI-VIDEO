@@ -209,3 +209,40 @@ def test_distinguishes_camera_translation_from_pan():
         "direction": "left",
     }
     assert "b:coverage_unit.camera_treatment" in inspect_draft(data)["design_gaps"]
+
+
+def test_selected_criteria_do_not_borrow_draft_coverage_or_approve_it():
+    from tests.test_performance_authoring import rule
+
+    data = draft()
+    selected = data["shots"][0]["selected_qa"] = {
+        "profile_payload": {
+            "generation_requirements": [
+                rule(
+                    dimension="performance",
+                    observable="response",
+                    measurement="review",
+                    tolerance="hold",
+                    production_owner="director",
+                )
+            ]
+        },
+        "required_requirement_ids": ["acting"],
+    }
+    shot = inspect_draft(data)["shots"]["b"]
+    assert shot["acting_acceptance"] == "NOT_EVALUATED"
+    assert shot["selected_qa_rehearsal"]["acting_acceptance"] == "DECLARED"
+    assert not shot["design_gaps"]
+    selected["required_requirement_ids"] = []
+    result = inspect_draft(data)
+    assert (
+        result["shots"]["b"]["selected_qa_rehearsal"]["acting_acceptance"] == "MISSING"
+    )
+    assert any("selected_qa." in g for g in result["design_gaps"])
+    assert not result["can_submit"]
+    selected["required_requirement_ids"] = ["unrelated"]
+    with pytest.raises(ValueError, match="selected_qa"):
+        inspect_draft(data)
+    selected["required_requirement_ids"] = ["acting", "acting"]
+    with pytest.raises(ValueError, match="selected_qa"):
+        inspect_draft(data)

@@ -46,7 +46,7 @@ VIDEO_SHA = hashlib.sha256(VIDEO_BYTES).hexdigest()
 
 
 def _profile(*, model_id="seedance_2.6_flash", input_mode="multimodal",
-             resolution="480p", credit_upper_bound=50, duration_seconds=5):
+             resolution="480p", credit_upper_bound=50, duration_seconds=5, camera_motion=None):
     return JimengProfile(
         model_id=model_id,
         input_mode=input_mode,
@@ -59,6 +59,7 @@ def _profile(*, model_id="seedance_2.6_flash", input_mode="multimodal",
         benefit_amount=duration_seconds,
         benefit_type="selected_output",
         credit_upper_bound=credit_upper_bound,
+        camera_motion=camera_motion,
     )
 
 
@@ -92,10 +93,19 @@ def _node_show_data(*, resource_id: str | None = OUT_RES_ID):
     }
 
 
+def _quote(*, credits=12, required=False):
+    return {
+        "draftVersion": 21, "totalMaxCredits": credits, "confirmable": True,
+        "confirmationRequired": required,
+        "items": [{"nodeId": NODE_ID, "maxCredits": credits}],
+    }
+
+
 def _fake_cli_runner(*, user_id=USER_ID, create_ok=True, quote_credits=20,
                      confirm_required=True, run_mode="ok", op_state="succeeded",
                      node_resource_id=OUT_RES_ID, download_bytes=VIDEO_BYTES,
-                     reported_sha=None):
+                     reported_sha=None, quote_data=None, draft=None, operation_data=None,
+                     confirmation=None):
     calls: list[tuple[str, ...]] = []
 
     def runner(argv: tuple[str, ...], timeout: float) -> tuple[int, str, str]:
@@ -109,12 +119,16 @@ def _fake_cli_runner(*, user_id=USER_ID, create_ok=True, quote_credits=20,
         if cmd[:3] == ("node", "create", "video"):
             return _envelope({"nodeId": NODE_ID} if create_ok else {"error": "bad"}, ok=create_ok)
         if cmd[:2] == ("node", "quote"):
+            if quote_data is not None:
+                return _envelope(quote_data)
             return _envelope({
                 "totalMaxCredits": quote_credits,
                 "confirmationRequired": confirm_required,
                 "draftVersion": 1,
             })
         if cmd[:2] == ("node", "confirm"):
+            if confirmation is not None:
+                return confirmation
             return _envelope({
                 "creditConfirmationToken": "secret-credit-token-xyz",
                 "creditCeiling": int(argv[argv.index("--credit-ceiling") + 1]),
@@ -133,6 +147,8 @@ def _fake_cli_runner(*, user_id=USER_ID, create_ok=True, quote_credits=20,
             }]})
         if cmd[:2] == ("operation", "status"):
             submit_id = argv[3]
+            if operation_data is not None:
+                return _envelope(operation_data(submit_id))
             resources = (
                 [{"resourceId": node_resource_id, "sourceProjectId": PROJECT_ID, "state": op_state}]
                 if op_state in {"succeeded", "running", "pending", "failed"} and node_resource_id
@@ -146,6 +162,8 @@ def _fake_cli_runner(*, user_id=USER_ID, create_ok=True, quote_credits=20,
                 "submission": {"state": "completed", "resubmittable": False},
             })
         if cmd[:2] == ("node", "show"):
+            if draft is not None:
+                return _envelope(draft)
             return _envelope(_node_show_data(resource_id=node_resource_id))
         if cmd[:2] == ("resource", "download"):
             out_path = argv[argv.index("--output") + 1]
@@ -187,6 +205,176 @@ def test_translate_prompt_to_cli_modes_and_validation():
     with pytest.raises(AiVideoError) as bad_marker:
         translate_prompt_to_cli("Bad {{unknown}}.", (m_img,), input_mode="multimodal")
     assert bad_marker.value.code is ErrorCode.VIDEO_REQUEST_INVALID
+
+
+def _frame_case(mode, *, camera_motion=None):
+    profile = _profile(input_mode=mode, duration_seconds=6, credit_upper_bound=12, camera_motion=camera_motion)
+    materials = (_material(image_role="first_frame"),)
+    if mode == "first_last_frame":
+        materials += (_material(1, storage_id="bbbbbbbb-2222-3333-4444-555555555555",
+                                image_role="last_frame"),)
+    draft = _node_show_data(resource_id=None)
+    draft["nodes"][0]["node"]["generation"] = {
+        "mode": "first_last_frame", "model": "seedance_2.6_flash",
+        "ratio": "16:9", "prompt": "Open to close.", "durationSeconds": 6,
+        "resolution": "480p", "outputCount": 1,
+        "references": [{"kind": "resource", "type": "image", "id": m.storage_id} for m in materials],
+    }
+    params = cli_video_params(profile=profile, prompt="Open to close.", materials=materials)
+    return profile, materials, params, draft
+
+
+@pytest.mark.parametrize("mode", ["first_frame", "first_last_frame"])
+def test_cli_frame_mode_uses_saved_ratio_and_ordered_slots_before_admit(mode):
+    profile, materials, params, draft = _frame_case(mode)
+    runner, calls = _fake_cli_runner(quote_data={"quote": _quote()}, confirm_required=False, draft=draft)
+    admitted = []
+
+    def admit(submit_id):
+        assert calls[-1][1:3] == ("node", "show")
+        admitted.append(submit_id)
+
+    result = JimengCliTransport(runner=runner).submit_cli(
+        profile=profile, materials=materials, cli_params=params, admit=admit,
+    )
+    assert params["ratio"] == "16:9"
+    assert "camera_motion" not in params
+    assert admitted == [result["submit_id"]]
+    assert [c[2] for c in calls] == ["account", "create", "quote", "show", "run"]
+    create = calls[1]
+    assert "--ratio" not in create and "--run" not in create and "--camera-motion" not in create
+    assert create[create.index("--count") + 1] == "1"
+    assert create[create.index("--mode") + 1] == "first_last_frame"
+    assert [create[i + 1] for i, x in enumerate(create) if x == "--ref"] == [
+        f"res:{m.storage_id}" for m in materials
+    ]
+    assert "--credit-token" not in calls[-1]
+
+
+@pytest.mark.parametrize("motion", ["truck_left", "truck_right"])
+def test_cli_camera_motion_passes_only_sealed_selection(motion):
+    profile, materials, params, draft = _frame_case("first_frame", camera_motion=motion)
+    assert params["camera_motion"] == motion
+    draft["nodes"][0]["node"]["generation"]["toolSelections"] = [
+        {"kind": "camera_motion", "fields": [{"name": "key", "values": [motion]}]},
+    ]
+    runner, calls = _fake_cli_runner(quote_data={"quote": _quote()}, confirm_required=False, draft=draft)
+    admitted = []
+    result = JimengCliTransport(runner=runner).submit_cli(
+        profile=profile, materials=materials, cli_params=params, admit=admitted.append,
+    )
+    assert admitted == [result["submit_id"]]
+    assert calls[1][calls[1].index("--camera-motion") + 1] == motion
+    assert sum(c.count("--camera-motion") for c in calls) == 1
+
+
+@pytest.mark.parametrize("approved,sent,saved", [
+    ("truck_left", "truck_right", None), (None, "truck_right", None), ("truck_left", None, None),
+    ("truck_left", "truck_left", None), ("truck_left", "truck_left", "truck_right"),
+    (None, None, "truck_left"),
+])
+def test_cli_camera_motion_drift_never_runs(approved, sent, saved):
+    profile, materials, params, draft = _frame_case("first_frame", camera_motion=approved)
+    if sent is None:
+        params.pop("camera_motion", None)
+    else:
+        params["camera_motion"] = sent
+    if saved:
+        draft["nodes"][0]["node"]["generation"]["toolSelections"] = [
+            {"kind": "camera_motion", "fields": [{"name": "key", "values": [saved]}]},
+        ]
+    runner, calls = _fake_cli_runner(quote_data={"quote": _quote()}, confirm_required=False, draft=draft)
+    with pytest.raises(JimengSubmitNotDispatched):
+        JimengCliTransport(runner=runner).submit_cli(
+            profile=profile, materials=materials, cli_params=params, admit=lambda _: pytest.fail("must not admit"),
+        )
+    assert [c[2] for c in calls] == ([] if sent != approved else ["account", "create", "quote", "show"])
+
+
+@pytest.mark.parametrize("field,value", [
+    ("ratio", "9:16"), ("ratio", None), ("durationSeconds", 7), ("outputCount", True),
+    ("prompt", "Changed"), ("model", "seedance_2.6"), ("resolution", "720p"),
+    ("mode", "m2v"), ("references", []), ("order", None), ("role", "last_frame"),
+])
+def test_cli_frame_draft_drift_stops_before_admit(field, value):
+    profile, materials, params, draft = _frame_case("first_last_frame")
+    generation = draft["nodes"][0]["node"]["generation"]
+    if field == "order":
+        generation["references"].reverse()
+    elif field == "role":
+        generation["references"][0]["role"] = value
+    else:
+        generation[field] = value
+    runner, calls = _fake_cli_runner(quote_data={"quote": _quote()}, confirm_required=False, draft=draft)
+    with pytest.raises(JimengSubmitNotDispatched):
+        JimengCliTransport(runner=runner).submit_cli(
+            profile=profile, materials=materials, cli_params=params, admit=lambda _: pytest.fail("must not admit"),
+        )
+    assert [c[2] for c in calls] == ["account", "create", "quote", "show"]
+
+
+@pytest.mark.parametrize("mode", ["text_to_video", "multimodal"])
+@pytest.mark.parametrize("nested", [False, True])
+def test_cli_full_quote_with_confirmation_keeps_explicit_ratio(mode, nested):
+    profile = _profile(input_mode=mode)
+    materials = (_material(),) if mode == "multimodal" else ()
+    prompt = "Pan {{image:0}}" if materials else "Pan"
+    quote = _quote(required=True)
+    runner, calls = _fake_cli_runner(quote_data={"quote": quote} if nested else quote)
+    admitted = []
+    result = JimengCliTransport(runner=runner).submit_cli(
+        profile=profile, materials=materials, admit=admitted.append,
+        cli_params=cli_video_params(profile=profile, prompt=prompt, materials=materials),
+    )
+    assert [c[2] for c in calls] == ["account", "create", "quote", "confirm", "run"]
+    assert calls[1][calls[1].index("--ratio") + 1] == "16:9"
+    assert calls[3][calls[3].index("--credit-ceiling") + 1] == str(profile.credit_upper_bound)
+    assert admitted == [result["submit_id"]]
+    assert "secret-credit-token-xyz" not in str(result)
+
+
+@pytest.mark.parametrize("quote_data", [
+    {"quote": None}, {"quote": {}}, {"quote": _quote(), **_quote()},
+    {"quote": {"totalMaxCredits": 12, "confirmationRequired": False}},
+    {"quote": _quote(credits=51)}, {"quote": _quote(credits=-1)},
+    {"quote": _quote(credits=True)}, {"quote": _quote(credits=12.0)},
+    {"quote": _quote(required=0)}, {"quote": _quote(required=None)},
+    {"quote": dict(_quote(), confirmable=False)}, {"quote": dict(_quote(), confirmable=1)},
+    {"quote": dict(_quote(), error={"code": 40018})},
+    {"quote": dict(_quote(), items=[])}, {"quote": dict(_quote(), items=_quote()["items"] * 2)},
+    {"quote": dict(_quote(), items=[{"nodeId": "node_other", "maxCredits": 12}])},
+    {"quote": dict(_quote(), items=[{"nodeId": NODE_ID, "maxCredits": 11}])},
+    {"quote": dict(_quote(credits=1), items=[{"nodeId": NODE_ID, "maxCredits": True}])},
+    {"quote": dict(_quote(), items=[{"nodeId": NODE_ID, "maxCredits": 12, "error": {"code": 5006}}])},
+    {"totalMaxCredits": 12}, dict(_quote(), confirmable=False),
+    dict(_quote(), items=[{"nodeId": NODE_ID, "maxCredits": 13}]),
+])
+def test_cli_quote_must_be_unambiguous_and_within_bound(quote_data):
+    profile = _profile(input_mode="text_to_video")
+    runner, calls = _fake_cli_runner(quote_data=quote_data)
+    with pytest.raises(JimengSubmitNotDispatched):
+        JimengCliTransport(runner=runner).submit_cli(
+            profile=profile, cli_params=cli_video_params(profile=profile, prompt="p", materials=()),
+            materials=(), admit=lambda _: pytest.fail("must not admit"),
+        )
+    assert [c[2] for c in calls] == ["account", "create", "quote"]
+
+
+@pytest.mark.parametrize("confirmation", [
+    _envelope({"creditConfirmationToken": " "}), _envelope({}),
+    _envelope({"creditConfirmationToken": "unused", "creditCeiling": 51}),
+    _envelope({"creditConfirmationToken": "unused", "nodeId": "node_other"}),
+    (10, json.dumps({"ok": False, "creditConfirmation": {"minimumCreditCeiling": 51}}), ""),
+])
+def test_cli_confirmation_rejected_before_admit(confirmation):
+    profile = _profile(input_mode="text_to_video")
+    runner, calls = _fake_cli_runner(quote_data={"quote": _quote(required=True)}, confirmation=confirmation)
+    with pytest.raises(JimengSubmitNotDispatched):
+        JimengCliTransport(runner=runner).submit_cli(
+            profile=profile, cli_params=cli_video_params(profile=profile, prompt="p", materials=()),
+            materials=(), admit=lambda _: pytest.fail("must not admit"),
+        )
+    assert [c[2] for c in calls] == ["account", "create", "quote", "confirm"]
 
 
 def test_sanitize_cli_node_show_strips_pii_tokens_and_urls():
@@ -282,6 +470,44 @@ def test_cli_transport_download_checksum_and_promote_sample():
     with pytest.raises(AiVideoError):
         bad_t.promote_sample(profile=profile, resolution="1080p", credit_ceiling=60)
     assert not any(c[1:3] == ("node", "promote") for c in bad_calls)
+
+
+def test_download_rejects_resource_substitution_before_writing_sink():
+    base, calls = _fake_cli_runner()
+
+    def wrong_resource(argv, timeout):
+        base(argv, timeout)
+        return _envelope({"resourceId": UPLOAD_RES_ID, "size": len(VIDEO_BYTES), "sha256": VIDEO_SHA})
+
+    sink = BytesIO()
+    with pytest.raises(AiVideoError) as exc:
+        JimengCliTransport(runner=wrong_resource).download_resource(
+            profile=_profile(), resource_id=OUT_RES_ID, sink=sink,
+        )
+    assert sink.getvalue() == b""
+    assert exc.value.code is ErrorCode.VIDEO_PROVIDER_FAILED
+    assert len(calls) == 1
+
+
+def _completed_operation(submit_id):
+    return {
+        "operationRef": submit_id, "state": "succeeded", "submissionOutcome": "accepted",
+        "resources": [{"resourceId": OUT_RES_ID, "sourceProjectId": PROJECT_ID, "state": "succeeded"}],
+    }
+
+
+@pytest.mark.parametrize("overrides", [
+    {"operationRef": "different"}, {"submissionOutcome": "unknown"}, {"nodeId": "node_other"},
+    {"resources": []}, {"resources": [{"resourceId": OUT_RES_ID, "state": "failed"}]},
+    {"resources": [{"resourceId": OUT_RES_ID, "sourceProjectId": "other"}]},
+    {"resources": [{"resourceId": OUT_RES_ID}, None]}, {"operation": {}},
+])
+def test_cli_operation_requires_exact_identity_and_unique_result(overrides):
+    runner, calls = _fake_cli_runner(operation_data=lambda sid: {**_completed_operation(sid), **overrides})
+    with pytest.raises(AiVideoError) as exc:
+        JimengCliTransport(runner=runner).read_operation(profile=_profile(), submit_id="test-submit")
+    assert exc.value.code is ErrorCode.VIDEO_PROVIDER_FAILED
+    assert [c[2] for c in calls] == ["status"]
 
 
 def test_submit_cli_item_error_and_driver_factory_and_transport_mismatch(tmp_path, monkeypatch):
@@ -410,8 +636,31 @@ def test_cli_material_failure_precedes_account_lookup_and_closes_paid_intent(tmp
     assert calls == []
 
 
-def test_canonical_e2e_cli_happy_path_and_strict_reopen(tmp_path, monkeypatch):
-    runner, calls = _fake_cli_runner(confirm_required=True, op_state="succeeded")
+def test_canonical_cli_authorization_expiring_during_confirmation_never_runs(tmp_path, monkeypatch):
+    base, calls = _fake_cli_runner(quote_data={"quote": _quote(required=True)})
+
+    def late_confirmation(argv, timeout):
+        result = base(argv, timeout)
+        if argv[1:3] == ("node", "confirm"):
+            provider._now = lambda: NOW + timedelta(minutes=11)
+        return result
+
+    provider, service, committer, paid = _durable_cli_case(tmp_path, monkeypatch, late_confirmation)
+    with pytest.raises(AiVideoError) as exc:
+        service.submit_once(attempt_id=paid.attempt_id, paid_preview=paid, reservation_id="cli-res-1")
+    assert exc.value.code is ErrorCode.VIDEO_PROVIDER_OUTCOME_UNKNOWN
+    assert committer.read_jimeng_dispatch(paid.attempt_id, required=False) is None
+    assert "secret-credit-token-xyz" not in repr(vars(provider._transport))
+    assert calls[-1][1:3] == ("node", "confirm")
+    assert not any(call[1:3] == ("node", "run") for call in calls)
+
+
+@pytest.mark.parametrize("wrapped", [False, True])
+def test_canonical_e2e_cli_happy_path_and_strict_reopen(tmp_path, monkeypatch, wrapped):
+    runner, calls = _fake_cli_runner(
+        confirm_required=not wrapped, quote_data={"quote": _quote()} if wrapped else None,
+        operation_data=(lambda sid: {"operation": _completed_operation(sid)}) if wrapped else None,
+    )
     provider, service, committer, paid = _durable_cli_case(tmp_path, monkeypatch, runner)
 
     submission = service.submit_once(
@@ -439,6 +688,22 @@ def test_canonical_e2e_cli_happy_path_and_strict_reopen(tmp_path, monkeypatch):
     fetched = service.fetch_once(attempt_id=paid.attempt_id)
     assert fetched.receipt.artifact_sha256 == VIDEO_SHA
     assert sum(1 for c in calls if c[1:3] == ("node", "run")) == 1
+
+
+def test_canonical_e2e_cli_other_operation_cannot_recover_unknown(tmp_path, monkeypatch):
+    runner, calls = _fake_cli_runner(
+        run_mode="timeout", operation_data=lambda _: {"operation": _completed_operation("wrong-submit")},
+    )
+    _, service, _, paid = _durable_cli_case(tmp_path, monkeypatch, runner)
+    with pytest.raises(AiVideoError) as exc:
+        service.submit_once(attempt_id=paid.attempt_id, paid_preview=paid, reservation_id="cli-res-1")
+    assert exc.value.code is ErrorCode.VIDEO_PROVIDER_OUTCOME_UNKNOWN
+    with pytest.raises(AiVideoError) as exc:
+        service.recover_jimeng_unknown_once(attempt_id=paid.attempt_id)
+    assert exc.value.code is ErrorCode.VIDEO_PROVIDER_OUTCOME_UNKNOWN
+    current = load_production_project(tmp_path / "project.yaml").manifest.attempts[-1]
+    assert current.status.value == "outcome_unknown"
+    assert sum(c[1:3] == ("node", "run") for c in calls) == 1
 
 
 def test_canonical_e2e_cli_unknown_recovery_and_strict_reopen(tmp_path, monkeypatch):

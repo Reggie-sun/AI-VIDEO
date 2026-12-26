@@ -17,6 +17,17 @@
 
 `scripts/jimeng_feedback_driver.py` 提供 `create_cli_transport(...)` 工厂函数；离线单测与 `VideoGenerationService` 端到端测试见 `tests/test_jimeng_cli_transport.py`。`seedance_2.5_draft` 样片转正通过 `provider.promote_sample(...)` 显式调用 `node promote video-sample`，仅允许声明的 `draft_promotion_resolutions`。
 
+### Single-frame camera trial
+
+仅在明确选择 `seedance_2.6_flash` 且 `input_mode=first_frame` 时，可由操作者在 `JimengProfile.camera_motion` 选择
+`truck_left` 或 `truck_right`。省略时保留旧序列化，不会从导演正文自动添加预设。
+预设进入 profile 版本、请求和 CLI 参数摘要。编译须与同向 `primary_camera_motion` 一致，并排除锁定机位。
+改变选项后重新预览并沿用原授权和资格检查。CLI 预设不能保证模型遵循路径，也不表示 Blender 相机轨迹被上传。
+
+首帧或首尾帧模式由画布按输入图推导画幅。保存后在准入前以 `node show` 核对模型、模式、分辨率、画幅、
+时长、数量、完整正文、资源顺序和预设。报价支持旧式平铺值及 `data.quote` 封装，带条目时复核单个目标和费用。
+回读不符停止，提交后结果不明只查询。离线命令和模拟响应未证明在线回读形状或实际生成效果。
+
 ## Scope and Owners
 
 `JimengVideoProvider` 接入现有 `VideoGenerationService`。`ProductionStateCommitter` 独占 Manifest 状态、Paid Provider 意图、预算预留与回执；Registry 和现有视频获取、验证流程负责输入及输出资产。Provider 只映射素材、调用即梦画布原生运行时、查询任务并下载结果，不选择 Shot、不判断创作质量、不激活媒体、不决定修复或再次付费。

@@ -51,6 +51,7 @@ class JimengProfile(StrictModel):
 
     model_id: JimengModelId = JIMENG_MODEL
     input_mode: Literal["text_to_video", "multimodal", "first_frame", "first_last_frame"] = "multimodal"
+    camera_motion: Literal["truck_left", "truck_right"] | None = None
     account_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     project_id: str = Field(pattern=r"^[0-9a-f-]{36}$")
     node_id: str = Field(pattern=r"^node_[A-Za-z0-9]{1,64}$")
@@ -70,11 +71,15 @@ class JimengProfile(StrictModel):
             data.pop("model_id", None)
         if self.input_mode == "multimodal":
             data.pop("input_mode", None)
+        if self.camera_motion is None:
+            data.pop("camera_motion", None)
         return data
 
     @model_validator(mode="after")
     def _selected_model_specs(self):
         spec = JIMENG_MODEL_SPECS[self.model_id]
+        if self.camera_motion is not None:
+            jimeng_profile_version(self.model_id, self.input_mode, self.camera_motion)
         if self.duration_seconds > spec.max_seconds or self.resolution not in spec.resolutions:
             raise ValueError("Jimeng output specification is unsupported by the exact selected model")
         return self
@@ -93,7 +98,7 @@ class JimengProfile(StrictModel):
 
     @property
     def profile_version(self) -> str:
-        return jimeng_profile_version(self.model_id, self.input_mode)
+        return jimeng_profile_version(self.model_id, self.input_mode, self.camera_motion)
 
     def pointer(self) -> ProviderProfilePointer:
         digest = canonical_sha256(self.model_dump(mode="json"))

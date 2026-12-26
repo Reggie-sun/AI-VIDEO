@@ -79,6 +79,9 @@ def test_rehearsal_preserves_cast_order_and_separates_whole_shot_and_offscreen()
         {key: value for key, value in caller.items() if key != "visibility"}
     ]
     assert view["notes"] == []
+    assert [row["character_id"] for row in view["actor_tracks"]] == ["B", "A", "C", "D"]
+    assert view["actor_tracks"][2]["beats"] == [_beat("throughout", intensity="none")]
+    assert view["shared_changes"] == []
     assert view["beats"][0]["characters"] == [
         {
             "character_id": "C",
@@ -151,3 +154,147 @@ def test_one_visible_difference_prevents_both_notes(field):
         _actor("A", _beat("opening"), changed), _actor("B", _beat("response"))
     )
     assert performance_rehearsal(intent)["notes"] == []
+
+
+def test_actor_track_preserves_cues_and_separates_changed_and_held_wording():
+    opening = _beat("opening", trigger="传来脚步声")
+    response = _beat("response", gaze_target="门缝", breathing="屏住气")
+    settle = _beat(
+        "settle",
+        trigger="脚步走远",
+        emotion="放松",
+        facial_expression="松开嘴角",
+        gaze_target="门缝",
+        breathing="缓慢吐气",
+        body_behavior="肩膀回落",
+    )
+    intent = _intent(_actor("A", opening, response, settle))
+    original = intent.model_dump_json()
+    view = performance_rehearsal(intent)
+    assert view["actor_tracks"][0]["beats"] == [
+        opening,
+        {
+            **response,
+            "changed_fields": ["gaze_target", "breathing"],
+            "unchanged_fields": ["facial_expression", "body_behavior"],
+        },
+        {
+            **settle,
+            "changed_fields": ["facial_expression", "breathing", "body_behavior"],
+            "unchanged_fields": ["gaze_target"],
+        },
+    ]
+    assert view["notes"] == []
+    view["actor_tracks"][0]["beats"][0]["trigger"] = "edited"
+    assert view["beats"][0]["characters"][0]["trigger"] == opening["trigger"]
+    assert intent.model_dump_json() == original
+
+
+def test_missing_phase_is_not_invented_and_a_new_cue_can_lead_to_a_hold():
+    intent = _intent(
+        _actor(
+            "A", _beat("opening"), _beat("settle", trigger="门铃停下", intensity="none")
+        )
+    )
+    view = performance_rehearsal(intent)
+    steps = view["actor_tracks"][0]["beats"]
+    assert [step["phase"] for step in steps] == ["opening", "settle"]
+    assert steps[1]["changed_fields"] == []
+    assert steps[1]["unchanged_fields"] == [
+        "facial_expression",
+        "gaze_target",
+        "breathing",
+        "body_behavior",
+    ]
+    assert [note["code"] for note in view["notes"]] == ["REPEATED_VISIBLE_RESPONSE"]
+    assert not view["shared_changes"]
+
+
+def test_same_two_changes_are_grouped_once_even_if_other_responses_differ():
+    def guest(key, *, previous="opening", gaze="门把手", breath="屏住气"):
+        return _actor(
+            key,
+            _beat(previous, gaze_target=gaze, body_behavior=f"握着 {key} 号牌"),
+            _beat(
+                "settle",
+                gaze_target="门缝",
+                breathing=breath,
+                body_behavior=f"放下 {key} 号牌",
+            ),
+        )
+
+    view = performance_rehearsal(
+        _intent(
+            guest("B"),
+            guest("A"),
+            guest("C"),
+            guest("D", previous="response"),
+            guest("E", gaze="窗边"),
+            guest("F", breath="屏住气。"),
+        )
+    )
+    assert view["notes"] == []
+    assert view["shared_changes"] == [
+        {
+            "character_ids": ["B", "A", "C"],
+            "previous_phase": "opening",
+            "phase": "settle",
+            "fields": ["gaze_target", "breathing"],
+        }
+    ]
+
+
+def test_entire_shared_response_keeps_its_original_note_without_an_extra_group():
+    end = _beat("response", facial_expression="眉头松开", breathing="慢慢吐气")
+    intent = _intent(
+        _actor("A", _beat("opening"), end),
+        _actor("B", _beat("opening", gaze_target="窗边"), end),
+    )
+    view = performance_rehearsal(intent)
+    assert [note["code"] for note in view["notes"]] == ["SHARED_VISIBLE_RESPONSE"]
+    assert not view["shared_changes"]
+
+
+def test_canvas_and_prepared_request_rehearse_the_same_authored_changes(
+    tmp_path, monkeypatch
+):
+    import performance_fixture
+    from ai_video.canvas_preflight import canvas_reference_preflight
+    from ai_video.production.video_reference_controls import prepared_generation_report
+    from ai_video.production.video_requirement import PerformanceIntent
+    from test_canvas_source_expression import subject_service
+
+    # Supply two authored beats before building the Canvas source and Shot.
+    fixture = performance_fixture.fixture_performance_intent
+
+    def two_beats(*args, **kwargs):
+        source = fixture(*args, **kwargs).model_dump(mode="json")
+        actor = source["character_directions"][0]
+        opening = dict(actor["beats"][0], phase="opening")
+        actor["beats"] = [
+            opening,
+            dict(opening, phase="settle", trigger="a click", gaze_target="the door"),
+        ]
+        return PerformanceIntent.model_validate(source)
+
+    monkeypatch.setattr(performance_fixture, "fixture_performance_intent", two_beats)
+    service, limits = subject_service(tmp_path)
+    project = service._load()
+    preview = canvas_reference_preflight(
+        packet=service.packet,
+        direction=service.direction,
+        registry=project.registry,
+        authored_shots=project.shots,
+    )
+    draft = preview["shots"][0]["director_control"]
+    prepared = prepared_generation_report(service.prepare(limits=limits))
+    compiled = prepared["reference_control"]["director_control"]
+    assert (draft["text_source"], compiled["text_source"]) == (
+        "draft",
+        "compiled_request",
+    )
+    assert draft["performance"] == compiled["performance"]
+    final = compiled["performance"]["actor_tracks"][0]["beats"][-1]
+    assert final["trigger"] == "a click"
+    assert final["changed_fields"] == ["gaze_target"]
+    assert compiled["actual_quality"] == "NOT_EVALUATED"

@@ -138,6 +138,10 @@ def cli_video_params(
     *, profile: JimengProfile, prompt: str, materials: tuple[JimengMaterial, ...],
 ) -> dict[str, object]:
     cli_prompt, refs = translate_prompt_to_cli(prompt, materials, input_mode=profile.input_mode)
+    return _compiled_cli_params(profile, cli_prompt, refs)
+
+
+def _compiled_cli_params(profile: JimengProfile, cli_prompt: str, refs: list[str]) -> dict[str, object]:
     return {
         "transport": "cli",
         "mode": _CLI_MODE[profile.input_mode],
@@ -147,7 +151,76 @@ def cli_video_params(
         "resolution": profile.resolution,
         "duration": profile.duration_seconds,
         "refs": refs,
+        **({"camera_motion": profile.camera_motion} if profile.camera_motion is not None else {}),
     }
+
+
+def _matches_target(data: Mapping[str, Any], profile: JimengProfile) -> bool:
+    return (data.get("projectId", profile.project_id) == profile.project_id
+            and data.get("nodeId", profile.node_id) == profile.node_id)
+
+
+def _quote_requires_confirmation(data: object, profile: JimengProfile) -> bool:
+    """Validate the single saved node's quote before approval or dispatch."""
+    if not isinstance(data, Mapping) or data.get("error") is not None or not _matches_target(data, profile):
+        raise JimengSubmitNotDispatched()
+    nested = "quote" in data
+    if nested and any(k in data for k in ("items", "totalMaxCredits", "confirmable", "confirmationRequired")):
+        raise JimengSubmitNotDispatched()
+    quote = data.get("quote", data)
+    if not isinstance(quote, Mapping) or quote.get("error") is not None or not _matches_target(quote, profile):
+        raise JimengSubmitNotDispatched()
+    total, required = quote.get("totalMaxCredits"), quote.get("confirmationRequired")
+    if (type(total) is not int or not 0 <= total <= profile.credit_upper_bound
+            or type(required) is not bool):
+        raise JimengSubmitNotDispatched()
+    # Older flat responses carried only the total and confirmation flag.
+    if not nested and "items" not in quote and "confirmable" not in quote:
+        return required
+    items = quote.get("items")
+    if quote.get("confirmable") is not True or not isinstance(items, list) or len(items) != 1:
+        raise JimengSubmitNotDispatched()
+    item = items[0]
+    if (not isinstance(item, Mapping) or "nodeId" not in item or not _matches_target(item, profile)
+            or item.get("error") is not None or item.get("confirmable", True) is not True
+            or type(item.get("maxCredits")) is not int or item["maxCredits"] != total
+            or (item.get("confirmationRequired") is not None and item["confirmationRequired"] is not required)):
+        raise JimengSubmitNotDispatched()
+    return required
+
+
+def _verify_frame_draft(
+    node: object, profile: JimengProfile, prompt: str, materials: tuple[JimengMaterial, ...],
+) -> None:
+    """Frame mode infers ratio and slots from the saved image references."""
+    if (not isinstance(node, Mapping) or node.get("type") != "video"
+            or node.get("currentResourceId")):
+        raise JimengSubmitNotDispatched()
+    generation = node.get("generation")
+    expected = {
+        "mode": "first_last_frame", "model": profile.model_id, "prompt": prompt,
+        "durationSeconds": profile.duration_seconds, "resolution": profile.resolution,
+        "ratio": profile.aspect_ratio, "outputCount": 1,
+    }
+    if (not isinstance(generation, Mapping)
+            or any(type(generation.get(k)) is not type(v) or generation[k] != v for k, v in expected.items())):
+        raise JimengSubmitNotDispatched()
+    selections = generation.get("toolSelections")
+    if profile.camera_motion is None:
+        if selections not in (None, []):
+            raise JimengSubmitNotDispatched()
+    elif selections != [{
+        "kind": "camera_motion", "fields": [{"name": "key", "values": [profile.camera_motion]}],
+    }]:
+        raise JimengSubmitNotDispatched()
+    refs = generation.get("references")
+    if not isinstance(refs, list) or len(refs) != len(materials):
+        raise JimengSubmitNotDispatched()
+    for ref, material in zip(refs, materials, strict=True):
+        if (not isinstance(ref, Mapping) or ref.get("id") != material.storage_id
+                or ref.get("type") != "image" or ref.get("kind") not in {"res", "resource"}
+                or ref.get("role", material.image_role) != material.image_role):
+            raise JimengSubmitNotDispatched()
 
 
 class JimengCliTransport:
@@ -236,9 +309,16 @@ class JimengCliTransport:
         self, *, profile: JimengProfile, cli_params: Mapping[str, object],
         materials: tuple[JimengMaterial, ...], admit: Callable[[str], None],
     ) -> Mapping[str, object]:
-        del materials
         # Pre-admit phase: no generation run has started; failures raise JimengSubmitNotDispatched.
         try:
+            frames = profile.input_mode in {"first_frame", "first_last_frame"}
+            prompt = cli_params["prompt"]
+            refs = [f"res:{m.storage_id}" for m in materials]
+            if (not isinstance(prompt, str) or type(cli_params["duration"]) is not int
+                    or cli_params != _compiled_cli_params(profile, prompt, refs)):
+                raise JimengSubmitNotDispatched()
+            if frames:
+                translate_prompt_to_cli(prompt, materials, input_mode=profile.input_mode)
             self.verify_account(profile=profile)
             create_args = [
                 "node", "create", "video",
@@ -246,40 +326,51 @@ class JimengCliTransport:
                 "--node-id", profile.node_id,
                 "--mode", str(cli_params["mode"]),
                 "--model", str(cli_params["model"]),
-                "--ratio", str(cli_params["ratio"]),
                 "--resolution", str(cli_params["resolution"]),
                 "--duration", str(cli_params["duration"]),
-                "--prompt", str(cli_params["prompt"]),
+                "--prompt", prompt, "--count", "1",
             ]
+            if not frames:
+                create_args.extend(["--ratio", profile.aspect_ratio])
+            if profile.camera_motion is not None:
+                create_args.extend(["--camera-motion", profile.camera_motion])
             if self._update_id:
                 create_args.extend(["--update-id", self._update_id])
             if self._node_title:
                 create_args.extend(["--title", self._node_title])
-            for ref in cli_params.get("refs", ()):  # type: ignore[union-attr]
-                create_args.extend(["--ref", str(ref)])
+            for ref in refs:
+                create_args.extend(["--ref", ref])
             rc, create_env = self._invoke(*create_args)
-            if rc != 0 or create_env.get("ok") is not True:
+            created = create_env.get("data")
+            if (rc != 0 or create_env.get("ok") is not True or create_env.get("error") is not None
+                    or not isinstance(created, Mapping) or not _matches_target(created, profile)):
                 raise JimengSubmitNotDispatched()
             rc, quote_env = self._invoke(
                 "node", "quote", "--project-id", profile.project_id, "--node-id", profile.node_id,
             )
-            qdata = quote_env.get("data")
-            total = qdata.get("totalMaxCredits") if isinstance(qdata, Mapping) else None
-            if (rc != 0 or quote_env.get("ok") is not True
-                    or type(total) is not int or total < 0 or total > profile.credit_upper_bound):
+            if rc != 0 or quote_env.get("ok") is not True or quote_env.get("error") is not None:
                 raise JimengSubmitNotDispatched()
             credit_token: str | None = None
-            if qdata.get("confirmationRequired") is True:
+            if _quote_requires_confirmation(quote_env.get("data"), profile):
                 rc, conf_env = self._invoke(
                     "node", "confirm", "--project-id", profile.project_id,
                     "--node-id", profile.node_id,
                     "--credit-ceiling", str(profile.credit_upper_bound),
                 )
                 cdata = conf_env.get("data")
-                token = cdata.get("creditConfirmationToken") if isinstance(cdata, Mapping) else None
-                if rc != 0 or conf_env.get("ok") is not True or not isinstance(token, str) or not token:
+                if (rc != 0 or conf_env.get("ok") is not True or conf_env.get("error") is not None
+                        or not isinstance(cdata, Mapping) or cdata.get("error") is not None
+                        or not _matches_target(cdata, profile)):
+                    raise JimengSubmitNotDispatched()
+                token = cdata.get("creditConfirmationToken")
+                ceiling = cdata.get("creditCeiling", profile.credit_upper_bound)
+                if (not isinstance(token, str) or not token.strip()
+                        or type(ceiling) is not int or ceiling != profile.credit_upper_bound):
                     raise JimengSubmitNotDispatched()
                 credit_token = token
+            if frames:
+                saved = self.read_node(profile=profile)
+                _verify_frame_draft(saved["node"], profile, prompt, materials)
         except JimengSubmitNotDispatched:
             raise
         except Exception:
@@ -304,11 +395,12 @@ class JimengCliTransport:
             del run_args
         data = run_env.get("data")
         items = data.get("items") if isinstance(data, Mapping) else None
-        if rc != 0 or run_env.get("ok") is not True or not isinstance(items, list) or len(items) != 1:
+        if (rc != 0 or run_env.get("ok") is not True or run_env.get("error") is not None
+                or not isinstance(items, list) or len(items) != 1):
             raise _fail(ErrorCode.VIDEO_PROVIDER_OUTCOME_UNKNOWN,
                         "Jimeng CLI run returned no confirmed item; query only.")
         item = items[0]
-        if (not isinstance(item, Mapping) or item.get("nodeId") != profile.node_id
+        if (not isinstance(item, Mapping) or "nodeId" not in item or not _matches_target(item, profile)
                 or item.get("submitId") != submit_id or item.get("error") is not None):
             raise _fail(ErrorCode.VIDEO_PROVIDER_OUTCOME_UNKNOWN,
                         "Jimeng CLI run acknowledgement identity mismatch; query only.")
@@ -328,18 +420,35 @@ class JimengCliTransport:
     def read_operation(self, *, profile: JimengProfile, submit_id: str) -> dict[str, object]:
         rc, env = self._invoke("operation", "status", submit_id, "--project-id", profile.project_id)
         data = env.get("data")
-        if rc != 0 or env.get("ok") is not True or not isinstance(data, Mapping):
+        if (rc != 0 or env.get("ok") is not True or env.get("error") is not None
+                or not isinstance(data, Mapping) or not _matches_target(data, profile)):
             raise _fail(ErrorCode.VIDEO_PROVIDER_FAILED, "Jimeng CLI operation status failed.")
+        if "operation" in data:
+            if any(k in data for k in ("operationRef", "state", "resources", "submissionOutcome", "submission")):
+                raise _fail(ErrorCode.VIDEO_PROVIDER_FAILED, "Jimeng CLI operation status is ambiguous.")
+            data = data["operation"]
+        if (not isinstance(data, Mapping) or data.get("operationRef") != submit_id
+                or data.get("submissionOutcome") != "accepted"
+                or not _matches_target(data, profile)):
+            raise _fail(ErrorCode.VIDEO_PROVIDER_FAILED, "Jimeng CLI operation identity is unconfirmed.")
         raw_resources = data.get("resources")
         resources: list[dict[str, object]] = []
-        if isinstance(raw_resources, list):
-            for entry in raw_resources:
-                if isinstance(entry, Mapping):
-                    resources.append({
-                        "resourceId": entry.get("resourceId"),
-                        "sourceProjectId": entry.get("sourceProjectId"),
-                        "state": entry.get("state"),
-                    })
+        if raw_resources is not None and (not isinstance(raw_resources, list) or len(raw_resources) > 1):
+            raise _fail(ErrorCode.VIDEO_PROVIDER_FAILED, "Jimeng CLI operation resources are ambiguous.")
+        for entry in raw_resources or ():
+            if (not isinstance(entry, Mapping)
+                    or entry.get("sourceProjectId", profile.project_id) != profile.project_id
+                    or not isinstance(entry.get("resourceId"), str)
+                    or not _UUID_RE.fullmatch(entry["resourceId"])):
+                raise _fail(ErrorCode.VIDEO_PROVIDER_FAILED, "Jimeng CLI operation resource identity differs.")
+            resources.append({
+                "resourceId": entry["resourceId"],
+                "sourceProjectId": entry.get("sourceProjectId"),
+                "state": entry.get("state"),
+            })
+        if data.get("state") == "succeeded" and (
+                not resources or resources[0]["state"] not in (None, "succeeded")):
+            raise _fail(ErrorCode.VIDEO_PROVIDER_FAILED, "Jimeng CLI succeeded operation has no verified result.")
         return {
             "operationRef": data.get("operationRef"),
             "state": data.get("state"),
@@ -387,7 +496,8 @@ class JimengCliTransport:
                 "--project-id", profile.project_id, "--output", str(target),
             )
             data = env.get("data")
-            if rc != 0 or env.get("ok") is not True or not isinstance(data, Mapping) or not target.is_file():
+            if (rc != 0 or env.get("ok") is not True or not isinstance(data, Mapping)
+                    or data.get("resourceId", resource_id) != resource_id or not target.is_file()):
                 raise _fail(ErrorCode.VIDEO_PROVIDER_FAILED, "Jimeng CLI resource download failed.")
             digest = hashlib.sha256()
             size = 0
@@ -400,8 +510,8 @@ class JimengCliTransport:
             reported_sha = data.get("sha256")
             reported_size = data.get("size")
             if (size <= 0
-                    or (isinstance(reported_sha, str) and reported_sha.lower() != hex_digest)
-                    or (type(reported_size) is int and reported_size != size)):
+                    or ("sha256" in data and (not isinstance(reported_sha, str) or reported_sha.lower() != hex_digest))
+                    or ("size" in data and (type(reported_size) is not int or reported_size != size))):
                 raise _fail(ErrorCode.VIDEO_ARTIFACT_INVALID, "Jimeng CLI download checksum mismatch.")
             return size, hex_digest
 

@@ -56,3 +56,61 @@ python -m scripts.director_preflight draft.json
 排演完成后核对上一镜的持物者、受力、视线、声音与下一镜开头，确认遮挡没有掩盖动作断裂。
 
 正式预览、预算、许可、状态接续和逐镜声画验收仍走[原有制作流程](canvas-production-harness.md#character-performance-authoring)。
+
+## 离线复核
+
+先从导演稿排演，再对照已有片段。无需提交任务。以下三项分别是原导演 JSON、单镜原始 MP4 和对应观察数据。
+在已配置项目 Python、FFprobe 与 FFmpeg 的本地环境运行。
+
+```bash
+python -m scripts.director_review draft.json shot.mp4 observations.json
+```
+
+逐人看 `director_control.performance.actor_tracks` 的原始触发与表现。
+相邻两拍列出表情、视线、呼吸和身体哪些字段变了、哪些沿用原文。
+`shared_changes` 提示多名角色至少两项变化的前后措辞均相同。克制、合奏或等待可能是有意的。
+若排演稿行内附有 `selected_qa.profile_payload.generation_requirements` 和 `selected_qa.required_requirement_ids`，
+`selected_qa_rehearsal` 还会单独检查这些选定规则的逐人覆盖和正文映射。离线草稿不取得正式 QA 身份。
+作出新请求时仍须核对 `prepare.reference_control.director_control` 中的实际编译文字及画面职责。
+
+### 观察数据
+
+下面是一个独立的门铃反应示例。将两个占位值替换为原文件字节的 SHA-256，镜头编号使用排演稿的
+`occurrence_id`。时间以原片视频流起点为零，单位为秒。保留原始测量方法、来源和不确定性。
+同一片段不要通过重填摘要复用其他片段的观察值。
+
+```json
+{
+  "kind": "director-review/1",
+  "occurrence_id": "door",
+  "draft_sha256": "<draft file SHA-256>",
+  "media_sha256": "<original MP4 SHA-256>",
+  "measure_audio": true,
+  "timing": {
+    "events": {"turn": [1.8, 1.9], "enter": [0.2, 0.3]},
+    "audio": {"bell": {"window_s": [1, 2]}},
+    "constraints": [
+      {"id": "after", "kind": "order", "start": "bell", "end": "turn", "basis": "author"},
+      {"id": "once", "kind": "audible_count", "event": "bell", "expected": 1, "basis": "author"},
+      {"id": "wait", "kind": "duration", "start": "enter", "end": "turn", "max_s": 2, "basis": "review"}
+    ]
+  }
+}
+```
+
+- `events` 的两个数表示同一个时刻可能落入的闭区间。按上下界计算先后和时差。区间重叠或未知时保留未评。
+  `basis=author` 表示原作要求，`review` 表示排查假设。不要把“一拍”换成通用于每个镜头的硬时限。
+- `measure_audio=true` 仅适用于不超过 120 秒、单音轨的本地片段。
+  从单声道 24 kHz 解码采样中按 10 毫秒计算一阶差分能量，筛选高于或等于 −40 dB、局部突出至少 8 dB、
+  间隔至少 80 毫秒的候选峰。指定事件窗口过滤候选。轻声、对白、混响和连续噪声可能造成漏检或误报。
+  也可以关闭自动量测并提供已有的 `transients_s`。只有已有独立听辨证据时才填写该事件的 `heard_s`，
+  未听辨时省略。技术峰值不判定实际可听次数、声音语义或听者反应。
+- `camera` 可替代或补充 `timing`。指定固定近远点名 `static_near`、`static_far` 和测量所需的
+  `min_points`、`max_error_px`、`tolerance_px`。按时间递增传入 `traces`，各样本如
+  `{"t":1.2,"rail":{"points":15,"median_dx":-34,"med_error":1.1},"lamp":{"points":18,"median_dx":-13,"med_error":0.8}}`。
+  坐标相对同一原片起幅，右正左负。保留遮挡时的空样本。至少两次同帧配对后才检验深度分离和回摆。
+  机位类型、方向、锁定和镜头参数取自导演稿。仅处理一个有平移采样、朝向固定、镜头参数恒定的侧移段。
+  跟拍、摇镜和缺证时不猜测。二维特征位移不验证真实三维轨迹或遮挡期间的行为。
+- 返回码 0 表示指定检查未提出复核项，1 表示存在提示、设计缺口或证据不足，2 表示输入、身份或解码错误。
+  报告绑定稿件、原片和观察文件的摘要。观察值由证据提供者负责，摘要不证明测量内容真实。
+  `actual_quality` 始终未评，`can_submit` 始终为假。沿用逐镜 video-analysis 和正式验收规则。

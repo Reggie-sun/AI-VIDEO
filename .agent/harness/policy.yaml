@@ -103,7 +103,7 @@ fallback_check_ids:
 
 checks:
   reference_planning_tests:
-    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_reference_planning.py, tests/test_shot_camera_reference.py, tests/test_camera_blocking.py, tests/test_director_preflight.py, tests/test_subject_view_coverage.py, tests/test_asset_observation.py, tests/test_asset_prepare.py, tests/test_asset_edition_candidates.py, tests/test_asset_sequence.py, tests/test_asset_state.py, tests/test_asset_interaction.py, tests/test_asset_sound.py, tests/test_asset_view_selection.py, tests/test_blender_asset_views.py, tests/test_asset_preparation_board.py, tests/test_asset_image_probe.py, tests/test_reference_planning_integration.py, tests/test_reference_editions.py, tests/test_reference_authoring.py, -q]
+    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_reference_planning.py, tests/test_shot_camera_reference.py, tests/test_camera_blocking.py, tests/test_director_preflight.py, tests/test_director_review.py, tests/test_director_camera_review.py, tests/test_director_timing_review.py, tests/test_subject_view_coverage.py, tests/test_asset_observation.py, tests/test_asset_prepare.py, tests/test_asset_edition_candidates.py, tests/test_asset_sequence.py, tests/test_asset_state.py, tests/test_asset_interaction.py, tests/test_asset_sound.py, tests/test_asset_view_selection.py, tests/test_blender_asset_views.py, tests/test_asset_preparation_board.py, tests/test_asset_image_probe.py, tests/test_reference_planning_integration.py, tests/test_reference_editions.py, tests/test_reference_authoring.py, -q]
     cwd: .
     description: Verify semantic reference planning, canonical Canvas handoff, capability constraints and evidence-scoped feedback without Provider effects.
   assembly_review_tests:
@@ -608,6 +608,12 @@ categories:
       - src/ai_video/production/camera_blocking.py
       - src/ai_video/production/director_preflight.py
       - scripts/director_preflight.py
+      - scripts/director_review.py
+      - src/ai_video/production/director_camera_review.py
+      - src/ai_video/production/director_timing_review.py
+      - tests/test_director_review.py
+      - tests/test_director_camera_review.py
+      - tests/test_director_timing_review.py
       - docs/director-shot-preflight.md
       - tests/test_shot_camera_reference.py
       - tests/test_camera_blocking.py

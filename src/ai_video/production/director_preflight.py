@@ -151,6 +151,47 @@ def _rehearse_cut(a, b, reports, intents):
     }
 
 
+def _rehearse_selection(selection, intent, cast, text):
+    """Check the supplied raw criteria separately from the draft prose hints."""
+    from ai_video.production.performance_authoring import performance_authoring_report
+    from ai_video.production.requirement_semantics import RequirementExpressionFields
+
+    if not isinstance(selection, dict):
+        raise ValueError("expected selected_qa object")
+    profile = selection.get("profile_payload")
+    required = selection.get("required_requirement_ids")
+    if not (
+        isinstance(profile, dict)
+        and isinstance(profile.get("generation_requirements"), list)
+        and isinstance(required, list)
+        and all(isinstance(x, str) and x for x in required)
+        and len(set(required)) == len(required)
+    ):
+        raise ValueError("incomplete selected_qa")
+    rules = [
+        RequirementExpressionFields.model_validate(item)
+        for item in profile["generation_requirements"]
+    ]
+    ids = {rule.requirement_id for rule in rules}
+    if len(ids) != len(rules) or not set(required) <= ids:
+        raise ValueError("ambiguous or missing selected_qa rules")
+    selected = performance_authoring_report(
+        intent=intent,
+        characters=cast or (),
+        prompt_text=text,
+        rules=[rule for rule in rules if rule.requirement_id in required],
+        required_ids=required,
+    )
+    return {
+        "required_ids": required,
+        "acting_acceptance": selected["acceptance_mapping"],
+        "text_expression": selected["input_expression"],
+        "issues": list(selected["issues"]),
+        "mapping_issues": selected["final_text_mapping_issues"],
+        "missing_text_paths": selected["missing_final_text_paths"],
+    }
+
+
 def rehearse_direction(
     rows, order, *, coverage=None, assignments=None, stage_marks=None
 ):
@@ -205,6 +246,14 @@ def rehearse_direction(
         report["mapping_issues"] = acting.get("final_text_mapping_issues", {})
         if report["mapping_issues"]:
             report["design_gaps"].append("draft_expressions.native_text_mapping")
+        if "selected_qa" in row:
+            check = _rehearse_selection(row["selected_qa"], intent, cast, text)
+            report["selected_qa_rehearsal"] = check
+            report["design_gaps"].extend(
+                f"selected_qa.{path}" for path in check["issues"]
+            )
+            if check["mapping_issues"] or check["missing_text_paths"]:
+                report["design_gaps"].append("selected_qa.native_text_mapping")
         if cast is None or len(set(cast)) != len(cast):
             report["design_gaps"].append("shot.character_ids")
         if not text or not text.strip():

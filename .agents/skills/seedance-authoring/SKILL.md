@@ -145,7 +145,7 @@ support、role cardinality 与 transport mapping 仍是 deterministic runtime fa
    消费现有 [Shot Reference Plan](../../../docs/shot-reference-planning.md) 的组合风险与 motion 等级，
    不因单个 contact/high-speed/camera 标签追加视频，也不为填满上限追加图片。
    对每份素材明确允许迁移与禁止迁移的属性；矛盾参考先解决用途，不默认叠加。
-   准备输入见 `planned_model_inputs`，实际提交依据 exact preview 的 `actual_model_inputs` 与 native list；
+   准备输入见 `planned_model_inputs`。预览时逐项对照 `actual_model_inputs` 与 native list 的顺序、角色和素材哈希。
    审看宫格、未完成的候选图和已选输入不能混同。2.0/2.5 的官方最大容量不证明当前渠道可用，
    R2V 中间图不等于定时关键帧；必需控制与 selected mode 冲突时交回现有 selection/Director，不能静默丢图或换模式。
 3. 保存 `open-video` 交来的创作 prompt 或用户要求保留的 exact source。只转换当前渠道要求的
@@ -154,12 +154,26 @@ support、role cardinality 与 transport mapping 仍是 deterministic runtime fa
    不能合法表达时回到 Director，不在本层补一套新的创作方案。
 4. 只核对 selected version overlay 的能力与语法边界。历史表达 advice 不自动执行；将
    current runtime facts 与 empirical/community observations 分开。
-5. 检查 prompt/reference consistency：每个被提及的 reference 都存在；每个 asset 只有一个清晰
-   job；edit/extend 使用 direct operation wording；event density 适配 selected duration；任何
-   transfer rule 都不与 Shot 冲突。
+5. 核对正文与参考。每个引用都有对应素材，每项素材用途明确，迁移要求符合 Shot，edit/extend 直接写操作。
+   看动作能否在所选时长内完成，按已批准内容核对逐人反应、停顿、声画先后和运镜揭示。
+   表演和画风修复沿用 `references/authoring-common.md`。发现遗漏或顺序颠倒，标出原句与编译差异。
 6. 将 advisory result 返回现有 AI-VIDEO workflow，绝不直接执行。
 
-表演、画风修复方案由 Director 返回后，本层仅按 `references/authoring-common.md` 核对约束、字段与 native 正文一致；参数和片段存在不证明真实自然度或全场风格通过。
+### 预览与实际发送
+
+在 `runtime_handoff` 指明现有流程可核对的证据。按镜头和同一次请求逐项比对，详见[离线复核](../../../docs/director-shot-preflight.md#离线复核)。
+
+- **编译预览**　确认 `prompt.binding=exact_compiled_request` 后读 `prompt.text`，对照所选型号、模式、
+  时长、声音设置和有序素材。分清文字运镜、运动参考和原生预设。
+- **即梦运镜**　检查 `JimengProfile.camera_motion` 是否显式绑定。绑定须有授权及所选 profile 和适配器支持，
+  不从正文自动选预设。当前[试用范围](../../../src/ai_video/production/jimeng_models.py)限
+  `seedance_2.6_flash` 的 `first_frame`。核对 `truck_left` 或 `truck_right` 与
+  `primary_camera_motion.movement_kind` 一致且未锁定相机位置。有保存记录时对照同一节点的
+  `generation.toolSelections`。CLI 列出 `--camera-motion` 不能证明本次已用或实拍有效。
+- **实际发送**　已有提交时，用同一 attempt 的请求、发送记录与受理回执核对。即梦多模态还要核对
+  素材标记到上传资源的映射。有 `reference_controls.dispatch_mapping` 时按其结果说明绑定是否一致。
+  预览或画布摆放不能证明已发送，缺少发送证据时该项记 `NOT_EVALUATED`。
+- **成片**　将具体差异交给导演和逐镜审查流程，按原片时间码核验。输入一致不能证明模型遵从或表演自然。
 
 ## Output
 

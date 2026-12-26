@@ -83,6 +83,9 @@ checks归现有`production_image_tests`、`canvas_production_workflow_tests`和r
 编译正文、导演证据和构图事件。独立 `scripts/director_preflight.py` 只读本地剧情草案，不能创建请求。
 `performance_rehearsal.py` 依原相位横向展示逐人动作，`camera_blocking.py` 在作者声明的世界坐标中
 投影静态点。两者均无时序、表演质量或媒体验收权。任何草稿片段映射都不能代替选定的 QA 规则。
+[离线复核](director-shot-preflight.md#离线复核) 由 `scripts/director_review.py` 核对原片与稿件身份，
+调用 `director_timing_review.py`、`director_camera_review.py` 检查源片时差和静点位移。
+只读提示不写入 QA、Manifest 或时间线，不授权生成。
 
 `production/video_requirement.py::PerformanceIntent.character_directions`（兼容导出）沿既有 intent 独占逐人物表演输入；
 `production/performance_direction.py` 拥有 pure 类型、exact cast coverage、相对阶段顺序与确定性文字表达。

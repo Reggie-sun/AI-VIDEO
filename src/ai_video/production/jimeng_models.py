@@ -122,10 +122,20 @@ def jimeng_profile_compiler_id(model_id: str, input_mode: str) -> str:
     return f"jimeng-{model_id.replace('_', '-')}{suffix}-video-compiler"
 
 
-def jimeng_profile_version(model_id: str, input_mode: str) -> str:
+def jimeng_truck_presets(model_id: str, input_mode: str) -> tuple[str, ...]:
+    """Only explicit CLI choices for the single-frame Flash camera trial."""
+    return ("truck_left", "truck_right") if (model_id, input_mode) == (
+        "seedance_2.6_flash", "first_frame") else ()
+
+
+def jimeng_profile_version(model_id: str, input_mode: str, camera_motion: str | None = None) -> str:
     if model_id not in JIMENG_MODEL_SPECS or input_mode not in JIMENG_INPUT_MODE_SPECS:
         raise ValueError("unsupported Jimeng model or input mode")
     suffix = "" if input_mode == "multimodal" else f"-{input_mode.replace('_', '-')}"
+    if camera_motion is not None:
+        if camera_motion not in jimeng_truck_presets(model_id, input_mode):
+            raise ValueError("unsupported Jimeng camera preset for this exact model and mode")
+        suffix += "-" + camera_motion.replace("_", "-")
     return f"canvas-{model_id.replace('_', '-')}{suffix}-v1"
 
 

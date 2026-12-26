@@ -323,3 +323,46 @@ def test_jimeng_prompt_recompile_rejects_compiler_label_with_wrong_bound_model(m
     )
     assert isinstance(result, ProviderRequirementUnsupported)
     assert result.unsupported_field_paths == ("selected_jimeng_mode_identity",)
+
+
+@pytest.mark.parametrize("preset", ["truck_left", "truck_right"])
+def test_cli_truck_is_explicit_and_rechecked_during_compilation(monkeypatch, preset):
+    from ai_video.production.jimeng_prompt import compile_jimeng_native_prompt
+    from ai_video.production.video_requirement import GenerationIntent
+
+    profile = _profile("seedance_2.6_flash", "first_frame")
+    fields = profile.model_dump(mode="json")
+    assert "camera_motion" not in fields
+    assert JimengProfile.model_validate(dict(fields, camera_motion=None)).pointer() == profile.pointer()
+    selected = JimengProfile.model_validate(dict(fields, camera_motion=preset))
+    assert selected.pointer().profile_sha256 != profile.pointer().profile_sha256
+    assert selected.profile_version != profile.profile_version
+    compiler_id, bound = _prompt_bound(profile.model_id, profile.input_mode, ("first_frame",), ("frame-1",))
+    bound.provider_profile = selected.pointer()
+    _mock_remote_prompt(monkeypatch, "相机沿轨道平移。")
+
+    def build(direction, locked=False):
+        intent = GenerationIntent.model_validate(dict(
+            camera_endpoint={"position_lock": locked},
+            primary_camera_motion=None if not direction else dict(
+                movement_kind="truck_" + direction, direction=direction,
+                speed_class="slow", amplitude_class="moderate",
+                start_motion_state="stationary", end_motion_state="settled")))
+        return compile_jimeng_native_prompt(
+            compiler_id=compiler_id, compiler_version="1", provider_bound=bound,
+            requirement=SimpleNamespace(generation_intent=intent))
+
+    side = preset.split("_")[1]
+    assert build(side).prompt_text.endswith("相机沿轨道平移。")
+    for rejected in [build(None), build("left" if side == "right" else "right"), build(side, True)]:
+        assert rejected.unsupported_field_paths == ("generation_intent.primary_camera_motion",)
+
+
+@pytest.mark.parametrize("overrides", [
+    {"input_mode": "first_last_frame"}, {"input_mode": "multimodal"},
+    {"model_id": "seedance_2.6", "resolution": "720p"}, {"camera_motion": "side_tracking"},
+])
+def test_unscoped_jimeng_presets_rejected(overrides):
+    profile = _profile("seedance_2.6_flash", "first_frame")
+    with pytest.raises(ValueError):
+        JimengProfile.model_validate({**profile.model_dump(), "camera_motion": "truck_right", **overrides})
