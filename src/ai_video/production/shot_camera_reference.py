@@ -6,9 +6,10 @@ Only the existing planner resolves media, and only the Director writes final pro
 from math import dist, hypot
 from typing import Annotated, Literal
 
-from pydantic import Field, StringConstraints, model_validator
+from pydantic import Field, StringConstraints, model_serializer, model_validator
 
 from ai_video.production.artifact_contracts import StrictModel
+from ai_video.production.subject_view_coverage import SubjectTrack, view_coverage
 
 _Number = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 _Positive = Annotated[_Number, Field(gt=0)]
@@ -76,6 +77,14 @@ class ShotCameraReference(StrictModel):
     path: CameraGuide | None = None
     axis: ActionAxis | None = None
     poses: tuple[CameraPose, ...] = ()
+    subjects: tuple[SubjectTrack, ...] = ()
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler):
+        payload = handler(self)
+        if not self.subjects:
+            payload.pop("subjects", None)
+        return payload
 
     @model_validator(mode="after")
     def _samples(self):
@@ -85,6 +94,11 @@ class ShotCameraReference(StrictModel):
             raise ValueError("camera sample progress must increase strictly")
         if len({p.lens.projection for p in self.poses}) > 1:
             raise ValueError("projection cannot switch inside a continuous camera reference")
+        if len({s.anchor_id for s in self.subjects}) != len(self.subjects):
+            raise ValueError("duplicate subject in camera segment")
+        for subject in self.subjects:
+            if [p.progress for p in subject.poses] != [p.progress for p in self.poses]:
+                raise ValueError("subject samples must match camera progress exactly")
         for key, _, _ in self.guides():
             if len(key) > 256:
                 raise ValueError("camera need ID exceeds 256 characters")
@@ -132,12 +146,32 @@ def camera_cut(previous: ShotCameraReference, current: ShotCameraReference) -> s
     return "same_side" if before == after else "crossing"
 
 
-def camera_checks(intent):
+# Exact tokens the native compilers already accept as a locked or unauthored camera.
+_STILL_CAMERA_TOKENS = frozenset({"unspecified", "locked", "locked-off"})
+
+
+def camera_moves(intent) -> bool:
+    """Structured motion decides when present; v1-v3 requirements cannot carry it.
+
+    Without ``primary_camera_motion`` any camera prose other than the exact still
+    tokens may describe movement, so the Director must state what it reveals. The
+    prose itself is never parsed for meaning.
+    """
+    motion = intent.primary_camera_motion
+    if motion is not None:
+        return motion.movement_kind.value != "locked"
+    camera = intent.camera_intent
+    return camera is not None and camera.movement not in _STILL_CAMERA_TOKENS
+
+
+def camera_checks(intent, *, bound_sha=None):
     """Return review observations and contradictions, without promoting them to output QA."""
     cameras = intent.reference_planning.camera_references
     endpoint = intent.camera_endpoint
     motion = intent.primary_camera_motion
     locked = bool(motion and motion.movement_kind.value == "locked")
+    moving = (camera_moves(intent) or intent.reference_planning.motion_reference_policy == "required"
+              or any(s.need_id == "auto:motion" for s in intent.reference_planning.selections))
     observations, gaps = [], []
     for i, camera in enumerate(cameras):
         key = camera.segment_id or "shot"
@@ -151,7 +185,11 @@ def camera_checks(intent):
                 gaps.append(f"CAMERA_ORIENTATION_LOCK_CONFLICT:{key}")
         if ("crossing" in (axis, cut) and intent.axis_continuity.crossing_policy == "forbid"):
             gaps.append(f"CAMERA_AXIS_CROSSING_FORBIDDEN:{key}")
+        coverage, issues = view_coverage(camera, intent.reference_planning, bound_sha,
+                                         moving=moving)
+        gaps.extend(issues)
         observations.append({
+            "subject_view_coverage": coverage or "NOT_EVALUATED",
             "segment_id": camera.segment_id,
             "need_ids": [k for k, _, _ in camera.guides()],
             "sample_count": len(camera.poses),

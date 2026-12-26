@@ -124,10 +124,16 @@ def canvas_reference_preflight(*, packet, direction, registry, qa_policy=None,
             if reference.get("role") == "existing_video"]
         intent = (GenerationIntent.model_validate(generation["generation_intent"])
                   if generation.get("generation_intent") is not None else None)
+        bound_sha = None
         if intent and intent.reference_planning and intent.reference_planning.camera_references:
             cameras[row["occurrence_id"]] = intent
+            registered_images = {r["asset_id"]: r["identity"]["sha256"] for r in references
+                                 if r["source_status"] == "REGISTERED_BYTES"
+                                 and r["identity"]["mime_type"].startswith("image/")}
+            bound_sha = {s.need_id: registered_images[s.asset_id] for s in intent.reference_planning.selections
+                         if s.subject_view and s.asset_id in registered_images}
         shots.append({"occurrence_id": row["occurrence_id"], "shot_id": shot["shot_id"],
-            "reference_planning": reference_plan_report(intent) if intent else "NOT_EVALUATED",
+            "reference_planning": reference_plan_report(intent, bound_sha=bound_sha) if intent else "NOT_EVALUATED",
             "visual_style_control": visual_style_report(row, registry),
             "performance_control": performance_authoring_report(
                 intent=generation.get("generation_intent"),

@@ -136,6 +136,51 @@ Director 的 `motion_reference_policy=required` 可声明确有必要的连续�
 - Canvas 只读预检的 `camera_cuts` 按剪辑顺序比较相邻镜头，必须有同一 `space_id`、共线的动作轴、前镜末采样和后镜首采样。切点冲突供审看，不能据此签发成片连续性结论。三维采样不会作为模型原生相机矩阵发送。
 - 从旧 Blender 工程读取可用 `blender -b --factory-startup --disable-autoexec input.blend -S Scene --python-exit-code 1 -P scripts/blender_camera_samples.py -- --frames 1 12 24 --subject Car`。脚本只向标准输出写 `CAMERA_SAMPLES=` 开头的测量值，不渲染、不保存工程。主体原点单独返回。无单位场景标注 `scale_assumed`，须先确认比例。稀疏采样只说明采样点，轴线检查宜读取完整帧段。
 
+## Subject View Coverage
+
+绕拍、物体转动或者俯仰变化可能让主图里看不到的面进入画面。先让白模给出相机和主体轨迹，再为同一个主体选一张或多张能交代这些面的美术图。空景仍用 `scene_environment`，声音仍用 `audio_need`。运镜、动作、主体外观的职责分开核对。白模视频本身不能补齐外观。
+
+下例是一段可以直接代入 `reference_planning` 的缺图示例，摘要为演示值。主体朝向世界 +X，近侧为主体的右侧，第二个采样点会露出背面。
+
+```json
+{
+  "anchors": [{"anchor_id": "body", "role": "product_object", "purpose": "车头和右侧的外观"}],
+  "selections": [{
+    "need_id": "body", "asset_id": "vehicle-front",
+    "subject_view": {
+      "subject_anchor_id": "body",
+      "asset_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "faces": ["front", "right"]
+    }
+  }],
+  "camera_references": [{
+    "view": {"purpose": "从车头一侧移动到车尾一侧"},
+    "poses": [
+      {"progress": 0, "position_m": [3,-4,1], "forward": [-0.6,0.8,0], "up": [0,0,1],
+       "lens": {"projection":"perspective","focal_length_mm":42}},
+      {"progress": 1, "position_m": [-3,-4,1], "forward": [0.6,0.8,0], "up": [0,0,1],
+       "lens": {"projection":"perspective","focal_length_mm":42}}
+    ],
+    "subjects": [{
+      "anchor_id": "body",
+      "poses": [
+        {"progress": 0, "center_m": [0,0,1], "forward": [1,0,0], "up": [0,0,1], "half_extents_m": [1,0.5,1]},
+        {"progress": 1, "center_m": [0,0,1], "forward": [1,0,0], "up": [0,0,1], "half_extents_m": [1,0.5,1]}
+      ]
+    }]
+  }]
+}
+```
+
+1. **测量**。在已有 Blender 读取命令中加入 `--subject Car --subject-front=-X --subject-up=+Z`，按资产本地轴指定正面和顶部。读取脚本会对主体与子物体可渲染几何的包围盒取并集，额外输出 `subject_poses`。把它放到相应的 `subjects[].poses`，相机样本放入同段 `poses`。多主体分别测量，同一段进度序列必须一一相同。检查单位、层级、无关子物体和约束。每个主体的锚点使用 `identity` 或 `product_object`。
+2. **标图**。由制作者查看实际图像，在每项 `selection.subject_view` 写入主体主锚点、图片 SHA-256 与可辨认的面。可选面为 `front/rear/left/right/top/bottom`。方向相对主体，左向量为上方向叉乘前方向。半尺寸以米为单位，依次沿前、左、上。单张多视图可以覆盖多个面。绑定多图时每图使用独立锚点，保持角色和 owner 一致，指向相同的 `subject_anchor_id`。
+3. **处理缺图**。上述示例给出 `MISSING_SUBJECT_VIEW:shot:body:rear`。可增加锚点 `rear-detail` 并选择实际后视图，令它的 `subject_anchor_id` 为 `body`，标注 `rear`。编译时为产品图声明 `appearance`，人物图可用 `identity` 或 `appearance`，作用范围对应各自的锚点文字。素材、版本、预览许可与容量继续走原流程。换图后重核面标签和摘要。
+4. **核对报告**。`camera_reference.observations[].subject_view_coverage` 逐段给出缺面、首次与末次观测、样本数，以及法线最正对观察方向的参考进度。`image_preparation.missing_subject_views` 列出补图建议。多个缺面可由一张图满足，不能据此直接累计出图数量。进度只供参考采样定位。没有检查两个采样点之间的运动。
+
+几何检查只针对主动声明的 `subjects`。每个主体取同一世界坐标中的有向包围盒。透视相机越过对应外平面时该面可能露出，正交相机按平行视线方向判定。运动至少需要首尾采样，应尽量逐帧提供。少采样、主体在相机后或透视相机在盒内等不确定情况返回 `SUBJECT_VIEW_NOT_EVALUATED` 并阻断已声明的检查。没有主体轨迹的旧镜头保留原序列化和执行语义。
+
+规划草稿仅核对声明。Canvas 按本镜实际引用的已登记图片核对摘要，Planner 和 Router 再用选中的合格素材核对，缺失或换版不符会出现 `SUBJECT_VIEW_UNBOUND`。这套检查无法判断面标签是否正确、遮挡、画框裁切、反射、变形或成片的编号是否清晰。仍须检查预览和最终视频。
+
 ## Director Example
 
 以下为既有 Canvas Director row 中 `generation` 的局部内容；其他必需的 output/audio/quality/Shot 字段仍由原合同定义。所有 asset IDs 必须已经通过 Registry 导入与当前 owner 验证。

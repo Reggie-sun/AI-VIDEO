@@ -17,27 +17,10 @@ the identity reference the planner would require) unless the Director states an
 explicit ``identity_waivers`` entry with its reason.
 """
 from ai_video.errors import AiVideoError, ErrorCode
+from ai_video.production.shot_camera_reference import camera_checks, camera_moves as _camera_moves
 
 _ROOT = "generation_intent.reference_planning"
 _UNCOMPILED = object()
-
-
-# Exact tokens the native compilers already accept as a locked or unauthored camera.
-_STILL_CAMERA_TOKENS = frozenset({"unspecified", "locked", "locked-off"})
-
-
-def _camera_moves(intent) -> bool:
-    """Structured motion decides when present; v1-v3 requirements cannot carry it.
-
-    Without ``primary_camera_motion`` any camera prose other than the exact still
-    tokens may describe movement, so the Director must state what it reveals. The
-    prose itself is never parsed for meaning.
-    """
-    motion = intent.primary_camera_motion
-    if motion is not None:
-        return motion.movement_kind.value != "locked"
-    camera = intent.camera_intent
-    return camera is not None and camera.movement not in _STILL_CAMERA_TOKENS
 
 
 def is_ecommerce_requirement(requirement, commercial_binding=None) -> bool:
@@ -78,6 +61,9 @@ def reference_authoring_issues(intent, *, ecommerce: bool = False) -> tuple[str,
         # A moving camera must name the visible relation it changes; the existing
         # compiler then requires that visual_state/purpose in the native text.
         issues.append(f"{_ROOT}.events[composition]")
+    if any(c.subjects for c in authored.camera_references):
+        issues.extend(f"{_ROOT}.camera_references[{gap}]" for gap in camera_checks(intent)[1]
+                      if gap.startswith(("MISSING_SUBJECT_VIEW:", "SUBJECT_VIEW_NOT_EVALUATED:")))
     if ecommerce:
         if authored.director_coverage is not None:
             issues.append(f"{_ROOT}.director_coverage[ecommerce_uses_ad_creative_plan]")

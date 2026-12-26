@@ -1062,6 +1062,8 @@ Harness check owner为`drama_authoring_source_binding_tests`；实际当前run�
 
 摄影参考沿用 `GenerationIntent.reference_planning.camera_references` 与 `selections`。[`shot_camera_reference.py`](../src/ai_video/production/shot_camera_reference.py) 只核对参考本身的几何信息，`reference_strategy.py` 和现有 compiler 核对绑定、职责和文字。Canvas 依据剪辑顺序报告相邻机位的轴侧。素材身份、原生控制和成片 QA 各归原 owner。字段与采样方式见 [Shot Camera References](shot-reference-planning.md#shot-camera-references)。
 
+主体外观的[视角覆盖](shot-reference-planning.md#subject-view-coverage)由 [`subject_view_coverage.py`](../src/ai_video/production/subject_view_coverage.py) 按分段同步的相机与主体包围盒估算。面标签和摘要随 `selections[].subject_view` 封存。Canvas 读取本镜 Registry 引用，`reference_strategy.py` 核对选片和编译职责。缺面、声明轨迹无法计算或选中图片摘要不符会阻断。旧镜头未声明主体轨迹时保留原执行语义。几何估计不负责图像识别、时间线或成片验收。
+
 `GenerationIntent.reference_planning` 是 Director 的可选组合语义声明；`reference_planning_contracts.py` 定义其事件/职责契约，`reference_planning.py::plan_shot_references()` 派生参考需求、关键状态及风险。`production/generation_preflight/reference_planning.py` 仅在既有 Planner/asset-readiness seam 精选已验证素材，影响 mode、outcome 和 neutral requirement；`reference_strategy.py` 为既有 Router/compiler 提供语义能力检查及基于 QA diagnosis 的修正建议。Canvas preflight 与 prepared-generation report 消费同一派生报告，详情见 [Shot Reference Planning](shot-reference-planning.md)。
 
 禁止按固定秒数计算图片量、把持久资产计入时间密度、把规划图数或 Provider 上限当上传数量、把普通 reference 当精确时间控制、以静态图替代连续运动约束、自动拆分声明为 continuous 的 Shot，或另建 capability Registry/timeline/committer。未知或未支持的控制、缺少 required reference、素材职责冲突均显式阻断；QA 建议不授权重试或改变已验收项。缺省字段省略保留历史封存语义，旧输入重开只得到 advisory 规划，不追溯改写历史请求。

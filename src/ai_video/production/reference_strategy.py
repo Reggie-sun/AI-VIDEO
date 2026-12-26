@@ -56,8 +56,6 @@ def select_reference_inputs(intent, assets, *, product_first_frame_id=None):
     if authored is None:
         return (), (), ()
     selected, gaps, bindings = [], [], []
-    if authored.camera_references:
-        gaps.extend(camera_checks(intent)[1])
     needs = {need.need_id: need for need in plan.needs}
     selections = {s.need_id: s.asset_id for s in authored.selections}
     gaps.extend(f"UNKNOWN_REFERENCE_NEED:{key}" for key in sorted(set(selections) - needs.keys()))
@@ -86,6 +84,8 @@ def select_reference_inputs(intent, assets, *, product_first_frame_id=None):
             bindings.append((need.need_id, asset.asset_id))
         elif asset_id is not None or need.priority == "required":
             gaps.append(f"{'AMBIGUOUS' if len(candidates) > 1 else 'MISSING'}_REFERENCE:{need.need_id}")
+    if authored.camera_references:
+        gaps.extend(camera_checks(intent, bound_sha=_bound_sha(selected, bindings))[1])
     independent = {}
     for need_id, asset_id in bindings:
         need = needs[need_id]
@@ -95,6 +95,11 @@ def select_reference_inputs(intent, assets, *, product_first_frame_id=None):
     if any(len(owners) > 1 for owners in independent.values()):
         gaps.append("INDEPENDENT_IDENTITY_BYTES_CONFLICT")
     return tuple(selected), tuple(sorted(set(gaps))), tuple(bindings)
+
+
+def _bound_sha(selected, bindings):
+    hashes = {a.asset_id: a.asset_sha256 for a in selected}
+    return {need: hashes[asset] for need, asset in bindings}
 
 
 def _requirement_selection(requirement):
@@ -148,8 +153,8 @@ def reference_execution_gaps(requirement, variant=None):
 
 
 def reference_strategy_report(requirement, variant=None):
-    report = reference_plan_report(requirement.generation_intent)
-    _, missing, bindings = _requirement_selection(requirement)
+    selected, missing, bindings = _requirement_selection(requirement)
+    report = reference_plan_report(requirement.generation_intent, bound_sha=_bound_sha(selected, bindings))
     bound = dict(bindings)
     needs = plan_shot_references(requirement.generation_intent).needs
     images = [n for n in needs if n.scope in {"persistent", "shot_view", "shot_state"}
@@ -177,6 +182,12 @@ def reference_strategy_report(requirement, variant=None):
         selected_capability=variant.model_dump(mode="json") if variant is not None else "NOT_EVALUATED",
         capability_boundary="Semantic role/media checks only; Router owns full selected model/profile/mode/cardinality constraints. Multi-image guidance supplies no exact intermediate timestamps; native request must confirm actual bindings.",
         execution_gaps=list(reference_execution_gaps(requirement, variant)))
+    observations = report.get("camera_reference", {}).get("observations", ())
+    if any(isinstance(o["subject_view_coverage"], list) for o in observations):
+        report["image_preparation"]["missing_subject_views"] = [
+            {"segment_id": o["segment_id"], "anchor_id": row["anchor_id"], **suggestion}
+            for o in observations if isinstance(o["subject_view_coverage"], list)
+            for row in o["subject_view_coverage"] for suggestion in row["suggested_views"]]
     return report
 
 
@@ -227,6 +238,17 @@ def camera_binding_issues(requirement, recipe):
             if not any(d.purpose == "camera" and d.asset_id == asset.asset_id and d.asset_sha256 == asset.asset_sha256
                        and d.role == asset.role.value and d.scope_text == guide.purpose for d in duties):
                 issues.append(f"generation_intent.reference_planning.camera_references.{i}.{kind}.binding")
+    anchors = {a.anchor_id: a for a in authored.anchors}
+    for i, selection in enumerate(authored.selections):
+        if not selection.subject_view or selection.need_id not in bound:
+            continue
+        anchor = anchors[selection.need_id]
+        asset = next(a for a in requirement.asset_evidence if a.asset_id == selection.asset_id)
+        purposes = {"identity", "appearance"} if anchor.role is Role.IDENTITY else {"appearance"}
+        if not any(d.purpose in purposes and d.asset_id == asset.asset_id
+                   and d.asset_sha256 == asset.asset_sha256 and d.role == asset.role.value
+                   and d.scope_text == anchor.purpose for d in duties):
+            issues.append(f"generation_intent.reference_planning.selections.{i}.subject_view.binding")
     if "auto:motion" in bound and any(c.path for c in authored.camera_references):
         asset = next(a for a in requirement.asset_evidence if a.asset_id == bound["auto:motion"])
         if not any(d.purpose in {"motion", "whitebox"} and d.asset_id == asset.asset_id

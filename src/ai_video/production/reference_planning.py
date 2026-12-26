@@ -232,11 +232,11 @@ def plan_shot_references(intent) -> ShotReferencePlan:
         whitebox_decision=whitebox, whitebox_reasons=whitebox_reasons)
 
 
-def reference_plan_report(intent):
+def reference_plan_report(intent, *, bound_sha=None):
     plan = plan_shot_references(intent)
     details = {}
     if intent.reference_planning and intent.reference_planning.camera_references:
-        observations, gaps = camera_checks(intent)
+        observations, gaps = camera_checks(intent, bound_sha=bound_sha)
         selected = {s.need_id: s.asset_id for s in intent.reference_planning.selections}
         details["camera_reference"] = {
             "status": "declared",

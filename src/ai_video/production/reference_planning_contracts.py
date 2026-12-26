@@ -7,6 +7,7 @@ from pydantic import Field, StringConstraints, field_validator, model_validator,
 
 from ai_video.production.artifact_contracts import StrictModel
 from ai_video.production.shot_camera_reference import ShotCameraReference
+from ai_video.production.subject_view_coverage import SubjectView
 
 Identifier = Annotated[str, Field(pattern=r"^[A-Za-z0-9._:/-]{1,256}$")]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
@@ -96,6 +97,14 @@ class ReferenceAnchor(StrictModel):
 class ReferenceSelection(StrictModel):
     need_id: Identifier
     asset_id: Identifier
+    subject_view: SubjectView | None = None
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler):
+        payload = handler(self)
+        if self.subject_view is None:
+            payload.pop("subject_view", None)
+        return payload
 
 
 class DirectorCoverageBinding(StrictModel):
@@ -195,7 +204,29 @@ class ReferencePlanningIntent(StrictModel):
         needs = [s.need_id for s in self.selections]
         if len(set(needs)) != len(needs):
             raise ValueError("select at most one exact asset per reference need")
+        self._validate_subjects()
         return self
+
+    def _validate_subjects(self):
+        anchors = {a.anchor_id: a for a in self.anchors
+                   if a.role in {ReferenceRole.IDENTITY, ReferenceRole.PRODUCT}}
+        tracked = {t.anchor_id for c in self.camera_references for t in c.subjects}
+        if not tracked.issubset(anchors):
+            raise ValueError("tracked subject requires an identity or product anchor")
+        descriptions = {}
+        for selection in self.selections:
+            view = selection.subject_view
+            if not view:
+                continue
+            root = anchors.get(view.subject_anchor_id)
+            anchor = anchors.get(selection.need_id)
+            if (view.subject_anchor_id not in tracked or not anchor or not root
+                    or (anchor.role, anchor.owner_id) != (root.role, root.owner_id)
+                    or (selection.need_id in tracked and selection.need_id != root.anchor_id)):
+                raise ValueError("subject view requires a matching tracked subject and image anchor")
+            key = (root.anchor_id, view.asset_sha256)
+            if descriptions.setdefault(key, set(view.faces)) != set(view.faces):
+                raise ValueError("same subject and image bytes have inconsistent face labels")
 
 
 class ReferenceNeed(StrictModel):
