@@ -567,6 +567,7 @@ def _production_detail(
     media_map: dict[str, dict[str, object]] = {}
     # Reuse one measurement for repeated duties within this single detail read.
     verified = {}
+    edition_cache = {}
 
     def reference_media(selected, asset):
         if asset is None or not asset.mime_type.startswith(_MEDIA_MIME_PREFIXES):
@@ -623,15 +624,15 @@ def _production_detail(
             target_shot_content_hash=target_shot_content_hash,
         )
         bindings = tuple(getattr(request, "image_bindings", ()))
-        authored = authored_references(shot, selected, reference_media) if shot is not None else []
+        authored = authored_references(shot, selected, reference_media, edition_cache)
         # Only legacy receipts without any project pointers may use a digest-verified
         # Registry lookup. Never substitute a current revision for an unavailable base.
         if (not any(getattr(row, name, None) for row in (original, attempt)
                     for name in ("base_project", "base_registry")) and request.provider_name != "jimeng"):
             selected = loaded
-        references = request_references(request=request, state=state, root=loaded.root,
+        references = request_references(request=request, state=state, root=loaded.root, attempt=attempt,
                                         selected=selected, media_for=reference_media,
-                                        strict_project=loaded if status == "valid" and selected is loaded else None)
+                                        strict_project=selected if status == "valid" and shot is not None else None)
         if shot is not None:
             references["reference_controls"].update(
                 project_id=getattr(selected.project, "project_id", None),
@@ -681,8 +682,7 @@ def _production_detail(
                 "target_asset_role": target_asset_role,
                 "shot_snapshot_status": "verified" if shot is not None else "unavailable",
                 "shot_snapshot": _shot_projection(shot) if shot is not None else None,
-                "authored_references": authored,
-                "authored_references_truncated": False,
+                **authored,
                 "generation_id": state.generation_id,
                 "mode": _enum_value(request.mode),
                 "generation_type": _generation_type(request.mode, bindings),
@@ -748,8 +748,7 @@ def _production_detail(
             "schema_version": loaded.manifest.schema_version,
             "revision": loaded.manifest.manifest_revision,
         },
-        "shots": [{**_shot_projection(shot), "authored_references_truncated": False,
-                   "authored_references": authored_references(shot, loaded, reference_media)}
+        "shots": [{**_shot_projection(shot), **authored_references(shot, loaded, reference_media, edition_cache)}
                   for shot in loaded.shots],
         "attempts": attempts,
         "operation_summary": [

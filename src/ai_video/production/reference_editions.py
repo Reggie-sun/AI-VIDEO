@@ -142,8 +142,11 @@ class ReferenceDerivation(_Sealed):
         if (self.child.sha256 in parents or len(parents) != len(self.parents)
                 or self.child.asset_id in {p.asset_id for p in self.parents}):
             raise ValueError("derived image cannot repeat a parent or refer to itself")
-        if self.evidence != _input_reference(self.evidence.content_hash):
-            raise ValueError("derivation needs a content-addressed step input")
+        # An arbitrary sealed authoring input proves nothing about this operation.
+        # Registry validation separately binds each ID to these exact image bytes.
+        step = {"step": self.child.asset_id, "inputs": [[p.asset_id, p.purpose] for p in self.parents]}
+        if self.evidence != authoring_input_reference(step):
+            raise ValueError("preparation step must bind the child and ordered parent images and purposes")
         return self
 
 
@@ -329,6 +332,7 @@ def reopen_reference_record(project, content_hash):
     if record.content_hash != content_hash:
         raise ValueError("reference record disagrees with the selected digest")
     if isinstance(record, ReferenceDerivation):
+        validate_reference_editions([record], project.registry)
         _project_input(project, record.evidence.content_hash)
     return record
 
@@ -369,7 +373,7 @@ def choice_hash(choices):
     return canonical_sha256({"choices": choices})
 
 
-def selected_views(row, records, revision):
+def selected_views(row, records, revision, *, unlinked=None):
     shot = row["shot"]
     resolved = resolve_reference_choices(row.get("reference_choices", []), records,
                                           shot_id=shot["shot_id"], revision=revision)
@@ -386,7 +390,9 @@ def selected_views(row, records, revision):
             raise ValueError("chosen scene edition does not belong to the Shot")
         if references and not any(r["asset_id"] == choice.asset_id or choice.asset_id in
                 reference_relatives(records, r["asset_id"], direction="ancestors") for r in references):
-            raise ValueError("selected view is neither a direct input nor a documented preparation source")
+            if unlinked is None:
+                raise ValueError("selected view is neither a direct input nor a documented preparation source")
+            unlinked.append(choice.asset_id)
     return resolved
 
 
@@ -408,10 +414,6 @@ def reference_index(project):
     for record in (*records, *choices):
         if reopen_reference_record(project, record.content_hash) != record:
             raise ValueError("reference record was not sealed by the selected project")
-        if record.record == "derivation":
-            if record.evidence not in project.project.source_provenance:
-                raise ValueError("missing preparation evidence")
-            reopen_authoring_input(project.root, record.evidence)
     return records, tuple(choices)
 
 

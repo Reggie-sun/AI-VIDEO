@@ -7,8 +7,31 @@ from ai_video.production._generation_feedback_reader import load_generation_exec
 from ai_video.production.video_reference_controls import video_reference_control_report
 
 
-def authored_references(shot, loaded, media_for):
+def _pinned_choices(shot, loaded, cache):
+    """Load exact edition pins once per selected Project/Registry pair in this response."""
+    from ai_video.production.reference_editions import CHOICES, reference_index
+
+    if not any(r.reference == CHOICES for r in getattr(shot, "source_provenance", ())):
+        return ()
+    key = loaded.project.content_hash, loaded.registry.content_hash
+    if key not in cache:
+        try:
+            _, choices = reference_index(loaded)
+            by_shot = {}
+            for choice in choices:
+                by_shot.setdefault((choice.shot_id, choice.revision), []).append(choice)
+            cache[key] = by_shot
+        except (AiVideoError, OSError, ValueError, KeyError, StopIteration, TypeError):
+            # Keep independently verified role references, never infer pins from them.
+            cache[key] = {}
+    return cache[key].get((shot.shot_id, shot.revision))
+
+
+def authored_references(shot, loaded, media_for, edition_cache):
     """Retain every role and owner, including multiple duties for the same bytes."""
+    if shot is None:
+        return {"authored_references": [], "authored_references_truncated": False}
+    choices = _pinned_choices(shot, loaded, edition_cache)
     sources = [
         ("character", c, c.character_id, "character_reference", c.reference_asset_ids)
         for c in getattr(loaded, "characters", ()) if c.character_id in getattr(shot, "character_ids", ())
@@ -21,6 +44,17 @@ def authored_references(shot, loaded, media_for):
     ]
     assets = {a.asset_id: a for a in getattr(loaded.registry, "assets", ())}
     references = []
+    for choice in choices or ():
+        asset = assets[choice.asset_id]
+        references.append({
+            "source_kind": "edition", "source_id": choice.entry_id, "role": choice.purpose,
+            "edition": choice.model_dump(mode="json", include={
+                "series_id", "version", "form", "view", "edition_hash",
+            }),
+            "binding_status": "authored", "asset_id": choice.asset_id,
+            "asset_sha256": choice.sha256, "size_bytes": asset.size_bytes,
+            "media": media_for(loaded, asset),
+        })
     for kind, owner, source_id, role, asset_ids in sources:
         for asset_id in asset_ids:
             asset = assets.get(asset_id)
@@ -33,11 +67,14 @@ def authored_references(shot, loaded, media_for):
                 "size_bytes": getattr(asset, "size_bytes", None),
                 "media": media_for(loaded, asset),
             })
-    return references
+    result = {"authored_references": references, "authored_references_truncated": False}
+    if choices is None:
+        result["reference_choices_unavailable"] = True
+    return result
 
 
 def _preview_evidence(project, requirement, request, media_for):
-    """Verify the active v2 record without projecting paths, private text or proof payloads."""
+    """Verify the exact selected v2 record without projecting private text or proof payloads."""
     from ai_video.production.jimeng_preview_content import is_strict, preview_content
     from ai_video.production.reference_authoring import require_reference_authoring
 
@@ -103,9 +140,12 @@ def _controls(request, state, root, strict_project, media_for):
     return report["references"], info
 
 
-def request_references(*, request, state, root, selected, media_for, strict_project=None):
+def request_references(*, request, state, root, selected, media_for, strict_project=None, attempt=None):
     """Read bytes only from the selected registry, matching the sealed binding identity."""
     native, details = _controls(request, state, root, strict_project, media_for)
+    if details.get("approval_evidence") == "sealed_v2" and attempt is not None:
+        from ai_video.production._jimeng_submission_review import read_dispatch_mapping
+        details["dispatch_mapping"] = read_dispatch_mapping(root, attempt, request)
     if native is None:
         # Legacy / unsupported modes keep their receipt order, without claiming native indices.
         native = [dict(kind=getattr(item, "kind", "image"), role=item.role,

@@ -4,12 +4,9 @@ from base64 import b64encode
 from copy import deepcopy
 from hashlib import sha256
 from html import escape
-from io import BytesIO
-
-from PIL import Image
 
 from ai_video.production.jimeng_reference_preview import reference_rows_sha256
-from ai_video.production.preview_approval import validated_display_artifacts
+from ai_video.production.preview_approval import validated_display_images
 
 
 def _text(value):
@@ -129,32 +126,33 @@ def render_board(report: dict, images: dict[str, bytes]) -> str:
     return _page(title, source, states, warning, creative, parameters, slots, details, prompt_html)
 
 
-def _candidate_images(content, displayed):
-    """Decode exactly the originals in display order, never a path or a thumbnail."""
+def _candidate_images(content, measurements):
+    """Keep native slots separate from supplemental images in the same verified display."""
     materials = content["materials"]
     supplements = content["authored"]["context"].get("preview_context") or ()
     refs = []
-    for i, (key, data) in enumerate(displayed):
-        try:
-            with Image.open(BytesIO(data), formats=("PNG", "JPEG", "WEBP")) as image:
-                if getattr(image, "is_animated", False):
-                    raise ValueError(f"Still image required at display[{i}]")
-                image.load()
-                mime = Image.MIME[image.format]
-                size = image.size
-        except (OSError, SyntaxError, Image.DecompressionBombError) as exc:
-            raise ValueError(f"Cannot decode display[{i}]") from exc
+    for i, (mime, _) in enumerate(measurements):
         if i < len(materials):
             row = materials[i]
-            if (row["kind"] != "image" or row["mime_type"] != mime or row["size_bytes"] != len(data)
-                    or (row["width"], row["height"]) != size or not row["markers"] or not row["owners"]
-                    or row["native_path"] != f"materials[{i}]"):
+            if not row["markers"] or not row["owners"] or row["native_path"] != f"materials[{i}]":
                 raise ValueError(f"Missing or different candidate evidence at materials[{i}]")
-            refs.append(dict(index=i, asset_id=key, sha256=row["asset_sha256"], mime_type=mime,
-                             markers=row["markers"]))
+            refs.append(dict(index=i, asset_id=row["asset_id"], sha256=row["asset_sha256"],
+                             mime_type=mime, markers=row["markers"]))
         else:
             refs.append({**supplements[i - len(materials)], "mime_type": mime})
     return refs
+
+
+def _pinned_editions(context):
+    choices = context.get("reference_choices") or ()
+    if not choices:
+        return ""
+    items = "".join(
+        f'<li><strong>{_text(c["series_id"])} / {_text(c["entry_id"])} · 版本 v{_text(c["version"])}</strong>'
+        f'<br>形态 {_text(c["form"])} · 视角 {_text(c["view"])} · 用途 {_text(c["purpose"])}'
+        f'<details><summary>清单摘要</summary><code>{_text(c["edition_hash"])}</code></details></li>'
+        for c in choices)
+    return f'<h3>本镜锁定版本</h3><ol>{items}</ol>'
 
 
 def _duty(duty):
@@ -214,9 +212,9 @@ def render_candidate_board(preview, displayed) -> str:
         originals = tuple((key, raw) for key, raw in displayed)
         if any(type(raw) is not bytes for _, raw in originals):
             raise ValueError("Expected immutable display bytes")
-        validated_display_artifacts(preview, originals)
+        _, measurements = validated_display_images(preview, originals)
         content = preview["content"]
-        refs = _candidate_images(content, originals)
+        refs = _candidate_images(content, measurements)
         prompt_html, located = _prompt(content["prompt"], refs)
         if not located:
             raise ValueError("Candidate text markers do not match")
@@ -238,6 +236,7 @@ def render_candidate_board(preview, displayed) -> str:
             other = f'<h3>未绑定原生槽位的创作要求</h3><ul>{other}</ul>'
         creative = (f'<aside><strong>分镜单元 {_text(content["coverage"]["unit_id"])}</strong>'
                     f'<br>{_text(authored["text"])}</aside><p>场景与人物　{subjects}</p>'
+                    f'{_pinned_editions(authored["context"])}'
                     f'<h3>身份豁免</h3><ul>{waivers or "<li>无</li>"}</ul>'
                     f'<h3>素材职责与正文提及</h3><ol start="0">{duties}</ol>{other}')
         parameters = _candidate_parameters(content["provider"])

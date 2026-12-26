@@ -213,6 +213,8 @@ selected capability 直接投影现有 variant，不维护第二张能力表；s
    无此项时上下文未核。职责和动作阶段来自作者的锚点和事件。已知穿帮应由导演先修正。
 3. 用户明确认可后才可调用 `preview_approval.approval_from_preview(preview, displayed=..., user_quote=...)`。
    同一次展示的完整有序原图和用户原话都不可缺。不要重读可变文件充作当时所见，也不要代填认可。
+   候选、双栏对照、认可与正式重编都核对原图能否完整解码。仅支持静态 PNG、JPEG 和 WebP。
+   补充图同样要能打开。原生槽位的格式、尺寸或文件长度与请求不符时，停在首个错误位置。
    返回值放入原 `direction.preview_approvals`，按 `preview_approval_authoring_input` 的摘要填写
    `generation.generation_intent.reference_planning.preview_approval.approval_hash`。使用原 `revise`
    入口并按当前完整意图更新 QA 文案映射。这个步骤会更新项目和完整执行身份。仅加入认可引用不改变
@@ -225,6 +227,7 @@ selected capability 直接投影现有 variant，不维护第二张能力表；s
    上传后才产生的存储标识和 CLI 标记仍由适配器核对。按原有已知无效果或未知结果分支处理失败。
 6. `JimengRuntime.compare_dispatch(attempt_id=...)` 用已保存的严格单元、请求、付费预览、
    派发与回执只读比对，未提交或无结果保持未核。正式读取器拒绝损坏的项目时，先按原机制恢复。
+   Console 在锁定快照和新版封存证据可核时复用相同判定，只展示派发素材是否一致。
    认可、派发、取回、逐镜审查和有声连片结论各自独立。离线检查不授予线上资格。
 
 ## 显式选版与制图来源
@@ -234,6 +237,8 @@ selected capability 直接投影现有 variant，不维护第二张能力表；s
 条目 ID 对应原角色与场景，风格只作明确的制作选择。生成候选不会自动发布。发布和派生用各自的
 `.create(...).model_dump(mode="json")` 追加到 `direction.reference_editions`。派生记录
 `ReferenceDerivation` 须有直接父图、用途、子图及已封存制作步骤的 authoring input 引用。
+制作步骤使用 `{"step":"子图 ID","inputs":[["父图 ID","用途"],["第二张父图 ID","用途"]]}`。
+逐项核对顺序和职责，再按所选 Registry 核对每张图的内容。无关作者记录不能代替制图步骤。
 不从文件名猜父图，不把前镜末帧视作人物基准。
 
 导演行的 `reference_choices` 按顺序指定 `series_id, entry_id, version, edition_hash, form, view, purpose`。
@@ -252,4 +257,8 @@ selected capability 直接投影现有 variant，不维护第二张能力表；s
 
 用户明确选择后才经原 `revise` 修改目标导演行。发布本身不改变镜头。选择摘要只加入视觉投影，
 实际失效与重建仍由依赖图决定。历史版本和已登记成员继续保留，不自动升级其他镜头。
+按系列、条目和用途局部比较时，未指定的职责保留原选择，同一职责有多个视角时一次列全。
+将比较返回的 `reference_choices` 写回目标行，`proposed` 只用于查看带素材与修订的结果。
+若 `unlinked_assets` 非空，需同步调整对应的生成输入或补充制图来源，系统不会自动替换槽位。
+直接修订也不能丢掉已锁定的职责。原样比较沿用当前镜头修订，无需重审。
 [固定样本及停止条件](asset-layer-pilot-evidence.md)和[迁移记录](asset-layer-migration.md)列明证据范围。

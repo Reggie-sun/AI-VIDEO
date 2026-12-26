@@ -108,14 +108,52 @@ def _artifacts(preview):
     return artifacts
 
 
-def validated_display_artifacts(preview, displayed):
-    """Check rendered bytes in native and supplementary order without recording approval."""
+def measure_display_image(data, index, *, mime_type=None, width=None, height=None, size_bytes=None):
+    """Decode the exact still used for review, including originals outside the native slots."""
+    from io import BytesIO
+    from PIL import Image
+
+    if not isinstance(data, bytes):
+        raise PreviewApprovalError(f"Expected immutable bytes at display[{index}]")
+    try:
+        with Image.open(BytesIO(data), formats=("PNG", "JPEG", "WEBP")) as image:
+            if getattr(image, "is_animated", False):
+                raise PreviewApprovalError(f"Still image required at display[{index}]")
+            image.load()
+            mime, size = Image.MIME[image.format], image.size
+    except (OSError, SyntaxError, Image.DecompressionBombError) as exc:
+        raise PreviewApprovalError(f"Cannot decode display[{index}]") from exc
+    if (mime_type is not None and mime_type != mime or width is not None and width != size[0]
+            or height is not None and height != size[1] or size_bytes is not None and size_bytes != len(data)):
+        raise PreviewApprovalError(f"Image format or dimensions differ at display[{index}]")
+    return mime, size
+
+
+def validated_display_images(preview, displayed):
+    """Validate once so the renderer and confirmation consume the same measured snapshots."""
     artifacts = _artifacts(preview)
     content = preview["content"]
-    observed = [(key, sha256(data).hexdigest()) for key, data in displayed]
-    if observed != [(r["asset_id"], r["display_sha256"]) for r in content["display"]]:
+    originals = tuple(displayed)
+    if len(originals) != len(artifacts):
         raise PreviewApprovalError("missing, reordered or changed display bytes")
-    return artifacts
+    measurements = []
+    for i, ((key, data), expected) in enumerate(zip(originals, content["display"], strict=True)):
+        if (not isinstance(data, bytes) or key != expected["asset_id"]
+                or sha256(data).hexdigest() != expected["display_sha256"]):
+            raise PreviewApprovalError(f"missing, reordered or changed display bytes at display[{i}]")
+        fields = {}
+        if i < len(content["materials"]):
+            row = content["materials"][i]
+            fields = {k: row.get(k) for k in ("mime_type", "width", "height", "size_bytes")}
+            if row.get("kind") != "image" or any(v is None for v in fields.values()):
+                raise PreviewApprovalError(f"Missing image evidence at display[{i}]")
+        measurements.append(measure_display_image(data, i, **fields))
+    return artifacts, tuple(measurements)
+
+
+def validated_display_artifacts(preview, displayed):
+    """Check rendered bytes in native and supplementary order without recording approval."""
+    return validated_display_images(preview, displayed)[0]
 
 
 def approval_from_preview(preview, *, displayed, user_quote):

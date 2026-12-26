@@ -46,7 +46,9 @@ def _context(project, shot):
                                             "preview_context", "visual_style")}
 
 
-def _display(project, asset_id, expected, role):
+def _display(project, asset_id, expected, role, index, *, native=None):
+    from ai_video.production.preview_approval import measure_display_image
+
     record = next((a for a in project.registry.assets if a.asset_id == asset_id), None)
     if record is None or record.sha256 != expected or not record.mime_type.startswith("image/"):
         raise ValueError(f"missing registered preview image {asset_id}")
@@ -54,6 +56,11 @@ def _display(project, asset_id, expected, role):
     digest = sha256(payload).hexdigest()
     if digest != expected or len(payload) != record.size_bytes:
         raise ValueError(f"reference bytes changed for {asset_id}")
+    mime, dimensions = measure_display_image(payload, index, mime_type=record.mime_type,
+                                             width=record.width, height=record.height)
+    if native is not None and (native["mime_type"], native["size_bytes"], native["width"], native["height"]) != (
+            mime, len(payload), *dimensions):
+        raise ValueError(f"request differs from original at display[{index}]")
     return {"asset_id": asset_id, "source_sha256": expected, "display_sha256": digest,
             "path": record.artifact_path.as_posix(), "role": role}
 
@@ -116,7 +123,7 @@ def preview_content(*, project, requirement, request):
             if owners.setdefault(row["asset_sha256"], owner) != owner:
                 raise ValueError(f"conflicting owners at materials[{index}]")
             roles.append({"owner_id": owner, "role": item["role"]})
-        display.append(_display(project, key, row["asset_sha256"], row["native_role"]))
+        display.append(_display(project, key, row["asset_sha256"], row["native_role"], index, native=row))
         materials.append({**{k: row[k] for k in ("native_index", "kind", "native_path", "native_role",
             "asset_id", "asset_sha256", "role", "markers", "size_bytes", "mime_type", "width", "height")},
             "owners": roles, "duties": [needs[n] for n, aid in links if aid == key]})
@@ -129,7 +136,7 @@ def preview_content(*, project, requirement, request):
         if item["stage"] in {"review_only", "not_selected"} and any(
                 item["sha256"] == r["asset_sha256"] or item["asset_id"] == r["asset_id"] for r in refs):
             raise ValueError("review-only or unselected image cannot be a submitted material")
-        display.append(_display(project, item["asset_id"], item["sha256"], item["stage"]))
+        display.append(_display(project, item["asset_id"], item["sha256"], item["stage"], len(display)))
     creative = intent.model_dump(mode="json")
     creative["reference_planning"].pop("preview_approval", None)
     return {"kind": CONTENT_KIND, "project_id": project.project.project_id, "shot_id": shot.shot_id,

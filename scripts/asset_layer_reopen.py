@@ -14,13 +14,23 @@ from ai_video.canvas_planning import canvas_feedback_context
 from ai_video.errors import AiVideoError
 from ai_video.production._generation_feedback_reader import load_generation_execution_binding
 from ai_video.production._video_project_reader import load_video_request_receipt
+from ai_video.production.hashing import canonical_sha256
 from ai_video.production.jimeng_contracts import dispatch_matches_request
 from ai_video.production.models import RecoveryDisposition
-from ai_video.production.paths import _read_regular_file_nofollow
+from ai_video.production.paths import (
+    _read_regular_file_nofollow, canonical_continuity_transition_policy_path,
+    canonical_execution_stack_identity_path, canonical_p0_qualification_input_path,
+    canonical_p0_qualification_receipt_path, canonical_real_shot_validation_set_path,
+)
 from ai_video.production.project import load_production_project
 from ai_video.production.shot_continuity_source_operator import _production_tree_hash
 from ai_video.production.state_commit import ProductionStateCommitter
 from ai_video.production.unsubmitted_retarget_references import validate_owner_models
+from ai_video.production.video_execution_stack import GenerationExecutionStackIdentity
+from ai_video.production.video_transition import (
+    ContinuityTransitionPolicy, P0QualificationInput, P0QualificationPreparedReceipt, RealShotValidationSet,
+)
+from scripts.asset_layer_inventory import inspect_media
 from scripts.jimeng_reference_replay import _reopen_base
 
 
@@ -171,12 +181,105 @@ def _iris():
     return result
 
 
+def _inspect_evidence(root, pointer):
+    """Diagnose all addressable records, even if the strict reader stops at the first.
+
+    Distinguish intact historical payloads from compatibility with today's models.
+    This does not validate the whole bundle or supply data to the recovery owner.
+    """
+    items = []
+
+    def inspect(kind, path, digest, model, *, field="content_hash", file_digest=None):
+        item = dict(kind=kind, path=path.as_posix(), expected=digest)
+        items.append(item)
+        try:
+            raw = _read_regular_file_nofollow(root / path, contained_by=root / "state")
+            if file_digest is not None and raw.file_sha256 != file_digest:
+                item["reason"] = "file_mismatch"
+                return
+            data = json.loads(raw.data)
+            if not isinstance(data, dict) or data.get(field) != digest:
+                item["reason"] = "digest_mismatch"
+                return
+            payload = {k: v for k, v in data.items() if k != field}
+            # Same projection as P0QualificationInput._content_hash_payload.
+            if model is P0QualificationInput and payload.get("execution_stack_hashes") == []:
+                payload.pop("execution_stack_hashes")
+            if canonical_sha256(payload) != digest:
+                item["reason"] = "digest_mismatch"
+                return
+            item["digest_verified"] = True
+            result = model.model_validate_json(raw.data)
+            if model is P0QualificationInput and result.input_kind != kind:
+                item["reason"] = "input_kind_mismatch"
+                return
+            return result
+        except FileNotFoundError:
+            item["reason"] = "missing"
+        except ValidationError as exc:
+            item.update(reason="contract_rejected", model=exc.title)
+            if model is GenerationExecutionStackIdentity and "materialization_status" not in data:
+                item["missing_field"] = "materialization_status"
+        except OSError:
+            item["reason"] = "unreadable"
+        except (ValueError, TypeError):
+            item["reason"] = "invalid_record"
+
+    path = canonical_p0_qualification_receipt_path(pointer.content_hash)
+    _require(pointer.path == path)
+    receipt = inspect("receipt", path, pointer.content_hash, P0QualificationPreparedReceipt,
+                      file_digest=pointer.file_sha256)
+    if receipt is not None:
+        validation = inspect("validation_set", canonical_real_shot_validation_set_path(receipt.validation_set_hash),
+                             receipt.validation_set_hash, RealShotValidationSet)
+        if validation and tuple(sorted({e.policy_hash for e in validation.edges})) != receipt.policy_hashes:
+            items[-1]["reason"] = "policy_links_differ"
+        sources = set()
+        for digest in receipt.policy_hashes:
+            policy = inspect("policy", canonical_continuity_transition_policy_path(digest), digest,
+                             ContinuityTransitionPolicy, field="policy_hash")
+            if policy:
+                sources.add(policy.source_execution_stack_hash)
+        for stack in receipt.candidate_stacks:
+            digest = stack.execution_stack_hash
+            sources.discard(digest)
+            inspect(f"candidate_{stack.label}", canonical_execution_stack_identity_path(digest),
+                    digest, GenerationExecutionStackIdentity, field="execution_stack_hash")
+        for digest in sorted(sources):
+            inspect("source_stack", canonical_execution_stack_identity_path(digest), digest,
+                    GenerationExecutionStackIdentity, field="execution_stack_hash")
+        for kind, digest in (("inventory", receipt.inventory_receipt_hash),
+                             ("calibration_fixture", receipt.calibration_fixture_hash),
+                             ("rubric", receipt.rubric_hash), ("effect_budget", receipt.effect_budget_hash),
+                             ("human_freeze", receipt.human_freeze_evidence_hash)):
+            inspect(kind, canonical_p0_qualification_input_path(kind, digest), digest, P0QualificationInput)
+    issues = [i for i in items if "reason" in i]
+    status = "PASS" if not issues else "NOT_EVALUATED"
+    if any(i["reason"] not in ("missing", "unreadable") for i in issues):
+        status = "FAIL"
+    return dict(status=status, checked=len(items), verified=len(items) - len(issues),
+                hashes_verified=sum(i.get("digest_verified", False) for i in items), issues=issues)
+
+
+def _file_times(root):
+    return {p.relative_to(root): p.lstat().st_mtime_ns for p in root.rglob("*") if p.is_file()}
+
+
+def _complete(row):
+    return (all(row[k] == "PASS" for k in ("reader", "prepared", "recovery"))
+            and all(row[k]["status"] == "PASS" for k in ("evidence", "media"))
+            and row["before"] == row["after"]
+            and all(row[k] for k in ("copy_unchanged", "source_unchanged", "source_times_unchanged",
+                                     "read_unchanged")))
+
+
 def _rainy_station(version):
     source = _ROOT / "runs" / f"shot-continuity-rainy-station-p0-{version}" / "production"
     row = {"version": version, "reader": "NOT_EVALUATED", "prepared": "NOT_EVALUATED",
            "recovery": "NOT_EVALUATED"}
     _require(source.resolve(strict=True) == source)
     original = _production_tree_hash(source)
+    times = _file_times(source)
     # No caller-provided destination. Never give recover() a path in the real run.
     with TemporaryDirectory(prefix="asset-p0-", dir="/tmp") as temporary:
         copy = Path(temporary) / "production"
@@ -188,6 +291,8 @@ def _rainy_station(version):
         _require(pointer is not None)
         row.update(before=manifest.manifest_revision, schema=manifest.schema_version,
                    pointer=pointer.content_hash, attempts=len(manifest.attempts))
+        row["evidence"] = _inspect_evidence(copy, pointer)
+        row["media"] = inspect_media(copy, manifest)
         try:
             _require(load_production_project(copy / "project.yaml").manifest == manifest)
             row["reader"] = "PASS"
@@ -219,6 +324,7 @@ def _rainy_station(version):
         row["after"] = owner._read_manifest().manifest_revision
         row["copy_unchanged"] = _production_tree_hash(copy) == original
     row["source_unchanged"] = _production_tree_hash(source) == original
+    row["source_times_unchanged"] = _file_times(source) == times
     row["tree_sha256"] = original
     return row
 
@@ -246,8 +352,7 @@ def main():
     for version in (() if scope == "selection" else _RAINY):
         try:
             row = _rainy_station(version)
-            if (row["reader"] != "PASS" or row["prepared"] != "PASS" or row["recovery"] != "PASS"
-                    or not row["copy_unchanged"] or not row["source_unchanged"]):
+            if not _complete(row):
                 failed = True
             print(json.dumps(row, sort_keys=True))
         except (AiVideoError, OSError, ValueError) as exc:

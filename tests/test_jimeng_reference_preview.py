@@ -310,3 +310,24 @@ def test_candidate_board_rejects_unverified_materials(tmp_path, damage):
         preview["content_sha256"] = canonical_sha256(content)
     with pytest.raises(ValueError):
         render_candidate_board(preview, images)
+
+
+def test_candidate_board_shows_only_the_shot_pinned_edition(tmp_path):
+    from scripts.jimeng_replay_board import render_candidate_board
+    from test_jimeng_preview_content import _display, _snapshot
+    from test_reference_editions import _edition, _json, _select
+
+    canvas, runtime, _ = _snapshot(tmp_path)
+    registry = canvas._load().registry
+    chosen = _edition(registry, "road", 3, [("晴天", "正面", "bridge"), ("夜间", "侧面", "road")], kind="scene")
+    newer = _edition(registry, "road", 4, [("新版", "正面", "sky")], kind="scene")
+    canvas.direction["reference_editions"] = _json([chosen, newer])
+    canvas.direction["shots"][0]["reference_choices"] = [_select(chosen, 1, "环境<定调>")]
+    canvas.revise_authoring(attempt_id="pinned-road")
+    preview = canvas.reference_preview(limits=runtime.configuration.execution_limits)
+    page = render_candidate_board(preview, _display(canvas))
+    assert all(text in page for text in (
+        "本镜锁定版本", "rail / road", "版本 v3", "形态 夜间", "视角 侧面", "用途 环境&lt;定调&gt;",
+        chosen.content_hash, preview["content_sha256"]))
+    assert "环境<定调>" not in page and newer.content_hash not in page and "版本 v4" not in page
+    assert page.count('data:image/png;base64,') == 4

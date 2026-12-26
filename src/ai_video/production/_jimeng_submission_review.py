@@ -46,9 +46,7 @@ def check_jimeng_preview(committer, preview, *, manifest=None, request=None):
 def compare_dispatch(committer, project, attempt):
     """Compare only what the retained decision, Gate, dispatch and receipt can establish."""
     from .hashing import canonical_sha256
-    from .jimeng_contracts import dispatch_matches_request, jimeng_egress_items
     from .jimeng_preview_content import is_strict, preview_content, require_persisted_preview
-    from .paid_provider import PaidProviderSubmitOutcome
 
     state, paid = attempt.video_generation_state, attempt.paid_provider_state
     result = {"mapping": "NOT_EVALUATED", "quality": "NOT_EVALUATED",
@@ -72,15 +70,44 @@ def compare_dispatch(committer, project, attempt):
     if dispatch is None:
         return result
     gate = committer._reopen_paid_gate(paid.gate_receipt)
-    if (dispatch.attempt_id != attempt.attempt_id or receipt.attempt_id != dispatch.attempt_id
+    result["mapping"] = _mapping(attempt.attempt_id, request, receipt, dispatch, gate)
+    return result
+
+
+def read_dispatch_mapping(root, attempt, request):
+    """For a previously verified preview, project only the retained mapping, never a permit."""
+    from ai_video.errors import AiVideoError
+    from ._jimeng_project_reader import _dispatch_for_attempt
+    from ._paid_provider_project_reader import load_paid_provider_gate_receipt, load_paid_provider_submit_receipt
+
+    paid = attempt.paid_provider_state
+    if not paid or not paid.submit_receipt or not paid.gate_receipt:
+        return "NOT_EVALUATED"
+    try:
+        receipt = load_paid_provider_submit_receipt(root, paid.submit_receipt)
+        gate = load_paid_provider_gate_receipt(root, paid.gate_receipt)
+        dispatch = _dispatch_for_attempt(root, attempt.attempt_id)
+        return _mapping(attempt.attempt_id, request, receipt, dispatch, gate)
+    except (AiVideoError, ValueError, OSError):
+        return "NOT_EVALUATED"
+
+
+def _mapping(attempt_id, request, receipt, dispatch, gate):
+    from .jimeng_contracts import dispatch_matches_request, jimeng_egress_items
+    from .paid_provider import PaidProviderSubmitOutcome
+
+    if (dispatch.attempt_id != attempt_id or receipt.attempt_id != dispatch.attempt_id
+            or gate.preview.attempt_id != attempt_id or gate.preview.operation != "video_generation"
+            or receipt.gate_receipt_fingerprint != gate.gate_receipt_fingerprint
+            or receipt.reservation_id != gate.reservation_id
+            or gate.preview.request_fingerprint != request.resolved_generation_hash
             or dispatch.request_fingerprint != request.resolved_generation_hash
             or receipt.request_fingerprint != dispatch.request_fingerprint
             or receipt.preview_fingerprint != dispatch.preview_fingerprint
             or gate.preview.preview_fingerprint != dispatch.preview_fingerprint
             or gate.preview.egress_items != jimeng_egress_items(request)
             or not dispatch_matches_request(dispatch, request)):
-        result["mapping"] = "FAIL"
-    elif receipt.outcome == PaidProviderSubmitOutcome.ACCEPTED and receipt.jimeng_accepted_artifacts:
-        result["mapping"] = ("PASS" if receipt.jimeng_accepted_artifacts.dispatch_hash == dispatch.content_hash
-                             else "FAIL")
-    return result
+        return "FAIL"
+    if receipt.outcome == PaidProviderSubmitOutcome.ACCEPTED and receipt.jimeng_accepted_artifacts:
+        return "PASS" if receipt.jimeng_accepted_artifacts.dispatch_hash == dispatch.content_hash else "FAIL"
+    return "NOT_EVALUATED"

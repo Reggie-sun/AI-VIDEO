@@ -308,3 +308,18 @@ def test_changing_a_sealed_registry_or_rebinding_a_selected_image_fails(pilot):
     values.update(_asset(registry, "side"))
     with pytest.raises(ValueError, match="pinned"):
         reference_usage(old, [type(choice).create(**values)], asset_id="side")
+
+
+@pytest.mark.parametrize("step", [
+    {"other": "sealed but unrelated"},
+    {"step": "panel", "inputs": [["front", "identity"], ["room", "space"]]},
+    {"step": "base", "inputs": [["side", "identity"], ["room", "space"]]},
+    {"step": "base", "inputs": [["front", "space"], ["room", "identity"]]},
+    {"step": "base", "inputs": [["room", "space"], ["front", "identity"]]},
+])
+def test_derivation_binds_ordered_roles_and_exact_child_to_step(pilot, step):
+    registry, _, _ = pilot
+    record = _derivation(registry, "base", ("front", "identity"), ("room", "space"))
+    values = record.model_dump(mode="json", exclude={"content_hash", "evidence"})
+    with pytest.raises(ValueError, match="step"):
+        ReferenceDerivation.create(**values, evidence=authoring_input_reference(step))

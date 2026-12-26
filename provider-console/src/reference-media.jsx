@@ -63,9 +63,11 @@ export function groupAuthoredReferences(references) {
     const key = identity && ref.asset_id ? JSON.stringify([ref.asset_id, ref.asset_sha256, identity]) : `unverified:${index}`;
     if (!groups.has(key)) groups.set(key, { ...ref, usages: [] });
     const usages = groups.get(key).usages;
-    if (!usages.some((usage) => usage.source_kind === ref.source_kind && usage.source_id === ref.source_id && usage.role === ref.role && usage.source_revision === ref.source_revision && usage.position === ref.position)) {
-      const { source_kind, source_id, role, source_name, source_revision, position } = ref;
-      usages.push({ source_kind, source_id, role, source_name, source_revision, position });
+    if (!usages.some((usage) => usage.source_kind === ref.source_kind && usage.source_id === ref.source_id &&
+        usage.role === ref.role && usage.source_revision === ref.source_revision && usage.position === ref.position &&
+        usage.edition?.edition_hash === ref.edition?.edition_hash)) {
+      const { source_kind, source_id, role, source_name, source_revision, position, edition } = ref;
+      usages.push({ source_kind, source_id, role, source_name, source_revision, position, edition });
     }
   });
   return [...groups.values()];
@@ -147,6 +149,21 @@ function Digest({ hash, label }) {
   return hash && <details className="reference-digest"><summary>{label} · {hash.slice(0, 10)}…</summary><code>{hash}</code></details>;
 }
 
+function ReferenceUsage({ usage }) {
+  const edition = usage.edition;
+  if (edition) return <>
+    <small className="reference-link">本镜锁定 · {edition.series_id} / {usage.source_id} · 版本 v{edition.version}</small>
+    <small>形态 {edition.form} · 视角 {edition.view}</small>
+    <small>用途 {usage.role}</small>
+    <Digest hash={edition.edition_hash} label="清单" />
+  </>;
+  return <small>
+    {SOURCE_LABELS[usage.source_kind] || "创作素材"} · {usage.source_id} · {usage.role}
+    {usage.position && " · " + usage.position}
+    {usage.source_name && " · " + usage.source_name}{usage.source_revision && " · 修订 " + usage.source_revision}
+  </small>;
+}
+
 export function AuthoredReferences({ shot, attempt }) {
   const controls = attempt?.reference_controls;
   const references = groupAuthoredReferences([
@@ -154,13 +171,14 @@ export function AuthoredReferences({ shot, attempt }) {
   ]);
   return <section className="shot-reference-section" aria-label="生成前创作参考">
     <h4>生成前创作参考与素材</h4>
-    <p>{attempt ? "请求当时的创作版本" : "当前创作版本"} · revision {shot?.revision || "—"}，不代表已提交给模型</p>
+    <p>{attempt ? "请求当时的创作版本" : "当前创作版本"} · 镜头修订 {shot?.revision || "—"}，不代表已提交给模型</p>
+    {(attempt || shot)?.reference_choices_unavailable && <p className="reference-unavailable">本镜锁定版本未核，无法确认选用了哪张图。</p>}
     {attempt && <div className="reference-story">
-      <strong>{controls?.project_id || "项目未核"}{controls?.project_revision && " · v" + controls.project_revision}</strong>
+      <strong>{controls?.project_id || "项目未核"}{controls?.project_revision && " · 修订 " + controls.project_revision}</strong>
       <div>{attempt.target_shot_id} · 分镜单元 {controls?.unit_id || "未核"}</div>
       {shot.character_ids?.map((id) => {
         const character = controls?.characters?.find((c) => c.id === id);
-        return <div key={id}>角色 {id} · {character?.revision ? "v" + character.revision : "版本未核"}</div>;
+        return <div key={id}>角色 {id} · {character?.revision ? "修订 " + character.revision : "修订未核"}</div>;
       })}
       <div tabIndex={0} className="reference-intent">{shot.intent || "意图未核"}</div>
       {!controls?.events?.length && <p>镜头内动作时点未核</p>}
@@ -176,10 +194,8 @@ export function AuthoredReferences({ shot, attempt }) {
       const selected = inputs.filter((row) => row.asset_id === ref.asset_id && row.asset_sha256 && row.asset_sha256 === ref.asset_sha256);
       return <article key={[ref.asset_id, ref.asset_sha256, i].join(":")}>
         <ReferencePreview item={ref} />
-        <strong>{ref.asset_id}</strong>{ref.usages.map((usage, index) => <small key={index}>
-          {SOURCE_LABELS[usage.source_kind] || "创作素材"} · {usage.source_id} · {usage.role}
-          {usage.position && " · " + usage.position}
-          {usage.source_name && " · " + usage.source_name}{usage.source_revision && " · v" + usage.source_revision}</small>)}
+        <strong>{ref.asset_id}</strong>
+        {ref.usages.map((usage, index) => <ReferenceUsage key={index} usage={usage} />)}
         {attempt && <small className="reference-link">{selected.length
           ? selected.map((row) => row.native_index != null ? "槽位 " + row.native_index : "绑定请求").join("、")
           : attempt.input_bindings_truncated || !ref.asset_sha256 ? "绑定未核"
@@ -223,7 +239,12 @@ export function RequestReferences({ attempt }) {
   const provider = attempt?.provider || {};
   return <section className="shot-reference-section" aria-label="生成请求参考">
     <h4>本次生成请求参考</h4>
-    <p>来自请求绑定 · {attempt?.phase === "request" ? "未提交" : "执行阶段 " + (attempt?.phase || "未核")} · 派发一致性未核</p>
+    <p>来自请求绑定 · {attempt?.phase === "request" ? "未提交" : "执行阶段 " + (attempt?.phase || "未核")} · {" "}
+      <span className={controls.dispatch_mapping === "FAIL" ? "reference-unavailable" : undefined}>
+        {controls.dispatch_mapping === "PASS" ? "派发素材与请求一致" :
+          controls.dispatch_mapping === "FAIL" ? "派发素材或回执不符" : "派发一致性未核"}
+      </span>
+    </p>
     <div className="reference-params">
       <strong>{provider.model || "模型未核"} · {attempt?.mode || "模式未核"}</strong>
       <span>{output.resolution_label || (output.width && output.height ? output.width + " × " + output.height : "尺寸未核")} · {output.ratio || "画幅未核"} · {output.duration_seconds ? output.duration_seconds + " 秒" : "时长未核"} · {output.native_audio === true ? "原声" : output.native_audio === false ? "无原声" : "声音未核"}</span>

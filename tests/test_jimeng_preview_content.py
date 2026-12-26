@@ -264,7 +264,29 @@ def test_full_shadow_only_with_fake_transport_and_synthetic_authority(tmp_path, 
     report = runtime.compare_dispatch(attempt_id="shadow")
     assert report["mapping"] == "PASS" and report["quality"] == "NOT_EVALUATED"
     assert report["content_sha256"] == preview["content_sha256"]
+    from ai_video.provider_console import project_workspace_detail
+    from ai_video.production import _jimeng_project_reader
+
+    def projected_mapping():
+        detail = project_workspace_detail(tmp_path, "project/project.yaml")
+        return detail["attempts"][0]["reference_controls"]["dispatch_mapping"]
+
+    before = _files(tmp_path)
+    assert projected_mapping() == "PASS"
     actual = runtime.committer.read_jimeng_dispatch("shadow")
+    from ai_video.production._jimeng_submission_review import read_dispatch_mapping
+    project = canvas._load()
+    attempt = next(a for a in project.manifest.attempts if a.attempt_id == "shadow")
+    request = prepared.resolved_request
+    with monkeypatch.context() as patch:
+        patch.setattr(_jimeng_project_reader, "_dispatch_for_attempt", lambda *_:
+                      actual.model_copy(update={"materials": actual.materials[::-1]}))
+        assert read_dispatch_mapping(project.root, attempt, request) == "FAIL"
+        # A damaged project can be rejected even before the Console projects the attempt.
+        assert not project_workspace_detail(tmp_path, "project/project.yaml")["attempts"]
+        patch.setattr(_jimeng_project_reader, "_dispatch_for_attempt", Mock(side_effect=FileNotFoundError))
+        assert read_dispatch_mapping(project.root, attempt, request) == "NOT_EVALUATED"
+    assert before == _files(tmp_path)
     monkeypatch.setattr(runtime.committer, "read_jimeng_dispatch", lambda *a, **kw:
                         actual.model_copy(update={"materials": actual.materials[::-1]}))
     assert runtime.compare_dispatch(attempt_id="shadow")["mapping"] == "FAIL"
@@ -290,3 +312,66 @@ def test_candidate_operator_renders_same_snapshot_without_approval(tmp_path, mon
     page = capsys.readouterr().out
     assert preview["content_sha256"] in page and "未提交" in page and "原图 4/4" in page
     assert before == _files(tmp_path)
+
+
+@pytest.mark.parametrize("fault", ["unreadable", "supplement", "wrong_width", "wrong_type"])
+def test_preview_approval_requires_decoded_originals_even_with_matching_digests(tmp_path, fault):
+    from hashlib import sha256
+    from ai_video.production.preview_approval import approval_from_preview
+
+    canvas, _, preview = _snapshot(tmp_path)
+    display = _display(canvas)
+    content = preview["content"]
+    material = content["materials"][-1]
+    if fault == "wrong_width":
+        material["width"] += 1
+    elif fault == "wrong_type":
+        material["mime_type"] = "image/jpeg"
+    else:
+        raw = b"unreadable still image"
+        digest = sha256(raw).hexdigest()
+        if fault == "unreadable":
+            display[-1] = ("sky", raw)
+            material.update(asset_sha256=digest, size_bytes=len(raw))
+            content["display"][-1].update(source_sha256=digest, display_sha256=digest)
+        else:
+            display.append(("extra", raw))
+            content["authored"]["context"]["preview_context"] = [dict(
+                asset_id="extra", sha256=digest, stage="review_only", position="start", purpose="test")]
+            content["display"].append(dict(asset_id="extra", role="review_only",
+                path="assets/files/extra.png", source_sha256=digest, display_sha256=digest))
+    preview["content_sha256"] = canonical_sha256(content)
+    before = _files(tmp_path)
+    with pytest.raises(ValueError, match=r"display\[[34]\]"):
+        approval_from_preview(preview, displayed=iter(display), user_quote="fixture only")
+    assert _files(tmp_path) == before
+
+
+def test_unreadable_final_original_stops_the_candidate_and_strict_recompile(tmp_path, monkeypatch):
+    from io import BytesIO
+    from PIL import Image
+    canvas, runtime, preview = _snapshot(tmp_path)
+    _revise(canvas, _approve(canvas, preview))
+    last = _display(canvas)[-1][1]
+    before = _files(tmp_path)
+    original = Image.open
+    calls = []
+
+    def unavailable(stream, *args, **kwargs):
+        if isinstance(stream, BytesIO) and stream.getvalue() == last:
+            calls.append("last")
+            raise OSError("fixture decoder cannot display the last still")
+        return original(stream, *args, **kwargs)
+
+    monkeypatch.setattr(Image, "open", unavailable)
+    stop = Mock(side_effect=AssertionError("unexpected authorization or upload"))
+    monkeypatch.setattr(runtime.committer, "record_paid_provider_submit_intent", stop)
+    monkeypatch.setattr(runtime.provider, "submit", stop)
+    limits = runtime.configuration.execution_limits
+    with pytest.raises(AiVideoError, match=r"display\[3\]"):
+        canvas.reference_preview(limits=limits)
+    with pytest.raises(AiVideoError):
+        canvas.prepare(limits=limits)
+    assert calls == ["last", "last"]
+    assert _files(tmp_path) == before
+    stop.assert_not_called()

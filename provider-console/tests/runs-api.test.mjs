@@ -130,6 +130,15 @@ test("Runs attempt keeps the inline player and Project Shot breakdown in the mai
     } }));
     assert.match(requestMarkup, /本次生成请求参考/);
     assert.match(requestMarkup, /sealed-input-token/);
+    assert.match(requestMarkup, /派发一致性未核/);
+    for (const [dispatch_mapping, expected] of [["PASS", "派发素材与请求一致"], ["FAIL", "派发素材或回执不符"],
+      ["NOT_EVALUATED", "派发一致性未核"]]) {
+      const markup = renderToStaticMarkup(React.createElement(RequestReferences, { attempt: {
+        phase: "submitted", reference_controls: { dispatch_mapping },
+      } }));
+      assert.ok(markup.includes(expected));
+      assert.doesNotMatch(markup, /画质通过|成片合格/);
+    }
     assert.doesNotMatch(requestMarkup, /prepared-reference/);
     const unavailable = renderToStaticMarkup(React.createElement(ReferenceMedia, { media: { token: "https://foreign/image.png", mime_type: "image/png" } }));
     assert.doesNotMatch(unavailable, /<img|https:/);
@@ -1816,7 +1825,7 @@ test("reference comparison keeps sealed versions and adapter offsets separate fr
     assert.match(html, /历史文本/);
     assert.match(html, /用户认可有封存记录/);
     assert.match(html, /32 \/ 33，加载全部素材/);
-    assert.match(html, /角色参考 · hero · character_reference · v3/);
+    assert.match(html, /角色参考 · hero · character_reference · 修订 3/);
     assert.match(html, /未提交/);
     assert.match(html, /完整校验未支持/);
     assert.match(html, /素材缺失或版本不符/);
@@ -1827,6 +1836,20 @@ test("reference comparison keeps sealed versions and adapter offsets separate fr
     const review = { ...ref, source_kind: "review_only", position: "起势" };
     assert.equal(groupAuthoredReferences([ref, review, { ...review, position: "中段" }])[0].usages.length, 3);
 
+    const edition = { series_id: "rail", version: 7, form: "黑夹克", view: "侧面", edition_hash: "d".repeat(64) };
+    const pin = { ...ref, source_kind: "edition", source_id: "hero", role: "人物<身份>", edition };
+    attempt.authored_references = [pin, ref, { ...pin, role: "定妆" }];
+    html = render();
+    assert.match(html, /rail \/ hero · 版本 v7/);
+    assert.match(html, /形态 黑夹克 · 视角 侧面/);
+    assert.match(html, /用途 人物&lt;身份&gt;/);
+    assert.match(html, /用途 定妆/);
+    assert.match(html, /角色参考 · hero · character_reference · 修订 3/);
+    assert.ok(html.includes(edition.edition_hash));
+    assert.equal((html.match(/<article/g) || []).length, 2, "one grouped source, one native input");
+    attempt.authored_references = [ref];
+    attempt.reference_choices_unavailable = true;
+    assert.match(render(), /本镜锁定版本未核/);
     attempt.shot_snapshot.revision = 9;
     attempt.input_bindings_truncated = true;
     attempt.prompt_text = "stale " + prompt;

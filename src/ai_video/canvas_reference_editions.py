@@ -1,6 +1,7 @@
 """Explicit Canvas opt-in for pinned reference editions. No mutable index or new writer."""
 from __future__ import annotations
 
+from collections import Counter, defaultdict, deque
 from hashlib import sha256
 
 from ai_video.production.authoring_input import (
@@ -8,6 +9,24 @@ from ai_video.production.authoring_input import (
 )
 from ai_video.production.paths import _read_regular_file_nofollow
 from ai_video.production.reference_editions import reference_index, selected_views
+
+
+def _duty(choice):
+    return choice["series_id"], choice["entry_id"], choice["purpose"]
+
+
+def _upgrade_targets(previous, updates):
+    """Replace named duties in place. Never interpret an omitted duty as a removal."""
+    prior = Counter(map(_duty, previous))
+    requested = defaultdict(deque)
+    for item in updates:
+        requested[_duty(item)].append(item)
+    if any(len(group) < prior[key] for key, group in requested.items()):
+        raise ValueError("specify every view when changing a multi-view duty")
+    if prior.keys() <= requested.keys():
+        return list(updates)
+    merged = [requested[_duty(old)].popleft() if _duty(old) in requested else old for old in previous]
+    return merged + [item for group in requested.values() for item in group]
 
 
 def prepare_edition_evidence(direction, registry, previous, shots, incoming):
@@ -27,6 +46,7 @@ def prepare_edition_evidence(direction, registry, previous, shots, incoming):
     prior_refs = previous.project.source_provenance if previous is not None else ()
     prepared = prepared_authoring_input_references(incoming)
     former = {r["occurrence_id"]: r for r in baseline.get("shots", ())}
+    by_shot = {r["shot"]["shot_id"]: r for r in baseline.get("shots", ())}
     additions = {}
     for record in records:
         if record.record == "derivation":
@@ -36,10 +56,12 @@ def prepare_edition_evidence(direction, registry, previous, shots, incoming):
                 raise ValueError("image preparation evidence must be sealed with its source project")
     choices = []
     for row, shot in zip(rows, shots, strict=True):
-        prior_row = former.get(row["occurrence_id"], {})
-        if prior_row.get("reference_choices") and not row.get("reference_choices"):
-            raise ValueError("cannot silently drop a pinned reference choice")
-        choices.extend(selected_views(row, records, shot.revision))
+        selected = selected_views(row, records, shot.revision)
+        duties = Counter(map(_duty, row.get("reference_choices", ())))
+        for prior_row in (former.get(row["occurrence_id"]), by_shot.get(row["shot"]["shot_id"])):
+            if prior_row and Counter(map(_duty, prior_row.get("reference_choices", ()))) - duties:
+                raise ValueError("cannot silently drop a pinned reference choice")
+        choices.extend(selected)
     for record in (*records, *choices):
         reference, artifact = reference_record_input(record)
         if reference in prior_refs:
@@ -78,14 +100,20 @@ def compare_reference_choices(project, *, shot_id, choices):
         raise ValueError("select one known Shot and its exact target views")
     original = tuple(c for c in current if c.shot_id == shot_id)
     shot = next(s for s in project.shots if s.shot_id == shot_id)
-    # Resolve prospective views before a director revises generation references.
-    proposed = selected_views({**row, "generation": {}, "reference_choices": choices},
-                              records, shot.revision + 1)
+    # Resolve changes against the pinned row. Keep stale input mappings visible
+    # until the author revises them, and never rewrite native slots here.
+    from ai_video.production.reference_editions import resolve_reference_choices
+    resolve_reference_choices(choices, records, shot_id=shot_id, revision=shot.revision)
+    previous = row.get("reference_choices", [])
+    targets = _upgrade_targets(previous, choices)
+    changed = targets != previous
+    unlinked = []
+    proposed = selected_views({**row, "reference_choices": targets}, records,
+                              shot.revision + int(changed), unlinked=unlinked)
     affected, dependent, shared = set(), set(), set()
     def pin(c):
         return c.edition_hash, c.form, c.view, c.purpose
 
-    changed = [pin(c) for c in original] != [pin(c) for c in proposed]
     for former in original:
         if pin(former) in {pin(c) for c in proposed}:
             continue
@@ -96,6 +124,7 @@ def compare_reference_choices(project, *, shot_id, choices):
                 (dependent if match.asset_id in children else shared).add(match.shot_id)
     return {"current": [c.model_dump(mode="json") for c in original],
             "proposed": [c.model_dump(mode="json") for c in proposed],
+            "reference_choices": targets, "unlinked_assets": unlinked,
             "review_shots": [shot_id] if changed else [], "derived_assets": sorted(affected),
             "downstream_shots": sorted(dependent), "unchanged_shared_shots": sorted(shared),
             "requires_new_preview": changed}

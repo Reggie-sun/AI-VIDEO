@@ -135,3 +135,61 @@ def test_image_preparation_is_a_real_multisource_choice_not_a_direct_input(tmp_p
         verify_selected_inputs(project, requirement, SimpleNamespace(image_bindings=[binding("back")]))
     with pytest.raises(ValueError, match="compiled reference owner"):
         verify_selected_inputs(project, requirement, SimpleNamespace(image_bindings=[binding("front")]))
+
+
+def test_partial_upgrade_preserves_other_performer_and_has_round_trip_choices(tmp_path):
+    service, old, new = _project(tmp_path)
+    service.direction["reference_editions"].extend(_json([new]))
+    service.revise_authoring(attempt_id="publish-new")
+    before = service._load()
+    same = service.compare_references(shot_id="two", choices=[_select(old, 1)])
+    assert not same["requires_new_preview"] and same["current"] == same["proposed"]
+    impact = service.compare_references(shot_id="two", choices=[_select(new)])
+    assert [c["asset_id"] for c in impact["proposed"]] == ["next", "other", "room", "look"]
+    assert impact["reference_choices"][1:] == service.direction["shots"][1]["reference_choices"][1:]
+    assert before == service._load()
+    service.direction["shots"][1]["reference_choices"] = impact["reference_choices"]
+    service.revise_authoring(attempt_id="explicit-upgrade")
+    assert service._load().shots[0] == before.shots[0]
+    assert [c.model_dump(mode="json") for c in service.reference_catalog()[1][4:]] == impact["proposed"]
+
+
+@pytest.mark.parametrize("drop", [1, 2, 3])
+def test_direct_revision_cannot_silently_drop_a_pinned_duty(tmp_path, drop):
+    service, _, new = _project(tmp_path)
+    before = service._load()
+    service.direction["reference_editions"].extend(_json([new]))
+    targets = service.direction["shots"][1]["reference_choices"]
+    targets[0] = _select(new)
+    targets.pop(drop)
+    with pytest.raises(AiVideoError, match="drop a pinned"):
+        service.revise_authoring(attempt_id="incomplete")
+    assert load_production_project(before.root / "project.yaml") == before
+
+
+def test_partial_upgrade_reports_stale_generation_inputs(tmp_path):
+    service, _, new = _project(tmp_path)
+    service.direction["reference_editions"].extend(_json([new]))
+    row = service.direction["shots"][1]
+    row.setdefault("generation", {})["references"] = [
+        {"asset_id": key, "role": "reference"} for key in ("side", "other", "room", "look")]
+    service.revise_authoring(attempt_id="direct-inputs")
+    impact = service.compare_references(shot_id="two", choices=[_select(new)])
+    assert impact["unlinked_assets"] == ["next"]
+    row["reference_choices"] = impact["reference_choices"]
+    with pytest.raises(AiVideoError, match="neither a direct input"):
+        service.revise_authoring(attempt_id="cannot-silently-change-native-input")
+
+
+def test_multiview_replace_is_explicit_and_never_guesses_another_slot(tmp_path):
+    service, lin, new = _project(tmp_path)
+    service.direction["reference_editions"].extend(_json([new]))
+    service.direction["shots"][0]["reference_choices"].append(_select(lin, 1))
+    service.revise_authoring(attempt_id="two-views")
+    before = service._load()
+    with pytest.raises(AiVideoError, match="multi-view"):
+        service.compare_references(shot_id="one", choices=[_select(new)])
+    assert before == service._load()
+    unchanged = service.compare_references(shot_id="one", choices=[_select(lin), _select(lin, 1)])
+    assert not unchanged["requires_new_preview"]
+    assert unchanged["current"] == unchanged["proposed"]

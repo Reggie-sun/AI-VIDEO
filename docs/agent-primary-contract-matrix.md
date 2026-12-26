@@ -1126,3 +1126,7 @@ Canvas 的显式 `source_video` handoff 仍由 `CanvasProductionService.handoff_
 Console 仅按锁定的快照展示，P0 实验保留在独立历史视图。素材发布、选择、派生与反查归
 `production/reference_editions.py`，Canvas 只封存与投影。版本输入仍归作者，素材归 Registry，
 视觉投影归 `_dependency_authoring.py`，生命周期与写入归原 Manifest 和唯一 committer。
+预览、认可及重编复用 `preview_approval.measure_display_image` 核对静态原图。锁定选版随原
+作者输入传递，比较时保留其他职责。派发映射归 `_jimeng_submission_review.py`，
+Console 只读取已封存证据并展示结论。离线历史检查 `scripts/asset_layer_reopen.py`
+和 `scripts/asset_layer_inventory.py` 逐件报告问题，不负责补档、兼容迁移或恢复裁决。

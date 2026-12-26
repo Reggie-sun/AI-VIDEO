@@ -2006,9 +2006,13 @@ def test_console_reopens_only_sealed_v2_and_never_exposes_approval_input(tmp_pat
     from ai_video.production.preview_approval import approval_from_preview
     from test_jimeng_preview_content import _snapshot, _display, _revise
     from test_jimeng_unapproved_candidate import _files
+    from test_reference_editions import _edition, _json, _select
 
     canvas, runtime, preview = _snapshot(tmp_path)
     image = preview["content"]["display"][0]
+    pinned = _edition(canvas._load().registry, "road", 3, [("rainy", "side", "bridge")], kind="scene")
+    canvas.direction["reference_editions"] = _json([pinned])
+    canvas.direction["shots"][0]["reference_choices"] = [_select(pinned, purpose="setting")]
     canvas.direction["shots"][0]["preview_context"] = [dict(
         asset_id=image["asset_id"], sha256=image["source_sha256"], stage="preparation",
         purpose="design reference", position="opening")]
@@ -2028,6 +2032,9 @@ def test_console_reopens_only_sealed_v2_and_never_exposes_approval_input(tmp_pat
     assert info["approval_evidence"] == "sealed_v2"
     assert info["template"] == "NOT_APPLICABLE"
     assert info["project_id"] == preview["content"]["project_id"]
+    chosen, = [r for r in attempt["authored_references"] if r["source_kind"] == "edition"]
+    assert chosen["edition"]["edition_hash"] == pinned.content_hash
+    assert chosen["role"] == "setting" and chosen["media"] == attempt["input_bindings"][0]["media"]
     supplemental, = info["supplemental_references"]
     assert supplemental["source_kind"] == "preparation"
     assert supplemental["position"] == "opening"
@@ -2076,3 +2083,42 @@ def test_console_uses_adapter_media_order_without_claiming_approval():
     assert all("media" not in row for row in rows)
     assert projected["reference_controls"]["mixed_media"] is True
     assert "approval_evidence" not in projected["reference_controls"]
+
+
+def test_console_shows_per_shot_pins_including_style_without_claiming_inputs(tmp_path, monkeypatch):
+    from ai_video.production import reference_editions
+    from test_canvas_reference_editions import _project
+    from test_reference_editions import _json
+
+    service, locked, newer = _project(tmp_path)
+    service.direction["reference_editions"].extend(_json([newer]))
+    service.revise_authoring(attempt_id="publish-only")
+    original = reference_editions.reference_index
+    reads = []
+
+    def read_index(project):
+        reads.append(project.project.content_hash)
+        return original(project)
+
+    monkeypatch.setattr(reference_editions, "reference_index", read_index)
+    detail = provider_console.project_workspace_detail(tmp_path, "project/project.yaml")
+    assert detail["attempts"] == [] and len(reads) == 1
+    for shot, view in zip(detail["shots"], ("front", "side"), strict=True):
+        pins = [item for item in shot["authored_references"] if item.get("edition")]
+        assert [p["source_id"] for p in pins] == ["lin", "su", "road", "style"]
+        assert pins[0]["edition"] == {"series_id": "rail", "version": 3, "form": "jacket",
+                                       "view": view, "edition_hash": locked.content_hash}
+        assert pins[0]["role"] == "identity" and pins[0]["asset_id"] == view
+        assert pins[0]["asset_sha256"] == pins[0]["media"]["sha256"]
+        assert pins[-1]["media"]["asset_id"] == "look"
+        assert all(p["binding_status"] == "authored" for p in pins)
+        assert newer.content_hash not in json.dumps(shot)
+
+    def reject(project):
+        raise ValueError("private path")
+
+    monkeypatch.setattr(reference_editions, "reference_index", reject)
+    denied = provider_console.project_workspace_detail(tmp_path, "project/project.yaml")
+    assert all(shot["reference_choices_unavailable"] for shot in denied["shots"])
+    assert not any(r.get("edition") for shot in denied["shots"] for r in shot["authored_references"])
+    assert "private path" not in json.dumps(denied)
