@@ -7,7 +7,7 @@ Date: 2026-12-25
 Google Flow（`https://flow.google.com/`）以 **Agent-side 受控浏览器执行工作流**融入 `AI-VIDEO`，消耗用户的 **Google AI Ultra（20X）月度订阅额度**，配套项目 Skill [`google-flow-authoring`](../.agents/skills/google-flow-authoring/SKILL.md)。
 
 - **分层执行通道（2026-12-25 实盘修订）**：
-  - **Primary Route A（`gflow-cli` `v0.123.0` / `gflow` MCP）**：已完成鉴权与 **0 积分 CLI 端到端实测通过**（真实 `/usr/bin/google-chrome` 可见窗口、`ui_automation`、`GFLOW_CLI_AGENT_CENTRIC_COMPOSER=1`，实扣 `0` 点：`25,026 -> 25,026`）。三端 MCP 配置（`.codex/config.toml`、`.mcp.json`、`~/.gemini/config/mcp_config.json`）已同步 `GFLOW_CLI_AGENT_CENTRIC_COMPOSER=1`（均在 `tests/test_claude_code_adapter.py` 中列为付费工具前缀 `mcp__gflow`，不暴露给只读子代理），重载 MCP 进程后生效。
+  - **Primary Route A（`gflow-cli` `v0.123.0` / `gflow` MCP）**：已完成鉴权及 **CLI 与 stdio MCP（41 工具）双通道 0 积分端到端实测通过**（真实 `/usr/bin/google-chrome` 可见窗口、`ui_automation`、`GFLOW_CLI_AGENT_CENTRIC_COMPOSER=1`，实扣 `0` 点：`25,026 -> 25,026`）。三端 MCP 配置（`.codex/config.toml`、`.mcp.json`、`~/.gemini/config/mcp_config.json`）已对齐（均在 `tests/test_claude_code_adapter.py` 中列为付费工具前缀 `mcp__gflow`，不暴露给只读子代理）；Antigravity 桌面端重启后其内建 MCP 进程即自动加载新配置。
   - **Fallback Route B（真实 Google Chrome 149 via `chrome-devtools` MCP + `type_text`）**：**已实盘验证通过**（1 图 + 1 视频 + `1080p` 重塑下载，实扣 `24` 点）。
   - **Read-Only Calibration（Antigravity 内置 `browser` subagent / `Chromium 152`）**：**仅限 0 积分只读 UI 校准**；实测该浏览器提交 `Nano Banana 3` 生图会在 13% 被拦截（`我们发现了一些异常活动`，0 扣点）。
 - **非 Python `VideoProvider`**：当前**不**新增 `src/ai_video/production/` 下的 CDP/Playwright 适配器，`runtime_skill_calls = 0`，不导出浏览器 Cookie/Token，也不改造 `paid_provider.py` 的 `remote_subscription` 契约。
@@ -33,9 +33,13 @@ Google Flow（`https://flow.google.com/`）以 **Agent-side 受控浏览器执�
   - **视频**：`gflow video i2v --initial-frame 97ebb758-4c26-4988-879f-671f6c1eeeac --model veo-lite-lp --aspect 16:9 --count 1 --max-credits 0 --browser-visibility headed` → `route: "ui"`、`visibility: "headed"`、`retried: false`、`quoted_credits: 0`；H.264 High `1280×720` `24 fps` `8.000s` + AAC-LC `48 kHz` stereo（`2.8M` / `2,860,273` bytes，SHA-256 `cb18e9e25140c6e7025802a2599b4b242a24f51e3fe48b81ea2a877bd595b992`，**`0` 点**）。
   - **余额核验**：`gflow_get_credits` 实测前后均为 `25,026`（实扣 **`0` 点**）。
   - **3 项实测注意点**：(a) 新 profile 首次进入项目弹出一次性 `320×180` 引导模态框会遮挡聚焦导致 `exit 23`（0 扣点，关闭/按 `Escape` 后恢复）；(b) 该账号 `veo-lite-lp` 面板不渲染 `--duration` 控件，传 `--duration 4` 会以 `exit 11` 预检拒单，省略后使用默认时长（实测 `8.000s`）；(c) 本地文件首次上传触发 Flow 一次性权利同意弹窗（`exit 46`，`gflow` 不代点），须账号所有者运行 `gflow auth accept-upload-terms` 或在 Flow 网页手动上传同意一次（项目内已有媒体 UUID 无需上传即可绑定）。
+- **2026-12-25 Route A 0 积分 stdio MCP 端到端实测（`gflow mcp run`，41 工具，直读 `~/.gemini/config/mcp_config.json` 17 项环境变量）**：
+  - **图片（`gflow_generate_image`）**：`nano3` `16:9` `2k` `count=1` `browser_visibility="headed"` → `status: "completed"`、`route: "ui"`、`visibility: "headed"`、`retried: false`、`flow_media_id`: `660f7fbf-3fb7-4e03-9871-d4d66cfbef7e`；JPEG `2720×1530`（`655K`，SHA-256 `ae37c29823e778239627c358c2dd6a4d9c328307ad492195b73bf09b50e1bccf`，**`0` 点**）。
+  - **视频（`gflow_generate_video`）**：`mode="i2v"` `model="veo-lite-lp"` `initial_frame="660f7fbf-3fb7-4e03-9871-d4d66cfbef7e"` `aspect="16:9"` `count=1` `max_credits=0` `browser_visibility="headed"` → `status: "completed"`、`route: "ui"`、`visibility: "headed"`、`retried: false`、`flow_media_id`: `34e8e48f-6afe-4932-9adb-7996a5217a8b`；H.264 High `1280×720` `24 fps` `8.000s` + AAC-LC `48 kHz` stereo（`1.6M` / `1,671,408` bytes，SHA-256 `d7c82db1140b5819a4af053f5a9735a93e44bd666f754fa1e4141b6b242a2d9f`，**`0` 点**）。
+  - **余额核验**：`gflow_get_credits` 实测前后均为 `25,026`（`DELTA=0`）。
 - **当前 `NOT_EVALUATED` 边界**：
-  - **重载后的 `gflow` MCP 工具端到端出片**：当前运行中的 MCP 进程须重载以加载 `GFLOW_CLI_AGENT_CENTRIC_COMPOSER=1`。
-  - **同意弹窗后的本地文件上传、经 `gflow` 的付费 `omni-1.2-flash` 及 `gflow_reconcile_task` 恢复**。
+  - **Antigravity 宿主内建旧 `gflow` MCP 进程重启后的直接调用**（配置本身已通过独立 stdio JSON-RPC 客户端完整验证；Codex / Claude Code 新会话即刻生效）。
+  - **本地图片上传同意后的文件上传**（视频上传同意 `gflow auth accept-upload-terms` 已记录；本地图片首次上传如再弹权利框可经 `gflow auth open` 手动确认）、**经 `gflow` 的付费 `omni-1.2-flash` 及 `gflow_reconcile_task` 恢复**。
   - **Surface 6 剩余子项**：`4K 已高清重塑 · 消耗 50 个点数` 未点击，`/project/<id>/edit/<clipId>` 剪辑编辑器与延展定价未核验。
   - **中文对白口型同步与多镜头连续性**：本次样片均无台词且仅单镜头，相关质量维度保持 `NOT_EVALUATED`。
 

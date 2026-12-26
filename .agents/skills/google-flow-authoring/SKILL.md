@@ -33,7 +33,7 @@ description: "Use only after Google Flow (flow.google.com, 20X Ultra subscriptio
      - `exit 10`（`WafRejectionError` / `PUBLIC_ERROR_UNUSUAL_ACTIVITY`）：风控拒绝，冷却可能长达数小时，**严禁快速重试**；
      - `exit 4`（`RateLimitError`）：触发限流，停止当前批次并报告；
      - `OUTCOME_UNKNOWN`：一律先执行 `gflow reconcile <id>`（及只读查 `所有媒体`），严禁盲目重交。
-   - **当前状态**：`gflow` CLI 鉴权态 **0 积分端到端实测通过**（`nano3` `2k` T2I `2720×1530` JPEG + `veo-lite-lp` I2V `--max-credits 0` `1280×720` `8s` MP4，`route: "ui"`，`visibility: "headed"`，`25,026 -> 25,026` 实扣 `0` 点）。三端 MCP 配置已同步 `GFLOW_CLI_AGENT_CENTRIC_COMPOSER=1`（须重载 MCP 进程生效）；重载后 MCP 实盘出片、同意弹窗后的本地文件上传、付费 `omni-1.2-flash`（经 `gflow`）、`gflow_reconcile_task` 仍为 `NOT_EVALUATED`。
+   - **当前状态**：`gflow` CLI **与 `gflow mcp run` stdio JSON-RPC（41 个工具，实测 `~/.gemini/config/mcp_config.json` 17 项环境变量）** 均已完成鉴权态 **0 积分端到端实测通过**（`nano3` `2k` T2I `2720×1530` JPEG + `veo-lite-lp` I2V `--max-credits 0` `1280×720` `8s` MP4，`route: "ui"`，`visibility: "headed"`，`25,026 -> 25,026` 实扣 `0` 点）。MCP 图片返回键名为 `flow_media_id`（用于免上传绑定项目内视频首帧）。Antigravity 桌面端重启后既有内建 MCP 会话也会载入新配置；本地图片上传同意（视频上传同意已记录）、付费 `omni-1.2-flash`（经 `gflow`）、`gflow_reconcile_task` 仍为 `NOT_EVALUATED`。
 2. **Fallback Route B — 真实 Google Chrome 149 via `chrome-devtools` MCP**
    - 当 `gflow` 尚未鉴权或需人工接管 UI 核验时使用；必须使用真实键盘事件 **`type_text`** 输入提示词，**禁止**使用 `.fill()`。遇到弹窗遮挡先按 `Escape`。本机中文系统 Chrome 默认下载目录为 `/home/reggie/下载/`。
    - 注意：`生成动画` 入口默认视频输出数量为 **`x2`（`48 个点数`）**，提交前必须显式切回 `x1`。
