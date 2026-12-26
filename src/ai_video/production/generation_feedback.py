@@ -7,7 +7,7 @@ invents a finding, human approval, execution permit, or activation.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Callable
 
@@ -65,6 +65,7 @@ class PreparedGeneration:
     execution_binding: object | None = None
     target_shot_id: str | None = None
     requirement: object | None = None
+    candidate_only: bool = False
 
     @property
     def voice_handoffs(self):
@@ -304,6 +305,34 @@ class GenerationFeedbackOrchestrator:
 
     def prepare(self, *, limits: ExecutionLimits,
                 interventions: tuple[Intervention, ...] = ()) -> PreparedGeneration:
+        prepared, arguments = self._compile_selection(limits=limits, interventions=interventions)
+        if prepared.resolved_request is None:
+            return prepared
+        from ai_video.production.generation_execution import GenerationDecisionExecutionBinding
+
+        binding = GenerationDecisionExecutionBinding.create(
+            **arguments, inputs=prepared.inputs, decision=prepared.decision,
+            compiled_request=prepared.resolved_request,
+            unsubmitted_predecessor_evidence_hash=self.unsubmitted_predecessor_evidence_hash)
+        return replace(prepared, execution_binding=binding, requirement=None)
+
+    def prepare_candidate(self, *, limits: ExecutionLimits) -> PreparedGeneration:
+        """Inspect a fresh Jimeng selection without making it executable."""
+        from ai_video.production.jimeng import JimengVideoProvider
+        from ai_video.production.reference_authoring import is_ecommerce_requirement
+        from ai_video.production.video import VideoGenerationMode
+
+        if not self.targets or any(not isinstance(t.provider, JimengVideoProvider) for t in self.targets):
+            raise ValueError("Reference candidates support only Jimeng targets.")
+        prepared, _ = self._compile_selection(limits=limits, interventions=())
+        request = prepared.resolved_request
+        if is_ecommerce_requirement(prepared.requirement, getattr(request, "commercial_binding", None)):
+            raise ValueError("Commercial reference candidates are unsupported.")
+        if request is not None and request.mode is not VideoGenerationMode.REFERENCE_TO_VIDEO:
+            raise ValueError("Reference candidates require Jimeng multimodal mode.")
+        return replace(prepared, provider=None, candidate_only=True)
+
+    def _compile_selection(self, *, limits, interventions):
         # The existing authoring/reader owner supplies projection/context,
         # routing policy, lifecycle and active acceptance; never cached here.
         current = self.context_loader()
@@ -378,7 +407,7 @@ class GenerationFeedbackOrchestrator:
             source_project=current.get("source_project"))
         if decision.disposition != "GENERATE_ONCE":
             return PreparedGeneration(inputs, decision, target_shot_id=current["context"].target_shot_id,
-                requirement=projection.requirement)
+                requirement=projection.requirement), {}
         from ai_video.production.performance_authoring import require_performance_authoring
 
         require_performance_authoring(projection.requirement, current["acceptance"])
@@ -390,16 +419,11 @@ class GenerationFeedbackOrchestrator:
         if isinstance(compilation, ProviderRequirementUnsupported):
             return PreparedGeneration(inputs, decision, compilation=compilation,
                                       target_shot_id=current["context"].target_shot_id,
-                                      requirement=projection.requirement)
+                                      requirement=projection.requirement), {}
         resolved = provider.resolve(compilation.request)
-        from ai_video.production.generation_execution import GenerationDecisionExecutionBinding
-
-        binding = GenerationDecisionExecutionBinding.create(
-            **arguments, inputs=inputs, decision=decision, compiled_request=resolved,
-            unsubmitted_predecessor_evidence_hash=self.unsubmitted_predecessor_evidence_hash,
-            source_project=current.get("source_project"))
-        return PreparedGeneration(inputs, decision, compilation, resolved, provider, binding,
-                                  current["context"].target_shot_id)
+        prepared = PreparedGeneration(inputs, decision, compilation, resolved, provider,
+            target_shot_id=current["context"].target_shot_id, requirement=projection.requirement)
+        return prepared, {**arguments, "source_project": current.get("source_project")}
 
     def start(self, *, committer, attempt_id, limits,
               interventions: tuple[Intervention, ...] = ()):

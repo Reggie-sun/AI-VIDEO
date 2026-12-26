@@ -20,7 +20,7 @@ from ai_video.production.jimeng_authored_prompt import (
 from ai_video.production.jimeng_contracts import (
     JIMENG_BROWSER_SECRET_ID, JIMENG_CLI_SECRET_ID, JIMENG_ORIGIN, JIMENG_PROVIDER,
     JimengCanvasSnapshot, JimengDispatchIntent, JimengMaterial, JimengProfile,
-    JimengSubmitNotDispatched,
+    JimengSubmitNotDispatched, jimeng_ordered_bindings,
 )
 from ai_video.production.jimeng_cli import cli_video_params
 from ai_video.production.jimeng_models import (
@@ -87,14 +87,6 @@ class JimengTransport(Protocol):
     def download(self, *, url: str, sink: BinaryIO) -> tuple[int, str]: ...
 
 
-def _ordered_bindings(request):
-    """Native indices: canonical images, then audios, then videos."""
-
-    return (*request.image_bindings,
-            *(x for x in request.media_bindings if x.kind == "audio"),
-            *(x for x in request.media_bindings if x.kind == "video"))
-
-
 def _kind(binding) -> str:
     return getattr(binding, "kind", "image")
 
@@ -125,6 +117,16 @@ def jimeng_meta_list(prompt: str, bindings) -> list[dict[str, object]]:
         raise _error(ErrorCode.VIDEO_REQUEST_INVALID,
                      "Jimeng prompt must bind every material by an exact native index.")
     return pieces
+
+
+def jimeng_marker_locations(request):
+    """Return all exact marker occurrences, after the adapter's own validation."""
+    bindings = jimeng_ordered_bindings(request)
+    jimeng_meta_list(request.prompt_text, bindings)
+    locations = [[] for _ in bindings]
+    for match in _MARKER.finditer(request.prompt_text):
+        locations[int(match.group(2))].append((match.group(), match.start()))
+    return locations
 
 
 def _validated_resource(resource: Mapping[str, object], intent: JimengDispatchIntent):
@@ -289,7 +291,7 @@ class JimengVideoProvider:
                 or request.subject_bindings or request.c4_multi_anchor_binding is not None):
             raise _error(ErrorCode.VIDEO_CAPABILITY_UNSUPPORTED,
                          "Jimeng request differs from its selected profile.")
-        bindings = _ordered_bindings(request)
+        bindings = jimeng_ordered_bindings(request)
         if frames:
             roles = mode_spec.image_roles
             if (tuple(item.role for item in request.image_bindings) != roles
@@ -354,7 +356,7 @@ class JimengVideoProvider:
         raw = request.prompt_text.encode("utf-8")
         items = [PaidProviderEgressItem(item_id="prompt", sha256=hashlib.sha256(raw).hexdigest(),
             size_bytes=len(raw), mime_type="text/plain", purpose="prompt")]
-        for binding in _ordered_bindings(request):
+        for binding in jimeng_ordered_bindings(request):
             items.append(PaidProviderEgressItem(item_id=binding.asset_id,
                 sha256=binding.asset_sha256, size_bytes=binding.size_bytes,
                 mime_type=binding.mime_type, purpose="reference"))
@@ -452,7 +454,7 @@ class JimengVideoProvider:
             raise _error(ErrorCode.VIDEO_CAPABILITY_UNSUPPORTED,
                          "Selected Jimeng model requires JimengCliTransport.")
         refs = []
-        for index, item in enumerate(_ordered_bindings(request)):
+        for index, item in enumerate(jimeng_ordered_bindings(request)):
             try:
                 payload = self._reference_resolver(item)
             except Exception:
@@ -496,7 +498,7 @@ class JimengVideoProvider:
             "duration_ms": self._profile.duration_seconds * 1000,
             "materials": material_params}
         if self._profile.input_mode == "multimodal":
-            params["meta_list"] = jimeng_meta_list(request.prompt_text, _ordered_bindings(request))
+            params["meta_list"] = jimeng_meta_list(request.prompt_text, jimeng_ordered_bindings(request))
         params_hash = canonical_sha256(params)
         try:
             validate_paid_provider_authorization(paid_preview, authorization, now=self._now())

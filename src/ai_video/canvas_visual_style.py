@@ -296,7 +296,7 @@ def require_prepared_visual_style(row: object, prepared: object) -> None:
     if declaration_raw is None:
         return None
     binding = getattr(prepared, "execution_binding", None)
-    if binding is None:
+    if binding is None and getattr(prepared, "resolved_request", None) is None:
         return None
 
     try:
@@ -305,7 +305,7 @@ def require_prepared_visual_style(row: object, prepared: object) -> None:
         from ai_video.planning import AssetRole
         from ai_video.production._video_requirement_routing import native_binding_role
 
-        requirement = binding.projection.requirement
+        requirement = binding.projection.requirement if binding is not None else prepared.requirement
         image_evidence = tuple(item for item in requirement.asset_evidence
             if isinstance(item.mime_type, str) and item.mime_type.lower().startswith("image/"))
         declared = Counter(

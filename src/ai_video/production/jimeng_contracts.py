@@ -289,14 +289,20 @@ def canvas_snapshot_path(content_hash: str) -> Path:
     return Path("artifacts/provider-canvas/jimeng") / f"{content_hash}.json"
 
 
+def jimeng_ordered_bindings(request):
+    """Native indices: canonical images, then audios, then videos."""
+
+    return (*request.image_bindings,
+            *(x for x in request.media_bindings if x.kind == "audio"),
+            *(x for x in request.media_bindings if x.kind == "video"))
+
+
 def dispatch_matches_request(
     dispatch: JimengDispatchIntent, request: ResolvedVideoGenerationRequest,
 ) -> bool:
     """Check the sealed native material order against the canonical request."""
 
-    bindings = (*request.image_bindings,
-                *(item for item in request.media_bindings if item.kind == "audio"),
-                *(item for item in request.media_bindings if item.kind == "video"))
+    bindings = jimeng_ordered_bindings(request)
     if len(bindings) != len(dispatch.materials):
         return False
     return all(

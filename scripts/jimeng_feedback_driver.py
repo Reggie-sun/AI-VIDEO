@@ -92,8 +92,15 @@ class JimengRuntime:
             raise ValueError("operation requires this runtime's exact prepared provider binding")
         return prepared.resolved_request
 
+    def prepare_candidate(self):
+        """Compile and check local bytes without a binding, permit or transport."""
+        return self._check_references(self.orchestrator.prepare_candidate(
+            limits=self.configuration.execution_limits))
+
     def prepare(self):
-        prepared = self.orchestrator.prepare(limits=self.configuration.execution_limits)
+        return self._check_references(self.orchestrator.prepare(limits=self.configuration.execution_limits))
+
+    def _check_references(self, prepared):
         if prepared.resolved_request is not None:
             for binding in (*prepared.resolved_request.image_bindings, *prepared.resolved_request.media_bindings):
                 self.reference_resolver(binding)

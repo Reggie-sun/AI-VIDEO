@@ -378,11 +378,24 @@ class CanvasProductionService:
 
     @_input_errors
     def prepare(self, *, limits):
+        return self._prepare_current(limits=limits, candidate=False)
+
+    @_input_errors
+    def prepare_candidate(self, *, limits):
+        """Preview only the current authoring revision; never prepare a handoff."""
+        return self._prepare_current(limits=limits, candidate=True)
+
+    def _prepare_current(self, *, limits, candidate):
         position = self.position()
         if position.next_action != "prepare":
             raise _blocked(f"Current canvas action is {position.next_action}; do not create another attempt.")
         row = next(r for r in self.direction["shots"] if r["occurrence_id"] == position.occurrence_id)
-        prepared = self._orchestrator(row).prepare(limits=limits)
+        if (candidate and self.handoff_preparer is not None and row.get("boundary") is not None
+                and row["boundary"].get("independent") is not True):
+            raise _blocked("Read-only preview cannot invoke a handoff preparer.")
+        orchestrator = self._orchestrator(row)
+        prepare = orchestrator.prepare_candidate if candidate else orchestrator.prepare
+        prepared = prepare(limits=limits)
         from ai_video.canvas_visual_style import require_prepared_visual_style
         require_prepared_visual_style(row, prepared)
         return prepared

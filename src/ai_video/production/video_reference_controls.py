@@ -233,6 +233,14 @@ def _objectives(*, expressions, requirement, request, compilation, references):
     return rows, whitebox_paths
 
 
+def _native_bindings(request):
+    if request.provider_name == "jimeng":
+        from ai_video.production.jimeng_contracts import jimeng_ordered_bindings
+
+        return jimeng_ordered_bindings(request)
+    return (*request.image_bindings, *request.media_bindings)
+
+
 def video_reference_control_report(*, request=None, native_parameters=None, requirement=None,
                                    expressions=(), compilation=None):
     """Join authored controls to one exact request, without materialization or QA claims."""
@@ -244,12 +252,18 @@ def video_reference_control_report(*, request=None, native_parameters=None, requ
         if requirement is not None and requirement.requirement_hash != request.requirement_hash:
             raise ValueError("reference control preview requires the exact compiled requirement")
 
-    known_layout = request is not None and request.provider_name in {
+    jimeng = (request is not None and request.provider_name == "jimeng"
+              and request.mode.value == "reference_to_video" and request.commercial_binding is None)
+    if jimeng:
+        from ai_video.production.jimeng import jimeng_marker_locations
+
+        locations = jimeng_marker_locations(request)
+    known_layout = jimeng or request is not None and request.provider_name in {
         "minimax_h3_max", "metaso_h3", "seedance"}
     evidence = () if requirement is None else requirement.asset_evidence
     references, groups, counters = [], defaultdict(list), defaultdict(int)
     if request is not None:
-        for position, binding in enumerate((*request.image_bindings, *request.media_bindings), 1):
+        for position, binding in enumerate(_native_bindings(request), 1):
             is_image = position <= len(request.image_bindings)
             kind = "image" if is_image else binding.kind
             counters[kind] += 1
@@ -262,6 +276,13 @@ def video_reference_control_report(*, request=None, native_parameters=None, requ
                 "native_path": f"content[{position}]" if known_layout else _NOT_EVALUATED,
                 "native_role": native_role, "per_kind_index": counters[kind],
                 "semantic_evidence": semantics, "provider_admission": _NOT_EVALUATED}
+            if jimeng:
+                index = position - 1
+                authored = requirement.target_shot.intent if requirement is not None else None
+                markers = [{"literal": literal, "offset": offset, "source": (
+                    _NOT_EVALUATED if authored is None else "author" if literal in authored else "adapter")}
+                    for literal, offset in locations[index]]
+                row.update(native_index=index, native_path=f"materials[{index}]", markers=markers)
             references.append(row)
             groups[(binding.asset_sha256, binding.size_bytes, binding.mime_type)].append(binding.asset_id)
 
@@ -383,7 +404,7 @@ def _planning_report(requirement, variant=None, request=None):
     report = reference_strategy_report(requirement, variant)
     if request is not None:
         report["actual_model_inputs"] = [binding.model_dump(mode="json")
-            for binding in (*request.image_bindings, *request.media_bindings)]
+            for binding in _native_bindings(request)]
     return report
 
 
@@ -411,6 +432,12 @@ def prepared_generation_report(prepared):
     variant = next((v for v in selected.capabilities.variants
         if v.capability_id == selected.capability_id), None) if selected is not None else None
     reference_control["reference_planning"] = _planning_report(requirement, variant, prepared.resolved_request)
+    if getattr(prepared, "candidate_only", False):
+        reference_control["candidate"] = {
+            "submission": "NOT_SUBMITTED", "approval": _NOT_EVALUATED,
+            "dispatch_comparison": _NOT_EVALUATED, "executable": False,
+            "authored_text": requirement.target_shot.intent,
+        }
     return {"inputs": dump(prepared.inputs), "decision": dump(prepared.decision),
         "compilation": dump(prepared.compilation), "resolved_request": dump(prepared.resolved_request),
         "execution_binding": dump(prepared.execution_binding), "target_shot_id": prepared.target_shot_id,

@@ -167,3 +167,29 @@ selected capability 直接投影现有 variant，不维护第二张能力表；s
 ## Fresh Execution Evidence Boundary
 
 上述三項缺口已收緊於 fresh execution binding。沒有 `target_shot` 的輕量 authoring caller 僅核對 visible 聲明；真實 binding 使用 typed requirement。編譯前可做結構預檢，不能代替執行綁定的 Project 與 exact SHA 核驗。電商仍由 AdCreativePlan 擁有導演證據；使用身份豁免時亦須提供 Project 與封存的預覽認可。歷史重開不追溯套用新門禁。這些檢查不證明使用者原話真實、參考充分或創作品質。
+
+## Read-only Jimeng reference candidates
+
+剧情多图镜头可在正式执行前调用 `CanvasProductionService.prepare_candidate(limits=...)` 或
+`JimengRuntime.prepare_candidate()`。两者使用 `GenerationFeedbackOrchestrator.prepare_candidate`，
+与正式 `prepare` 共用当前项目、历史、Router、表演校验、成稿编译与解析。
+候选不持有 Provider 或执行绑定，`prepared_generation_report(candidate)["reference_control"]`
+中 `candidate.submission` 为 `NOT_SUBMITTED`，`candidate.executable` 为假。
+路由未选、编译拒绝、用户认可、派发核验及画面质量各自保留未核状态。候选不会降低资格要求，
+不会为连续性调用自定义交接准备器。正式路径重新读取项目，创建绑定时仍要求原有预览认可。
+
+`canvas_reference_preflight` 给出创作顺序和素材归属，`reference_strategy_report` 给出职责与选择。
+即梦 `references[].native_index` 从 0 开始，图片、音频、视频顺序与适配器和派发核对共用
+`jimeng_ordered_bindings`。`markers` 逐次记录原文、Unicode 字符偏移及来源。
+无作者文本证据时来源未核。多媒体可以检查槽位和标记，离线图像对照只接受纯图片。
+`compare_jimeng_references` 对照给定的预检、已解析请求、派发材料和字节快照。
+缺整份证据时保持未核，已知错位或缺项时报告具体槽位与差异。对照结果不提供支付或执行权限。
+
+在保留《界蚀》S13 首拍项目的本机，以下入口只向标准输出写入结果，HTML 内含四张原图。
+输出含创作内容，应保存在本地项目数据目录之外。CI 使用独立脱敏样例，不依赖历史目录。
+
+```bash
+.venv/bin/python -B -m scripts.jimeng_reference_replay --format json
+.venv/bin/python -B -m scripts.jimeng_reference_replay --format html
+.venv/bin/python -m pytest -q tests/test_jimeng_reference_preview.py tests/test_jimeng_unapproved_candidate.py
+```

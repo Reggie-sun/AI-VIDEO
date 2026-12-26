@@ -1,0 +1,31 @@
+{
+  "F1": {
+    "source": "sanitized_reconstruction",
+    "shot": "S13",
+    "authored": ["left", "right", "car", "pose"],
+    "slots": ["car", "left", "pose", "right"],
+    "prompt": "先抬手，再噤声，最后指窗。\n{{image:0}} 车厢\n{{image:1}} 左侧人物\n{{image:2}} 中段姿态\n{{image:3}} 右侧人物",
+    "action": "FAIL",
+    "exit": "PASS"
+  },
+  "faults": [
+    {"source": "injected", "case": "swap", "slot": 1, "field": "materials.asset_id"},
+    {"source": "injected", "case": "replace_in_place", "slot": 3, "field": "bytes.sha256"},
+    {"source": "injected", "case": "missing_image", "slot": 3, "field": "bytes.sha256"},
+    {"source": "injected", "case": "missing_slot", "slot": 3, "field": "materials"},
+    {"source": "injected", "case": "extra_slot", "slot": 4, "field": "materials"},
+    {"source": "injected", "case": "marker_swap", "slot": null, "field": "prompt.sha256"}
+  ],
+  "F2": {
+    "source": "sanitized_owner_gap",
+    "missing_owners": ["a", "a", "a", "a", "b"],
+    "assets": ["pose-a", "pose-b", "close"],
+    "paid_phase": "known_no_effect",
+    "next_review": "NOT_EVALUATED"
+  },
+  "F3": {
+    "source": "sanitized_derivation",
+    "prepared_from": {"plate": ["master"], "pose": ["plate", "support1", "support2"], "first": ["pose", "support3", "support4"]},
+    "direct": ["first"]
+  }
+}
