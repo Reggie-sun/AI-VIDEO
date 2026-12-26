@@ -255,7 +255,7 @@ def video_reference_control_report(*, request=None, native_parameters=None, requ
     jimeng = (request is not None and request.provider_name == "jimeng"
               and request.mode.value == "reference_to_video" and request.commercial_binding is None)
     if jimeng:
-        from ai_video.production.jimeng import jimeng_marker_locations
+        from ai_video.production.jimeng_contracts import jimeng_marker_locations
 
         locations = jimeng_marker_locations(request)
     known_layout = jimeng or request is not None and request.provider_name in {

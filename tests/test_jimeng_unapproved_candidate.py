@@ -55,7 +55,7 @@ def _packet():
     return build_sequence_packet({"nodes": nodes, "edges": edges}, {"node_ids": ["a"]})
 
 
-def _draft(tmp_path, *, purpose="qualification"):
+def _draft(tmp_path, *, purpose="qualification", strict=False):
     data = direction()
     data["shots"] = data["shots"][:1]
     data["storyboard"]["beats"][0]["shot_ids"] = ["one"]
@@ -69,6 +69,8 @@ def _draft(tmp_path, *, purpose="qualification"):
     data["delivery_profile"] = {"width": 1280, "height": 720, "fps": 24}
     data["scenes"][0]["visual_reference_asset_ids"] = list(ASSETS)
     row = data["shots"][0]
+    if strict:
+        row["preview_contract"] = "user-preview-approval/2"
     row["shot"].update(intent=TEXT, duration_policy={"mode": "fixed", "seconds": 4})
     intent = GenerationIntent.model_validate({
         "subject_action": {"progression": "路灯依次点亮"},

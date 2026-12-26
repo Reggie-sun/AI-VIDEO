@@ -38,7 +38,7 @@ function AttemptEvidence({ detail, attempt, selected, onSelect, index }) {
       {shot?.snapshot_available === false
         ? <span className="shot-attempt__warning"><WarningCircle size={14} weight="fill" />生成当时的 Shot snapshot 不可用</span>
         : <ScriptFields shot={shot} />}
-      <span className="shot-attempt__prompt-label">实际提交 Prompt</span>
+      <span className="shot-attempt__prompt-label">生成请求 Prompt</span>
       <span className="shot-attempt__prompt">{attempt?.prompt_text || "该 attempt 没有可显示的 Prompt"}</span>
     </button>
   );

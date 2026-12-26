@@ -1,22 +1,30 @@
 """Execution feasibility and evidence-scoped advice using canonical capabilities."""
 
+from ai_video.production._video_requirement_routing import native_binding_role
 from ai_video.production.reference_planning import plan_shot_references, reference_plan_report
 from ai_video.production.reference_planning_contracts import ReferenceRole as Role
+from ai_video.production.video_requirement import SemanticReferenceRole
 
-_NATIVE = {
-    "character_reference": "reference", "identity": "reference",
-    "scene_reference": "reference", "scene": "reference",
-    "approved_keyframe": "first_frame", "approved_reusable_plate": "first_frame",
-    "first_frame": "first_frame", "previous_shot_terminal": "first_frame",
-    "continuity_terminal": "first_frame", "last_frame": "last_frame",
-    "approved_endpoint": "last_frame", "existing_video": "reference_video",
-    "video_reference": "reference_video", "continuity_motion_tail": "reference_video",
-    "reference_audio": "reference_audio", "audio_reference": "reference_audio",
+
+# The planner also supplies AssetRole values. Only translate its aliases here.
+_PLANNING_ALIASES = {
+    "character_reference": SemanticReferenceRole.IDENTITY,
+    "scene_reference": SemanticReferenceRole.SCENE,
+    "approved_keyframe": SemanticReferenceRole.FIRST_FRAME,
+    "approved_reusable_plate": SemanticReferenceRole.FIRST_FRAME,
+    "previous_shot_terminal": SemanticReferenceRole.CONTINUITY_TERMINAL,
+    "existing_video": SemanticReferenceRole.VIDEO_REFERENCE,
+    "reference_audio": SemanticReferenceRole.AUDIO_REFERENCE,
 }
 
 
 def native_role(asset):
-    return _NATIVE.get(asset.role.value)
+    role = asset.role.value
+    try:
+        semantic = SemanticReferenceRole(_PLANNING_ALIASES.get(role, role))
+    except ValueError:
+        return None
+    return native_binding_role(semantic)
 
 
 def _matches(need, asset, product_first_frame_id=None):

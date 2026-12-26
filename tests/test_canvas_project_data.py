@@ -863,3 +863,39 @@ def test_nominal_15_second_example_uses_real_seedance_compiler_without_effects(t
     assert prepared.compilation.request.output_requirement.duration_seconds == 15
     assert prepared.compilation.request.prompt_text == data["shots"][0]["shot"]["intent"]
     assert len(prepared.compilation.request.image_bindings) == 3
+
+
+@pytest.mark.parametrize("role", ["last_frame", "terminal_frame", "previous_shot_terminal"])
+def test_preserved_canvas_tail_does_not_claim_a_predecessor(tmp_path, role):
+    from production_project_factory import _p7_png
+
+    source, definition = text_data()
+    nodes = {n["id"]: n["data"] for n in source["nodes"]}
+    nodes["room"]["resourceBatches"] = [{"id": "room-import", "resourceIds": ["room-resource"]}]
+    nodes["b"]["generationDraft"]["references"] = [
+        {"nodeId": "room", "slotId": "end", "role": "lastFrame"}]
+    source["edges"] = [{"id": "end-link", "source": "room", "target": "b", "type": "reference"}]
+    (tmp_path / "end.png").write_bytes(_p7_png(8, 8))
+    definition["images"] = [{"asset_id": "end", "node_id": "room", "resource_id": "room-resource",
+                             "path": "end.png", "usage_license": "test"}]
+    definition["direction"]["shots"][1]["generation"] = {
+        "references": [{"asset_id": "end", "role": role}]}
+    inspection = inspect_canvas_source(source, definition["selection"])
+    args = dict(inspection=inspection, definition=definition, data_root=tmp_path)
+    if role == "previous_shot_terminal":
+        # An imported tray image cannot establish an accepted predecessor.
+        with pytest.raises(AiVideoError, match="generation.references"):
+            prepare_canvas_project_data(**args)
+        return
+    root = tmp_path / "project"
+    root.mkdir()
+    committer = ProductionStateCommitter(root)
+    service, registry, artifacts = open_canvas_project(**args, committer=committer)
+    bundle = service.author(registry=registry, asset_artifacts=artifacts)
+    bundle.bootstrap(committer=committer, attempt_id="tail-import")
+    reopened, _, _ = open_canvas_project(**args, committer=committer)
+    assert reopened.direction == service.direction
+    row = reopened.direction["shots"][1]
+    assert row["generation"]["references"][0]["role"] == role
+    assert row["shot"]["preserved_source_expression"]["implicit_references"] == [
+        {"asset_id": "end", "asset_sha256": registry.assets[0].sha256, "role": "last_frame"}]

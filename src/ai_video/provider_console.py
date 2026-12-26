@@ -33,6 +33,7 @@ from ai_video.provider_console_manifest import (
     latest_video_attempt_at as _latest_video_attempt_at,
     read_production_manifest_nofollow as _read_production_manifest_nofollow,
 )
+from ai_video.provider_console_references import authored_references, request_references
 from ai_video.provider_console_render import active_render_media
 from ai_video.provider_console_preparation import catalog_reference_library, preparation_directory, project_preparations
 
@@ -162,7 +163,7 @@ def _walk_files(
 def catalog_runs(
     runs_root: str | Path,
     *,
-    max_workspaces: int = 256,
+    max_workspaces: int = 1024,
     max_depth: int = 10,
     max_scanned_workspaces: int = 1024,
     max_entries: int = 16_384,
@@ -189,9 +190,10 @@ def catalog_runs(
             marker = max((path, manifest), key=lambda item: item.stat(follow_symlinks=False).st_mtime_ns)
         elif _is_legacy_workspace(PurePosixPath(relative.as_posix())):
             kind = "legacy"
-        if kind is None:
+        # A primary path can also be discovered by the bounded tree walk.
+        if kind is None or workspace in candidates:
             continue
-        if workspace not in candidates and len(candidates) >= max_scanned_workspaces:
+        if len(candidates) >= max_scanned_workspaces:
             workspace_truncated = True
             break
         candidates[workspace] = {
@@ -204,9 +206,11 @@ def catalog_runs(
         }
         if kind == "production":
             try:
-                latest_video_attempt_at = _latest_video_attempt_at(
-                    _read_production_manifest_nofollow(path.parent)
-                )
+                manifest_hint = _read_production_manifest_nofollow(path.parent)
+                # Keep history in the same catalog for index and recovery readers.
+                if getattr(manifest_hint, "active_p0_qualification_prepared", None) is not None:
+                    candidates[workspace]["history_kind"] = "p0_qualification"
+                latest_video_attempt_at = _latest_video_attempt_at(manifest_hint)
             except (OSError, ValueError):
                 latest_video_attempt_at = None
             if latest_video_attempt_at is not None:
@@ -372,50 +376,16 @@ def _shot_projection(shot: object) -> dict[str, object]:
     }
 
 
-def _authored_shot_projection(shot, loaded, workspace, assets, media_map):
-    """Current authored selections, independent of any submitted request."""
-    sources = [
-        ("character", character.character_id, "character_reference", character.reference_asset_ids)
-        for character in getattr(loaded, "characters", ())
-        if character.character_id in getattr(shot, "character_ids", ())
-    ] + [
-        ("scene", scene.scene_id, "scene_reference", scene.visual_reference_asset_ids)
-        for scene in getattr(loaded, "scenes", ())
-        if scene.scene_id == getattr(shot, "scene_id", None)
-    ] + [
-        ("shot", shot.shot_id, requirement.role, requirement.asset_ids)
-        for requirement in getattr(shot, "required_asset_roles", ())
-    ]
-    references = []
-    truncated = False
-    for kind, owner, role, asset_ids in sources:
-        for asset_id in asset_ids:
-            if len(references) == _MAX_WORKSPACE_MEDIA:
-                truncated = True
-                break
-            references.append({
-                "source_kind": kind, "source_id": owner, "role": role,
-                "asset_id": asset_id, "binding_status": "authored",
-                "media": _media_projection(
-                    workspace=workspace, asset=_asset_by_id(assets, asset_id),
-                    asset_paths=loaded.asset_paths, root=loaded.root, media_map=media_map,
-                ),
-            })
-        if truncated:
-            break
-    return {**_shot_projection(shot), "authored_references": references,
-            "authored_references_truncated": truncated}
-
-
 def _attempt_shot_snapshot(
     *,
     loaded: object, attempt: object, sealed_request: object,
     target_shot_id: str | None,
     target_shot_revision: int | None,
     target_shot_content_hash: str | None,
-) -> tuple[str, dict[str, object] | None]:
+) -> tuple[object | None, object | None]:
+    """Return both the Shot and its exact owner/Registry context, or neither."""
     if not (target_shot_id and target_shot_revision and target_shot_content_hash):
-        return "unavailable", None
+        return None, None
     project_pointer = getattr(sealed_request, "base_project", None)
     registry_pointer = getattr(sealed_request, "base_registry", None)
     if (
@@ -424,13 +394,14 @@ def _attempt_shot_snapshot(
         or project_pointer != getattr(attempt, "base_project", None)
         or registry_pointer != getattr(attempt, "base_registry", None)
     ):
-        return "unavailable", None
+        return None, None
     active = next((shot for shot in loaded.shots if shot.shot_id == target_shot_id), None)
-    if active is not None and (
-        getattr(active, "revision", None) == target_shot_revision
+    if (active is not None and project_pointer == getattr(loaded.manifest, "active_project", None)
+        and registry_pointer == getattr(loaded.manifest, "active_registry", None)
+        and getattr(active, "revision", None) == target_shot_revision
         and getattr(active, "content_hash", None) == target_shot_content_hash
     ):
-        return "verified", _shot_projection(active)
+        return loaded, active
     try:
         historical = load_production_project_candidate(
             loaded.root, loaded.manifest, project_pointer.path, registry_pointer.path
@@ -438,7 +409,7 @@ def _attempt_shot_snapshot(
         project_sha256, _ = measure_contained_file(loaded.root / project_pointer.path, root=loaded.root)
         registry_sha256, _ = measure_contained_file(loaded.root / registry_pointer.path, root=loaded.root)
     except Exception:
-        return "unavailable", None
+        return None, None
     if (
         Path(historical.root) != Path(loaded.root)
         or project_sha256 != project_pointer.file_sha256
@@ -448,15 +419,15 @@ def _attempt_shot_snapshot(
         or historical.registry.revision_id != registry_pointer.revision_id
         or historical.registry.content_hash != registry_pointer.content_hash
     ):
-        return "unavailable", None
+        return None, None
     shot = next((item for item in historical.shots if (
         item.shot_id == target_shot_id
         and item.revision == target_shot_revision
         and item.content_hash == target_shot_content_hash
     )), None)
     if shot is None:
-        return "unavailable", None
-    return "verified", _shot_projection(shot)
+        return None, None
+    return historical, shot
 
 
 def _fetched_media_projection(
@@ -520,45 +491,6 @@ def _generation_type(mode: object, image_bindings: tuple[object, ...]) -> str:
     if value == "image_to_video":
         return "FL2V" if {"first_frame", "last_frame"}.issubset(roles) else "I2V"
     return str(value).upper()
-
-
-def _input_bindings_projection(
-    *,
-    workspace: str,
-    request: object,
-    assets: dict[str, object],
-    asset_paths: dict[str, Path],
-    root: Path,
-    media_map: dict[str, dict[str, object]],
-) -> tuple[list[dict[str, object]], bool]:
-    projected: list[dict[str, object]] = []
-    bindings = (
-        ("image", binding) for binding in tuple(getattr(request, "image_bindings", ()))
-    )
-    media_bindings = (
-        (str(getattr(binding, "kind", "media")), binding)
-        for binding in tuple(getattr(request, "media_bindings", ()))
-    )
-    for kind, binding in (*bindings, *media_bindings):
-        if len(projected) >= _MAX_WORKSPACE_MEDIA:
-            return projected, True
-        asset_id = getattr(binding, "asset_id", None)
-        media = _media_projection(
-            workspace=workspace,
-            asset=_asset_by_id(assets, asset_id),
-            asset_paths=asset_paths,
-            root=root,
-            media_map=media_map,
-        )
-        item = {
-            "role": _enum_value(getattr(binding, "role", None)),
-            "kind": kind,
-            "asset_id": asset_id,
-            "mime_type": getattr(binding, "mime_type", None),
-            "media": media,
-        }
-        projected.append({key: value for key, value in item.items() if value is not None})
-    return projected, False
 
 
 def _workspace_media_projection(
@@ -633,6 +565,25 @@ def _production_detail(
             return _invalid_production_detail(workspace)
     assets = {asset.asset_id: asset for asset in loaded.registry.assets}
     media_map: dict[str, dict[str, object]] = {}
+    # Reuse one measurement for repeated duties within this single detail read.
+    verified = {}
+
+    def reference_media(selected, asset):
+        if asset is None or not asset.mime_type.startswith(_MEDIA_MIME_PREFIXES):
+            return None
+        path = selected.asset_paths.get(asset.asset_id)
+        if path is None:
+            return None
+        if path not in verified:
+            try:
+                verified[path] = measure_contained_file(path, root=selected.root)
+            except (ValueError, OSError):
+                verified[path] = None
+        if verified[path] != (asset.sha256, asset.size_bytes):
+            return None
+        return _media_projection(workspace=workspace, asset=asset, asset_paths=selected.asset_paths,
+                                 root=selected.root, media_map=media_map)
+
     attempts: list[dict[str, object]] = []
     for attempt in loaded.manifest.attempts:
         if getattr(attempt, "operation", None) != "video_generation":
@@ -663,7 +614,7 @@ def _production_detail(
         target_shot_revision = getattr(target, "target_shot_revision", None)
         target_shot_content_hash = getattr(target, "target_shot_content_hash", None)
         target_asset_role = getattr(target, "target_asset_role", None)
-        shot_snapshot_status, shot_snapshot = _attempt_shot_snapshot(
+        selected, shot = _attempt_shot_snapshot(
             loaded=loaded,
             attempt=attempt,
             sealed_request=original,
@@ -672,16 +623,23 @@ def _production_detail(
             target_shot_content_hash=target_shot_content_hash,
         )
         bindings = tuple(getattr(request, "image_bindings", ()))
-        first_binding = next((item for item in bindings if _enum_value(getattr(item, "role", None)) == "first_frame"), None)
-        first_asset = _asset_by_id(assets, getattr(first_binding, "asset_id", None))
-        input_bindings, input_bindings_truncated = _input_bindings_projection(
-            workspace=workspace,
-            request=request,
-            assets=assets,
-            asset_paths=loaded.asset_paths,
-            root=loaded.root,
-            media_map=media_map,
-        )
+        authored = authored_references(shot, selected, reference_media) if shot is not None else []
+        # Only legacy receipts without any project pointers may use a digest-verified
+        # Registry lookup. Never substitute a current revision for an unavailable base.
+        if (not any(getattr(row, name, None) for row in (original, attempt)
+                    for name in ("base_project", "base_registry")) and request.provider_name != "jimeng"):
+            selected = loaded
+        references = request_references(request=request, state=state, root=loaded.root,
+                                        selected=selected, media_for=reference_media,
+                                        strict_project=loaded if status == "valid" and selected is loaded else None)
+        if shot is not None:
+            references["reference_controls"].update(
+                project_id=getattr(selected.project, "project_id", None),
+                project_revision=selected.project.revision,
+                characters=[{"id": item.character_id, "revision": getattr(item, "revision", None)}
+                            for item in getattr(selected, "characters", ())
+                            if item.character_id in getattr(shot, "character_ids", ())],
+            )
         candidate_ids = tuple(getattr(state, "candidate_video_asset_ids", ()))
         candidate_asset = _asset_by_id(
             assets, candidate_ids[-1] if candidate_ids else None
@@ -721,14 +679,15 @@ def _production_detail(
                 "target_shot_revision": target_shot_revision,
                 "target_shot_content_hash": target_shot_content_hash,
                 "target_asset_role": target_asset_role,
-                "shot_snapshot_status": shot_snapshot_status,
-                "shot_snapshot": shot_snapshot,
+                "shot_snapshot_status": "verified" if shot is not None else "unavailable",
+                "shot_snapshot": _shot_projection(shot) if shot is not None else None,
+                "authored_references": authored,
+                "authored_references_truncated": False,
                 "generation_id": state.generation_id,
                 "mode": _enum_value(request.mode),
                 "generation_type": _generation_type(request.mode, bindings),
                 "prompt_text": request.prompt_text,
-                "input_bindings": input_bindings,
-                "input_bindings_truncated": input_bindings_truncated,
+                **references,
                 "provider": {
                     "name": request.provider_name,
                     "kind": request.provider_kind,
@@ -743,10 +702,6 @@ def _production_detail(
                 },
                 "effective_output": output,
                 "request_evidence": _pointer(state.request),
-                "first_frame_media": _media_projection(
-                    workspace=workspace, asset=first_asset, asset_paths=loaded.asset_paths,
-                    root=loaded.root, media_map=media_map,
-                ),
                 "candidate_media": _media_projection(
                     workspace=workspace, asset=candidate_asset, asset_paths=loaded.asset_paths,
                     root=loaded.root, media_map=media_map,
@@ -793,7 +748,9 @@ def _production_detail(
             "schema_version": loaded.manifest.schema_version,
             "revision": loaded.manifest.manifest_revision,
         },
-        "shots": [_authored_shot_projection(shot, loaded, workspace, assets, media_map) for shot in loaded.shots],
+        "shots": [{**_shot_projection(shot), "authored_references_truncated": False,
+                   "authored_references": authored_references(shot, loaded, reference_media)}
+                  for shot in loaded.shots],
         "attempts": attempts,
         "operation_summary": [
             {"operation": operation, "count": count}

@@ -1114,3 +1114,15 @@ Canvas 的显式 `source_video` handoff 仍由 `CanvasProductionService.handoff_
 ## First No-effect Native Compiler Recovery
 
 `_qualification_compiler_repair.py`仅给既有`generation_execution`提供纯scope判定：同Jimeng模型compiler1→2 native首尾空白适配，首次canonical /3 paid-no-effect runtime grant、完整known-media历史、unique paid attempts累计used与单次used+1 ceiling、零resample；原Goal/recipe/output/reference约束保持。重复评价同request/media不重复计费，身份冲突与UNKNOWN拒绝。Registered grant、exact corrective receipt、完整持久history、quota、预算、one-use permit及真实媒体Gate仍由原committer/paid owners裁决；此predicate不写state、不恢复UNKNOWN、不授权媒体PASS。对应checks为`tests/test_qualification_compiler_repair.py`、`tests/test_generation_execution_guards.py`与`tests/test_generation_runtime_repair.py`。
+
+## 受控即梦预览与选版
+
+[镜头预览与选版契约](shot-reference-planning.md#即梦剧情参考图的封存核对) 补充既有剧情审批行。
+`user-preview-approval/1` 仍严格读取。显式封存 `required-preview-contract/1` 的镜头只接受
+`user-preview-approval/2`。创作投影归 `production/jimeng_preview_content.py`，
+认可结构归 `preview_approval.py`，执行校验归 `reference_authoring.py` 和原执行绑定。
+`_jimeng_submission_review.py` 给原 service 和 committer 提供核验，不能签发权限。
+原生序号、标记和外发顺序归 `jimeng_contracts.py`，全量校验和上传归 adapter。
+Console 仅按锁定的快照展示，P0 实验保留在独立历史视图。素材发布、选择、派生与反查归
+`production/reference_editions.py`，Canvas 只封存与投影。版本输入仍归作者，素材归 Registry，
+视觉投影归 `_dependency_authoring.py`，生命周期与写入归原 Manifest 和唯一 committer。

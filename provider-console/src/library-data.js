@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { attachRunsMediaIndex, readExternalCatalogResponse, runsMediaContextNotice } from "./external-media-contract.js";
-import { LIBRARY_WORKSPACE_PAGE_SIZE, includeLibraryTarget, libraryTargetFromSearch, libraryWorkspaceBatch, loadLibraryWorkspaces } from "./library-load-contract.js";
+import { LIBRARY_WORKSPACE_PAGE_SIZE, includeLibraryTarget, libraryTargetFromSearch, libraryWorkspaceBatch, loadLibraryWorkspaces, splitLibraryWorkspaces } from "./library-load-contract.js";
 import { useLibraryLiveUpdates } from "./library-live-updates.js";
 
 async function readJson(url, signal) {
@@ -70,11 +70,14 @@ export function useLibraryData() {
         runsReloadQueued.current = false;
         const body = await readJson("/api/runs", controller.signal);
         if (controller.signal.aborted) return;
-        const workspaces = includeLibraryTarget(body.workspaces || [], target.current.workspace);
-        setCatalog({ ...body, workspaces });
-        const keys = new Set(workspaces.map((item) => item.workspace));
+        const all = includeLibraryTarget(body.workspaces || [], target.current.workspace);
+        const { workspaces, history } = splitLibraryWorkspaces(all);
+        setCatalog({ ...body, workspaces, history });
+        const keys = new Set(all.map((item) => item.workspace));
         loadedWorkspaces.current = new Set([...loadedWorkspaces.current].filter((key) => keys.has(key)));
-        const batch = libraryWorkspaceBatch(workspaces, workspaceLimit.current, new Set([...requestedWorkspaces.current, ...loadedWorkspaces.current]));
+        const requested = new Set([...requestedWorkspaces.current, ...loadedWorkspaces.current]);
+        const batch = libraryWorkspaceBatch(workspaces, workspaceLimit.current, requested);
+        batch.push(...history.filter(({ workspace }) => workspace === target.current.workspace || requestedWorkspaces.current.has(workspace)));
         const pending = reloadDetails ? batch : batch.filter((item) => !loadedWorkspaces.current.has(item.workspace));
         const refreshing = new Set(pending.map((item) => item.workspace));
         setDetails((current) => Object.fromEntries(Object.entries(current).filter(([key]) => keys.has(key)).map(([key, value]) => [key, refreshing.has(key) ? { ...value, refreshing: true } : value])));
@@ -132,7 +135,11 @@ export function useLibraryData() {
   }, [refreshRuns, refreshExternal]);
   const refreshRunsAndIndex = useCallback(() => Promise.all([refreshRuns(), ...(indexEnabled.current ? [refreshIndex()] : [])]), [refreshRuns, refreshIndex]);
   const connection = useLibraryLiveUpdates({ refreshRuns: refreshRunsAndIndex, refreshExternal, refreshReferences });
-  const loaded = useMemo(() => Object.values(details).flatMap((result) => result.detail ? [result.detail] : []), [details]);
+  // An explicitly opened historical record is available to inspection only.
+  const loaded = useMemo(() => catalog.workspaces.flatMap(({ workspace }) => {
+    const detail = details[workspace]?.detail;
+    return detail ? [detail] : [];
+  }), [catalog, details]);
   const enrichedExternal = useMemo(() => attachRunsMediaIndex(external, mediaIndex), [external, mediaIndex]);
   return { catalog, details, loaded, external: enrichedExternal, runsLoading, externalLoading, runsError, externalError, indexLoading, indexNotice, connection, referenceRevision, refreshReferences, refreshRuns: refreshRunsAndIndex, refreshExternal, refreshIndex, loadMoreRuns, loadWorkspace };
 }

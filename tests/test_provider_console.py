@@ -343,6 +343,30 @@ def test_catalog_exposes_typed_latest_video_attempt_without_reordering_by_generi
     assert "latest_video_attempt_at" not in by_workspace["run-edited/project/project.yaml"]
 
 
+def test_catalog_classifies_p0_history_from_manifest_without_removing_it_from_the_index(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    runs = tmp_path / "runs"
+    _production_workspace(runs, "ordinary/production")
+    _production_workspace(runs, "p0-history/production")
+    reads = []
+
+    def read_manifest(root):
+        reads.append(root.parent.name)
+        pointer = _ns(path="private", content_hash="a" * 64) if root.parent.name == "ordinary" else None
+        return _ns(attempts=(), active_p0_qualification_prepared=pointer)
+
+    monkeypatch.setattr(provider_console, "_read_production_manifest_nofollow", read_manifest)
+    result = provider_console.catalog_runs(runs, max_depth=3)
+    by_run = {row["run_id"]: row for row in result["workspaces"]}
+    assert by_run["ordinary"]["history_kind"] == "p0_qualification"
+    assert "history_kind" not in by_run["p0-history"]
+    assert "private" not in json.dumps(result)
+    assert sorted(reads) == ["ordinary", "p0-history"]
+    limited = provider_console.catalog_runs(runs, max_workspaces=1)
+    assert limited["truncated"] and len(limited["workspaces"]) == 1
+
+
 def test_catalog_does_not_claim_latest_video_from_invalid_manifest(tmp_path: Path):
     runs = tmp_path / "runs"
     _production_workspace(runs, "invalid/project")
@@ -525,7 +549,7 @@ def test_production_detail_uses_strict_readers_and_returns_only_whitelisted_data
     first_record = _ns(
         asset_id="first-frame", asset_type=_ns(value="image"), mime_type="image/png",
         size_bytes=5, width=1280, height=720, duration_seconds=None, video_metadata=None,
-        sha256=ZERO, egress=_ns(remote=False), artifact_path=Path("assets/first.png"),
+        sha256=hashlib.sha256(b"image").hexdigest(), egress=_ns(remote=False), artifact_path=Path("assets/first.png"),
     )
     video_metadata = _ns(
         frame_count=124, fps_numerator=24, fps_denominator=1,
@@ -577,7 +601,7 @@ def test_production_detail_uses_strict_readers_and_returns_only_whitelisted_data
     )
     binding = _ns(
         role="first_frame", asset_id="first-frame", mime_type="image/png", width=1280,
-        height=720, size_bytes=5, sha256=ZERO,
+        height=720, size_bytes=5, asset_sha256=first_record.sha256,
     )
     original_request = _ns(target_shot_id="shot-12", target_asset_role="generated_video")
     request = _ns(
@@ -1189,12 +1213,13 @@ def test_production_detail_projects_mode_specific_prompt_and_image_inputs(
                 height=720,
                 duration_seconds=None,
                 video_metadata=None,
-                sha256=f"{index + 2:064x}",
+                sha256=hashlib.sha256(payload).hexdigest(),
                 egress=_ns(remote=False),
             )
         )
         asset_paths[asset_id] = asset_path
-        bindings.append(_ns(role=role, asset_id=asset_id, mime_type="image/png"))
+        bindings.append(_ns(role=role, asset_id=asset_id, mime_type="image/png",
+                            asset_sha256=assets[-1].sha256, size_bytes=len(payload)))
     for index, (kind, role) in enumerate(media_roles, start=len(roles)):
         asset_id = f"{role}-{index}"
         payload = f"{role}-{index}".encode()
@@ -1213,13 +1238,14 @@ def test_production_detail_projects_mode_specific_prompt_and_image_inputs(
                     fps_numerator=24,
                     fps_denominator=1,
                 ),
-                sha256=f"{index + 2:064x}",
+                sha256=hashlib.sha256(payload).hexdigest(),
                 egress=_ns(remote=False),
             )
         )
         asset_paths[asset_id] = asset_path
         media_bindings.append(
-            _ns(kind=kind, role=role, asset_id=asset_id, mime_type="video/mp4")
+            _ns(kind=kind, role=role, asset_id=asset_id, mime_type="video/mp4",
+                asset_sha256=assets[-1].sha256, size_bytes=len(payload))
         )
     state = _ns(
         request=_ns(path=Path("state/video-generation/requests/request.json")),
@@ -1469,8 +1495,9 @@ def test_production_workspace_media_projection_is_bounded_and_sanitized(
         {"operation": "asset_registration", "count": 1}
     ]
     assert len(result["workspace_media"]) == 32
-    assert len(result["shots"][0]["authored_references"]) == 32
-    assert result["shots"][0]["authored_references_truncated"] is True
+    assert len(result["shots"][0]["authored_references"]) == 33
+    assert result["shots"][0]["authored_references"][-1]["asset_id"] == "image-32"
+    assert result["shots"][0]["authored_references_truncated"] is False
     assert [item["asset_id"] for item in result["workspace_media"]] == [
         f"image-{index:02d}" for index in range(32)
     ]
@@ -1915,3 +1942,137 @@ def test_reference_library_invalid_or_linked_classification_keeps_files_visible(
     assert linked["classification_unavailable"] is True
     assert linked["total"] == 1
     assert "NEVER_READ" not in json.dumps(linked)
+
+
+@pytest.mark.parametrize("fault", ("none", "unavailable", "same_size_change", "wrong_digest"))
+def test_same_shot_revision_does_not_substitute_a_new_registry(tmp_path, monkeypatch, fault):
+    runs = tmp_path / "runs"
+    root = _production_workspace(runs, "locked").parent
+    project = _ns(path=Path("state/projects/project.yaml"), file_sha256=hashlib.sha256(b"p").hexdigest(),
+                  revision=1, content_hash=ZERO)
+    registry = _ns(path=Path("assets/old.json"), file_sha256=hashlib.sha256(b"r").hexdigest(),
+                   revision_id=ONE, content_hash=ONE)
+    _write(root / project.path, b"p")
+    _write(root / registry.path, b"r")
+    shot = _ns(shot_id="shot-1", revision=1, content_hash=ZERO, character_ids=("hero",))
+    request = _video_request(base_project=project, base_registry=registry)
+    request.mode = _ns(value="image_to_video")
+    digest = hashlib.sha256(b"old").hexdigest()
+    request.image_bindings = (_ns(role="first_frame", asset_id="same", mime_type="image/png",
+                                  asset_sha256=ZERO if fault == "wrong_digest" else digest, size_bytes=3),)
+    state = _ns(request=object(), phase=_ns(value="request"), generation_id="g")
+    attempt = _ns(attempt_id="a1", operation="video_generation", status="running", started_at=None,
+                  finished_at=None, video_generation_state=state, base_project=project, base_registry=registry)
+    manifest = _ns(schema_version="2.14", manifest_revision=1, attempts=(attempt,),
+                   active_project=project, active_registry=_ns(revision_id=ZERO))
+
+    def snapshot(payload, revision):
+        asset = _ns(asset_id="same", mime_type="image/png", size_bytes=3,
+                    sha256=hashlib.sha256(payload).hexdigest())
+        return _ns(root=root, manifest=manifest, shots=(shot,),
+                   project=_ns(project_id="p", title="P", revision=1, content_hash=ZERO),
+                   characters=(_ns(character_id="hero", name="角色", revision=revision, reference_asset_ids=("same",)),),
+                   registry=_ns(revision_id=ONE, content_hash=ONE, assets=(asset,)),
+                   asset_paths={"same": _write(root / "assets" / f"{revision}.png", payload)})
+    active, historical = snapshot(b"new", 2), snapshot(b"old", 1)
+    if fault == "same_size_change":
+        historical.asset_paths["same"].write_bytes(b"bad")
+    if fault == "unavailable":
+        (root / registry.path).unlink()
+    monkeypatch.setattr(provider_console, "load_production_project", lambda *_: active)
+    monkeypatch.setattr(provider_console, "load_production_project_candidate", lambda *_: historical)
+    monkeypatch.setattr(provider_console, "load_video_request_receipt", lambda *_: request)
+    detail = provider_console.project_workspace_detail(runs, "locked/project.yaml")
+    row = detail["attempts"][0]
+    assert detail["shots"][0]["authored_references"][0]["media"]["sha256"] != digest
+    if fault == "none":
+        assert row["first_frame_media"] == row["input_bindings"][0]["media"]
+        assert row["first_frame_media"]["sha256"] == digest
+        assert row["reference_controls"]["characters"] == [{"id": "hero", "revision": 1}]
+        assert row["authored_references"][0]["source_revision"] == 1
+        assert row["authored_references"][0]["media"]["sha256"] == digest
+    else:
+        assert row["first_frame_media"] is None
+        assert not row["input_bindings"][0].get("media")
+        if fault == "unavailable":
+            assert row["shot_snapshot_status"] == "unavailable"
+            assert not row["authored_references"]
+        if fault == "same_size_change":
+            assert not row["authored_references"][0]["media"]
+
+
+def test_console_reopens_only_sealed_v2_and_never_exposes_approval_input(tmp_path, monkeypatch):
+    from ai_video.production import reference_authoring
+    from ai_video.production.preview_approval import approval_from_preview
+    from test_jimeng_preview_content import _snapshot, _display, _revise
+    from test_jimeng_unapproved_candidate import _files
+
+    canvas, runtime, preview = _snapshot(tmp_path)
+    image = preview["content"]["display"][0]
+    canvas.direction["shots"][0]["preview_context"] = [dict(
+        asset_id=image["asset_id"], sha256=image["source_sha256"], stage="preparation",
+        purpose="design reference", position="opening")]
+    canvas.revise_authoring(attempt_id="context")
+    preview = canvas.reference_preview(limits=runtime.configuration.execution_limits)
+    display = _display(canvas)
+    approval = approval_from_preview(preview, displayed=[*display, display[0]], user_quote="TEST ONLY")
+    _revise(canvas, approval)
+    prepared = canvas.prepare(limits=runtime.configuration.execution_limits)
+    runtime.start(prepared=prepared, attempt_id="console")
+    before = _files(tmp_path)
+    detail = provider_console.project_workspace_detail(tmp_path, "project/project.yaml")
+    assert detail["status"] == "valid"
+    attempt = detail["attempts"][0]
+    info = attempt["reference_controls"]
+    assert attempt["phase"] == "request"
+    assert info["approval_evidence"] == "sealed_v2"
+    assert info["template"] == "NOT_APPLICABLE"
+    assert info["project_id"] == preview["content"]["project_id"]
+    supplemental, = info["supplemental_references"]
+    assert supplemental["source_kind"] == "preparation"
+    assert supplemental["position"] == "opening"
+    assert supplemental["media"] == attempt["input_bindings"][0]["media"]
+    assert info["prompt_sha256"] == preview["content"]["prompt_sha256"]
+    assert info["unit_id"] == preview["content"]["coverage"]["unit_id"]
+    assert [row["asset_id"] for row in attempt["input_bindings"]] == ["bridge", "lamp", "road", "sky"]
+    for i, row in enumerate(attempt["input_bindings"]):
+        assert row["markers"] == preview["content"]["materials"][i]["markers"]
+        assert row["native_index"] == i
+        assert row["semantic_evidence"][0]["canonical_owner_id"] == "road"
+        assert row["asset_sha256"] == row["media"]["sha256"]
+    public = json.dumps({k: v for k, v in detail.items() if k != "_media"})
+    assert approval["user_quote"] not in public
+    assert "preview_artifacts" not in public and "unit_previews" not in public
+    assert str(tmp_path) not in public
+    for artifact in approval["preview_artifacts"]:
+        assert artifact["path"] not in public
+
+    def reject(*args, **kwargs):
+        raise ValueError("private statement")
+    monkeypatch.setattr(reference_authoring, "require_reference_authoring", reject)
+    denied = provider_console.project_workspace_detail(tmp_path, "project/project.yaml")["attempts"][0]
+    assert denied["reference_controls"].get("approval_evidence") != "sealed_v2"
+    assert "private statement" not in json.dumps(denied)
+    assert _files(tmp_path) == before
+
+
+def test_console_uses_adapter_media_order_without_claiming_approval():
+    from ai_video.provider_console_references import request_references
+    from test_jimeng_reference_preview import _resolve
+    from ai_video.production.video import VideoImageReferenceBinding, VideoMediaReferenceBinding
+
+    image = VideoImageReferenceBinding(role="reference", asset_id="image", asset_sha256="a" * 64,
+        mime_type="image/png", size_bytes=12, width=720, height=1280)
+    audio = VideoMediaReferenceBinding(kind="audio", role="reference_audio", asset_id="audio",
+        asset_sha256="b" * 64, mime_type="audio/wav", size_bytes=16, duration_millis=2000)
+    video = VideoMediaReferenceBinding(kind="video", role="reference_video", asset_id="motion",
+        asset_sha256="c" * 64, mime_type="video/mp4", size_bytes=100, duration_millis=2000,
+        width=720, height=1280, fps=24)
+    request = _resolve("{{video:2}} {{image:0}} {{audio:1}}", (image,), (video, audio))
+    projected = request_references(request=request, root=None, state=_ns(), selected=None,
+                                   media_for=lambda *_: pytest.fail("no registry"))
+    rows = projected["input_bindings"]
+    assert [(r["native_index"], r["kind"]) for r in rows] == [(0, "image"), (1, "audio"), (2, "video")]
+    assert all("media" not in row for row in rows)
+    assert projected["reference_controls"]["mixed_media"] is True
+    assert "approval_evidence" not in projected["reference_controls"]

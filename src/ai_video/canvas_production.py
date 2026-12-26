@@ -156,6 +156,21 @@ class CanvasProductionService:
             raise _blocked("Selected canvas occurrences no longer match the approved Storyboard.")
         return loaded
 
+    @_input_errors
+    def reference_catalog(self):
+        from ai_video.production.reference_editions import reference_index
+        return reference_index(self._load())
+
+    @_input_errors
+    def reference_original(self, *, edition_hash, form, view):
+        from ai_video.canvas_reference_editions import reference_original
+        return reference_original(self._load(), edition_hash=edition_hash, form=form, view=view)
+
+    @_input_errors
+    def compare_references(self, *, shot_id, choices):
+        from ai_video.canvas_reference_editions import compare_reference_choices
+        return compare_reference_choices(self._load(), shot_id=shot_id, choices=choices)
+
     def _production_planning(self):
         from ai_video.production_planning import ProductionPlanningService
         self._load()
@@ -379,6 +394,12 @@ class CanvasProductionService:
     @_input_errors
     def prepare(self, *, limits):
         return self._prepare_current(limits=limits, candidate=False)
+
+    @_input_errors
+    def reference_preview(self, *, limits):
+        from ai_video.production.jimeng_preview_content import prepared_preview
+
+        return prepared_preview(self.prepare_candidate(limits=limits), self._load())
 
     @_input_errors
     def prepare_candidate(self, *, limits):

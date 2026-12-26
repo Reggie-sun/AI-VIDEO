@@ -208,3 +208,105 @@ def test_board_highlights_every_exact_spelling_at_its_compiled_offset(sample):
     page = render_board(report, {k: p.read_bytes() for k, p in paths.items()})
     assert '<mark data-slot="0">{{image:00}}</mark>' in page
     assert '<mark data-slot="0">{{image:0}}</mark>' in page
+
+
+def test_candidate_board_projects_the_runtime_without_creating_approval(tmp_path, monkeypatch):
+    from ai_video.production import preview_approval
+    from scripts.jimeng_replay_board import render_candidate_board
+    from test_jimeng_preview_content import _display, _snapshot
+    from test_jimeng_unapproved_candidate import _files
+
+    canvas, runtime, preview = _snapshot(tmp_path)
+    originals = _display(canvas)
+    before = _files(tmp_path)
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("read-only candidate attempted approval or submission")
+
+    monkeypatch.setattr(preview_approval, "approval_from_preview", forbidden)
+    monkeypatch.setattr(runtime.provider, "submit", forbidden)
+    page = render_candidate_board(preview, originals)
+    assert before == _files(tmp_path) and runtime.reference_preview() == preview
+    assert "未提交" in page and "只读 · 不可提交" in page and "default-src 'none'" in page
+    assert "class=\"ok\"" not in page and "<form" not in page and "fetch(" not in page
+    content = preview["content"]
+    for key in ("model", "profile_version", "compiler", "version", "mode"):
+        assert content["provider"][key] in page
+    assert all(s in page for s in (preview["content_sha256"], content["prompt_sha256"],
+        "16:9", "720p", "4 秒", "原生声音", "路灯依次点亮", "作者", "适配器"))
+    assert page.count('data:image/png;base64,') == len(originals)
+    for i, row in enumerate(content["materials"]):
+        assert row["asset_sha256"] in page and row["native_path"] in page
+        for duty in row["duties"]:
+            assert duty["purpose"] in page and duty["role"] in page
+        for marker in row["markers"]:
+            assert f'<mark data-slot="{i}">{marker["literal"]}</mark>' in page
+
+
+def test_candidate_board_keeps_all_context_images_outside_the_native_slots(tmp_path):
+    from ai_video.production.hashing import canonical_sha256
+    from scripts.jimeng_replay_board import render_candidate_board
+    from test_jimeng_preview_content import _display, _snapshot
+
+    canvas, _, preview = _snapshot(tmp_path)
+    originals = _display(canvas)
+    content = preview["content"]
+    additional = []
+    for n in range(35):
+        key = f"review-{n}"
+        stage = ("preparation", "review_only", "not_selected")[n % 3]
+        raw = _p7_png(8, 8, rgba=bytes([n, 10, 20, 255]))
+        digest = hashlib.sha256(raw).hexdigest()
+        additional.append(dict(asset_id=key, sha256=digest, stage=stage,
+                               purpose=f"参考<{n}>", position=f"阶段{n}"))
+        content["display"].append(dict(asset_id=key, display_sha256=digest, source_sha256=digest,
+                                        role=stage, path=f"assets/files/{digest}.png"))
+        originals.append((key, raw))
+    content["authored"]["context"]["preview_context"] = additional
+    preview["content_sha256"] = canonical_sha256(content)
+    page = render_candidate_board(preview, originals)
+    assert page.count("data:image/png;base64,") == 39
+    offsets = [page.index(f'id="img-{i}"') for i in range(len(originals))]
+    assert offsets == sorted(offsets)
+    assert "参考&lt;34&gt;" in page and "阶段34" in page and "参考<34>" not in page
+    assert all(label in page for label in ("制图来源", "仅供审阅", "未选"))
+    assert page.count('<mark data-slot=') == 5 and "materials[4]" not in page
+    with pytest.raises(ValueError):
+        render_candidate_board(preview, originals[:-1])
+    additional[-1]["stage"] = "preparation"
+    preview["content_sha256"] = canonical_sha256(content)
+    with pytest.raises(ValueError):
+        render_candidate_board(preview, originals)
+
+
+@pytest.mark.parametrize("damage", ["missing", "wrong", "swap", "extra", "digest", "bad_marker", "corrupt"])
+def test_candidate_board_rejects_unverified_materials(tmp_path, damage):
+    from ai_video.production.hashing import canonical_sha256
+    from scripts.jimeng_replay_board import render_candidate_board
+    from test_jimeng_preview_content import _display, _snapshot
+
+    canvas, _, preview = _snapshot(tmp_path)
+    content = preview["content"]
+    images = _display(canvas)
+    if damage == "missing":
+        images.pop()
+    if damage == "wrong":
+        images[-1] = (images[-1][0], images[0][1])
+    if damage == "swap":
+        images.reverse()
+    if damage == "extra":
+        images.append(images[0])
+    if damage == "digest":
+        content["provider"]["mode"] += "-tampered"
+    if damage == "bad_marker":
+        content["materials"][-1]["markers"][-1]["offset"] += 1
+        preview["content_sha256"] = canonical_sha256(content)
+    if damage == "corrupt":
+        key, raw = images[-1]
+        images[-1] = (key, raw[:8] + bytes(len(raw) - 8))
+        digest = hashlib.sha256(images[-1][1]).hexdigest()
+        content["materials"][-1]["asset_sha256"] = digest
+        content["display"][-1].update(display_sha256=digest, source_sha256=digest)
+        preview["content_sha256"] = canonical_sha256(content)
+    with pytest.raises(ValueError):
+        render_candidate_board(preview, images)

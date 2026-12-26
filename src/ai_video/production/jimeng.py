@@ -20,7 +20,8 @@ from ai_video.production.jimeng_authored_prompt import (
 from ai_video.production.jimeng_contracts import (
     JIMENG_BROWSER_SECRET_ID, JIMENG_CLI_SECRET_ID, JIMENG_ORIGIN, JIMENG_PROVIDER,
     JimengCanvasSnapshot, JimengDispatchIntent, JimengMaterial, JimengProfile,
-    JimengSubmitNotDispatched, jimeng_ordered_bindings,
+    JimengSubmitNotDispatched, _ANY_MARKER, _kind, jimeng_marker_locations,
+    jimeng_egress_items, jimeng_meta_list, jimeng_ordered_bindings,
 )
 from ai_video.production.jimeng_cli import cli_video_params
 from ai_video.production.jimeng_models import (
@@ -31,7 +32,7 @@ from ai_video.production.jimeng_prompt import (
 )
 from ai_video.production.minimax_h3 import _consume_permit, _permit_is_valid
 from ai_video.production.paid_provider import (
-    JimengAcceptedEffectProof, PaidProviderEgressItem,
+    JimengAcceptedEffectProof,
     PaidProviderSubmitOutcome,
     validate_paid_provider_authorization,
 )
@@ -46,8 +47,6 @@ from ai_video.production.video import (
 from ai_video.production.video_contracts import VideoBindingCardinalityConstraint
 
 
-_MARKER = re.compile(r"\{\{(image|audio|video):([0-9]+)\}\}")
-_ANY_MARKER = re.compile(r"\{\{[^{}]*\}\}")
 _SAFE_EFFECT = re.compile(r"^[0-9a-f-]{36}:[0-9]{1,32}$")
 _SAFE_CLI_EFFECT = re.compile(r"^[0-9a-f-]{36}:cli$")
 _CLI_PROVEN_STATES = frozenset({"pending", "running", "succeeded", "failed"})
@@ -85,48 +84,6 @@ class JimengTransport(Protocol):
     def read_saved_canvas(self, *, profile: JimengProfile, resource_id: str) -> Mapping[str, object]: ...
 
     def download(self, *, url: str, sink: BinaryIO) -> tuple[int, str]: ...
-
-
-def _kind(binding) -> str:
-    return getattr(binding, "kind", "image")
-
-
-def jimeng_meta_list(prompt: str, bindings) -> list[dict[str, object]]:
-    """Preserve text and bind every explicit reference to its native index."""
-
-    kinds = tuple(_kind(x) for x in bindings)
-    pieces: list[dict[str, object]] = []
-    used: set[int] = set()
-    cursor = 0
-    for match in _MARKER.finditer(prompt):
-        if match.start() > cursor:
-            pieces.append({"type": 1, "text": prompt[cursor:match.start()]})
-        kind, number = match.group(1), int(match.group(2))
-        if number >= len(kinds) or kinds[number] != kind:
-            raise _error(ErrorCode.VIDEO_REQUEST_INVALID,
-                         "Jimeng reference marker does not match its native material index.")
-        pieces.append({"type": {"image": 2, "video": 3, "audio": 4}[kind],
-                       "material_idx": number})
-        used.add(number)
-        cursor = match.end()
-    if cursor < len(prompt):
-        pieces.append({"type": 1, "text": prompt[cursor:]})
-    if _ANY_MARKER.search("".join(x["text"] for x in pieces if x["type"] == 1)):
-        raise _error(ErrorCode.VIDEO_REQUEST_INVALID, "Jimeng prompt has an invalid reference marker.")
-    if used != set(range(len(bindings))):
-        raise _error(ErrorCode.VIDEO_REQUEST_INVALID,
-                     "Jimeng prompt must bind every material by an exact native index.")
-    return pieces
-
-
-def jimeng_marker_locations(request):
-    """Return all exact marker occurrences, after the adapter's own validation."""
-    bindings = jimeng_ordered_bindings(request)
-    jimeng_meta_list(request.prompt_text, bindings)
-    locations = [[] for _ in bindings]
-    for match in _MARKER.finditer(request.prompt_text):
-        locations[int(match.group(2))].append((match.group(), match.start()))
-    return locations
 
 
 def _validated_resource(resource: Mapping[str, object], intent: JimengDispatchIntent):
@@ -353,14 +310,7 @@ class JimengVideoProvider:
 
     def egress_items(self, request):
         self._validate_resolved(request)
-        raw = request.prompt_text.encode("utf-8")
-        items = [PaidProviderEgressItem(item_id="prompt", sha256=hashlib.sha256(raw).hexdigest(),
-            size_bytes=len(raw), mime_type="text/plain", purpose="prompt")]
-        for binding in jimeng_ordered_bindings(request):
-            items.append(PaidProviderEgressItem(item_id=binding.asset_id,
-                sha256=binding.asset_sha256, size_bytes=binding.size_bytes,
-                mime_type=binding.mime_type, purpose="reference"))
-        return tuple(items)
+        return jimeng_egress_items(request)
 
     def preview(self, request):
         egress_items = self.egress_items(request)
@@ -436,6 +386,60 @@ class JimengVideoProvider:
             raise _error(ErrorCode.VIDEO_PROVIDER_OUTCOME_UNKNOWN,
                          "Jimeng canvas save is unconfirmed; query the sealed task only.") from None
 
+    def _reference_bytes(self, index, item) -> bytes:
+        try:
+            payload = self._reference_resolver(item)
+        except Exception:
+            raise _error(ErrorCode.VIDEO_PROVIDER_FAILED,
+                         f"Jimeng materials[{index}] bytes are unavailable; nothing was uploaded.") from None
+        if (type(payload) is not bytes or not payload or len(payload) != item.size_bytes
+                or hashlib.sha256(payload).hexdigest() != item.asset_sha256):
+            raise _error(ErrorCode.VIDEO_PROVIDER_FAILED,
+                         f"Jimeng materials[{index}] bytes changed; nothing was uploaded.")
+        return payload
+
+    def _upload_references(self, bindings, paid_preview, authorization, permit, binding):
+        profile, transport = self._profile, self._transport
+        # Pin all bytes before the first transport call. Never reopen a mutable
+        # path between verification and upload, even for later audio/video.
+        payloads = tuple(self._reference_bytes(i, item) for i, item in enumerate(bindings))
+        if not _permit_is_valid(permit, binding):
+            raise _error(ErrorCode.PAID_PROVIDER_AUTHORIZATION_REQUIRED,
+                         "Jimeng submit permit changed during reference preparation.")
+
+        def check_target():
+            if (profile != self._profile or transport is not self._transport
+                    or paid_preview.secret_reference.reference_id != self.expected_secret_reference_id):
+                raise _error(ErrorCode.VIDEO_PROVIDER_FAILED,
+                             "Jimeng submission target changed; no generation was submitted.")
+
+        refs = []
+        for index, (item, payload) in enumerate(zip(bindings, payloads, strict=True)):
+            check_target()
+            try:
+                validate_paid_provider_authorization(paid_preview, authorization, now=self._now())
+            except AiVideoError:
+                raise _error(ErrorCode.VIDEO_PROVIDER_FAILED,
+                             "Jimeng authorization expired before upload; no generation was submitted.") from None
+            kind = _kind(item)
+            try:
+                storage_id = transport.upload(profile=profile, kind=kind,
+                    payload=payload, mime_type=item.mime_type)
+            except Exception:
+                raise _error(ErrorCode.VIDEO_PROVIDER_FAILED,
+                             "Jimeng reference upload did not complete; generation was not submitted.") from None
+            if not isinstance(storage_id, str) or not storage_id or len(storage_id) > 512:
+                raise _error(ErrorCode.VIDEO_PROVIDER_FAILED,
+                             "Jimeng reference upload returned no stable identity.")
+            refs.append(JimengMaterial(index=index, kind=kind,
+                asset_id=item.asset_id, asset_sha256=item.asset_sha256,
+                size_bytes=item.size_bytes,
+                duration_millis=getattr(item, "duration_millis", None),
+                storage_id=storage_id,
+                image_role=item.role if item.role in {"first_frame", "last_frame"} else None))
+        check_target()
+        return tuple(refs)
+
     def submit(self, request, video_preview, paid_preview, authorization, permit):
         if video_preview != self.preview(request):
             raise _error(ErrorCode.VIDEO_REQUEST_INVALID, "Jimeng preview mismatch.")
@@ -453,36 +457,21 @@ class JimengVideoProvider:
         if not self._is_cli_transport and not JIMENG_MODEL_SPECS[self._profile.model_id].browser_supported:
             raise _error(ErrorCode.VIDEO_CAPABILITY_UNSUPPORTED,
                          "Selected Jimeng model requires JimengCliTransport.")
-        refs = []
-        for index, item in enumerate(jimeng_ordered_bindings(request)):
-            try:
-                payload = self._reference_resolver(item)
-            except Exception:
-                raise _error(ErrorCode.VIDEO_REQUEST_INVALID, "Jimeng reference bytes are unavailable.") from None
-            if (not isinstance(payload, bytes) or len(payload) != item.size_bytes
-                    or hashlib.sha256(payload).hexdigest() != item.asset_sha256):
-                raise _error(ErrorCode.VIDEO_REQUEST_INVALID, "Jimeng reference bytes changed.")
-            kind = _kind(item)
-            try:
-                storage_id = self._transport.upload(profile=self._profile, kind=kind,
-                    payload=payload, mime_type=item.mime_type)
-            except Exception:
-                raise _error(ErrorCode.VIDEO_PROVIDER_FAILED,
-                             "Jimeng reference upload did not complete; generation was not submitted.") from None
-            if not isinstance(storage_id, str) or not storage_id or len(storage_id) > 512:
-                raise _error(ErrorCode.VIDEO_PROVIDER_FAILED,
-                             "Jimeng reference upload returned no stable identity.")
-            refs.append(JimengMaterial(index=index, kind=kind,
-                asset_id=item.asset_id, asset_sha256=item.asset_sha256,
-                size_bytes=item.size_bytes,
-                duration_millis=getattr(item, "duration_millis", None),
-                storage_id=storage_id,
-                image_role=item.role if item.role in {"first_frame", "last_frame"} else None))
-        materials = tuple(refs)
+        bindings = jimeng_ordered_bindings(request)
+        # Resolve and preview above cover both transports. Only storage IDs (and
+        # the CLI markers containing them) are unavailable before upload.
+        material_params = []
+        params = {"mode": self._profile.native_mode, "prompt": request.prompt_text,
+            "model_name": self._profile.model_id, "aspect_ratio": self._profile.aspect_ratio,
+            "resolution": self._profile.resolution,
+            "duration_ms": self._profile.duration_seconds * 1000,
+            "materials": material_params}
+        if not self._is_cli_transport and self._profile.input_mode == "multimodal":
+            params["meta_list"] = jimeng_meta_list(request.prompt_text, bindings)
+        materials = self._upload_references(bindings, paid_preview, authorization, permit, binding)
         if self._is_cli_transport:
             return self._submit_cli(request=request, paid_preview=paid_preview,
                 authorization=authorization, permit=permit, binding=binding, materials=materials)
-        material_params = []
         for entry in materials:
             if entry.kind == "image":
                 material_params.append({"type": 2, "image_uri": entry.storage_id,
@@ -492,13 +481,6 @@ class JimengVideoProvider:
                 material_params.append({"type": 4, "vid": entry.storage_id})
             else:
                 material_params.append({"type": 3, "role": 3, "vid": entry.storage_id})
-        params = {"mode": self._profile.native_mode, "prompt": request.prompt_text,
-            "model_name": self._profile.model_id, "aspect_ratio": self._profile.aspect_ratio,
-            "resolution": self._profile.resolution,
-            "duration_ms": self._profile.duration_seconds * 1000,
-            "materials": material_params}
-        if self._profile.input_mode == "multimodal":
-            params["meta_list"] = jimeng_meta_list(request.prompt_text, jimeng_ordered_bindings(request))
         params_hash = canonical_sha256(params)
         try:
             validate_paid_provider_authorization(paid_preview, authorization, now=self._now())
@@ -823,4 +805,4 @@ class JimengVideoProvider:
             fetched_at=self._now())
 
 
-__all__ = ["JimengProfile", "JimengVideoProvider", "JimengTransport", "jimeng_meta_list"]
+__all__ = ["JimengProfile", "JimengVideoProvider", "JimengTransport", "jimeng_meta_list", "jimeng_marker_locations"]

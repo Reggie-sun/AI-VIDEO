@@ -193,3 +193,63 @@ selected capability 直接投影现有 variant，不维护第二张能力表；s
 .venv/bin/python -B -m scripts.jimeng_reference_replay --format html
 .venv/bin/python -m pytest -q tests/test_jimeng_reference_preview.py tests/test_jimeng_unapproved_candidate.py
 ```
+
+## 即梦剧情参考图的封存核对
+
+首批只覆盖显式选择的 Canvas 剧情镜头、即梦多图模式及静态图。保留旧版读取与原有资格限制。
+在该镜头的导演行声明 `preview_contract: user-preview-approval/2`。作者入口把项目、镜头和规则独立
+封存为 `required-preview-contract/1`，后继修订继续保留。改名、移除声明、切换旧审批或转到另一模型
+不能让受控镜头继续执行。拆分出的子镜若不能精确重建原有证据则停。停用时停止新增声明，已声明的
+范围仍然核对。未选路线、混排媒体和缺少身份归属时不能用该入口签认。
+
+1. 先按原作者入口登记，调用 `CanvasProductionService.reference_preview(limits=...)` 或
+   `JimengRuntime.reference_preview()`。用 `display_snapshots(project, preview)` 获取核验后的
+   原图字节，`scripts.jimeng_replay_board.render_candidate_board(preview, displayed)` 离线展示。
+   操作端 `scripts.canvas_production` 也支持 `reference_preview` 返回 JSON、`reference_board`
+   在标准输出返回 HTML，使用原有运行配置和 limits。Console 只查看已存在的镜头和请求，
+   不创建候选、审批或执行。创作栏的登记图和请求栏的原生槽位不能互相推断。
+2. 补充图放在导演行的 `preview_context` 数组。每项均需 `asset_id, sha256, stage, purpose, position`。
+   `preparation` 允许与提交图共用原图，`review_only` 和 `not_selected` 不能与提交内容重合。
+   无此项时上下文未核。职责和动作阶段来自作者的锚点和事件。已知穿帮应由导演先修正。
+3. 用户明确认可后才可调用 `preview_approval.approval_from_preview(preview, displayed=..., user_quote=...)`。
+   同一次展示的完整有序原图和用户原话都不可缺。不要重读可变文件充作当时所见，也不要代填认可。
+   返回值放入原 `direction.preview_approvals`，按 `preview_approval_authoring_input` 的摘要填写
+   `generation.generation_intent.reference_planning.preview_approval.approval_hash`。使用原 `revise`
+   入口并按当前完整意图更新 QA 文案映射。这个步骤会更新项目和完整执行身份。仅加入认可引用不改变
+   镜头创作版本与上游预览内容。最后一份测试演练见 `tests/test_jimeng_preview_content.py`。
+4. 正式准备重编并逐项比较。内容摘要包括分镜单元、镜头版本、意图、归属和职责、展示清单、
+   模型和配置版本、编译器、有效参数、完整正文与标记。此成稿路径没有模板。报价、签名链接、
+   回执、认可原话和下游摘要不在内容摘要里。审批证据本身仍绑定原话。路径只用 Registry 的相对原图路径。
+5. 唯一写入器保存后重开请求与决策。授权前核对本次尝试、模型、目的地、金额、币种和外发清单，
+   锁内重开并验证资格、预算、时效及一次性许可。两种传输都先完整核验素材，再上传同一批不可变字节。
+   上传后才产生的存储标识和 CLI 标记仍由适配器核对。按原有已知无效果或未知结果分支处理失败。
+6. `JimengRuntime.compare_dispatch(attempt_id=...)` 用已保存的严格单元、请求、付费预览、
+   派发与回执只读比对，未提交或无结果保持未核。正式读取器拒绝损坏的项目时，先按原机制恢复。
+   认可、派发、取回、逐镜审查和有声连片结论各自独立。离线检查不授予线上资格。
+
+## 显式选版与制图来源
+
+有限试点只使用已登记的独立单图，通过 Canvas 作者输入和原 Registry 提交。每条 `ReferenceEdition`
+固定系列、条目、版本、类型、来源、发布人、时间以及 `form/view/asset_id/sha256` 成员。人物和场景
+条目 ID 对应原角色与场景，风格只作明确的制作选择。生成候选不会自动发布。发布和派生用各自的
+`.create(...).model_dump(mode="json")` 追加到 `direction.reference_editions`。派生记录
+`ReferenceDerivation` 须有直接父图、用途、子图及已封存制作步骤的 authoring input 引用。
+不从文件名猜父图，不把前镜末帧视作人物基准。
+
+导演行的 `reference_choices` 按顺序指定 `series_id, entry_id, version, edition_hash, form, view, purpose`。
+作者入口解析出绑定正式镜头修订的 `ReferenceChoice`。未知形态、缺图和串用独立人物均停止。
+正式请求必须直接使用所选图或有可验证的制图祖先关系。角色义务仍走原规划与豁免检查。
+跨项目只通过 `import_reference_edition` 验证源项目已发布清单和每张目标登记图，再由目标项目明确登记。
+
+操作端原有 `--data` 和 `--project-root` 配合以下只读动作。查询无需外部运行配置。
+
+|动作|输入与结果|
+|---|---|
+|`reference_catalog`|按当前已锁版本重建记录与选择，无持久化索引|
+|`reference_original`|按清单摘要、形态和视角核验后向文件输出原图字节|
+|`reference_usage`|按素材或系列与条目查镜头，可限定版本、用途、是否包括下游|
+|`compare_references`|给出 `shot_id` 和新 `choices`，比较版本、派生图、共享及下游镜头与重审范围|
+
+用户明确选择后才经原 `revise` 修改目标导演行。发布本身不改变镜头。选择摘要只加入视觉投影，
+实际失效与重建仍由依赖图决定。历史版本和已登记成员继续保留，不自动升级其他镜头。
+[固定样本及停止条件](asset-layer-pilot-evidence.md)和[迁移记录](asset-layer-migration.md)列明证据范围。

@@ -1,0 +1,140 @@
+"""Read-only Shot and request references. Project selected fields, never runtime objects."""
+
+from hashlib import sha256
+
+from ai_video.errors import AiVideoError
+from ai_video.production._generation_feedback_reader import load_generation_execution_binding
+from ai_video.production.video_reference_controls import video_reference_control_report
+
+
+def authored_references(shot, loaded, media_for):
+    """Retain every role and owner, including multiple duties for the same bytes."""
+    sources = [
+        ("character", c, c.character_id, "character_reference", c.reference_asset_ids)
+        for c in getattr(loaded, "characters", ()) if c.character_id in getattr(shot, "character_ids", ())
+    ] + [
+        ("scene", s, s.scene_id, "scene_reference", s.visual_reference_asset_ids)
+        for s in getattr(loaded, "scenes", ()) if s.scene_id == getattr(shot, "scene_id", None)
+    ] + [
+        ("shot", shot, shot.shot_id, r.role, r.asset_ids)
+        for r in getattr(shot, "required_asset_roles", ())
+    ]
+    assets = {a.asset_id: a for a in getattr(loaded.registry, "assets", ())}
+    references = []
+    for kind, owner, source_id, role, asset_ids in sources:
+        for asset_id in asset_ids:
+            asset = assets.get(asset_id)
+            references.append({
+                "source_kind": kind, "source_id": source_id, "role": role,
+                "source_revision": getattr(owner, "revision", None),
+                "source_name": getattr(owner, "name", None),
+                "asset_id": asset_id, "binding_status": "authored",
+                "asset_sha256": getattr(asset, "sha256", None),
+                "size_bytes": getattr(asset, "size_bytes", None),
+                "media": media_for(loaded, asset),
+            })
+    return references
+
+
+def _preview_evidence(project, requirement, request, media_for):
+    """Verify the active v2 record without projecting paths, private text or proof payloads."""
+    from ai_video.production.jimeng_preview_content import is_strict, preview_content
+    from ai_video.production.reference_authoring import require_reference_authoring
+
+    if requirement is None or not getattr(getattr(project, "manifest", None), "active_project", None):
+        return {}
+    try:
+        if not is_strict(project, requirement.target_shot.shot_id):
+            return {}
+        require_reference_authoring(requirement, project=project,
+                                    commercial_binding=request.commercial_binding, resolved_request=request)
+        content = preview_content(project=project, requirement=requirement, request=request)
+    except (AiVideoError, OSError, ValueError, StopIteration):
+        return {}
+    assets = {asset.asset_id: asset for asset in project.registry.assets}
+    supplemental = []
+    for item in content["authored"]["context"].get("preview_context") or ():
+        asset = assets.get(item["asset_id"])
+        if not asset or asset.sha256 != item["sha256"]:
+            return {}
+        supplemental.append({
+            "source_kind": item["stage"], "source_id": content["shot_id"],
+            "asset_id": asset.asset_id, "asset_sha256": asset.sha256, "size_bytes": asset.size_bytes,
+            "role": item["purpose"], "position": item["position"], "media": media_for(project, asset),
+        })
+    return {"approval_evidence": "sealed_v2", "template": content["provider"]["template"],
+            "supplemental_references": supplemental}
+
+
+def _controls(request, state, root, strict_project, media_for):
+    """A historical receipt may lack its execution evidence. Never infer a role from a name."""
+    if not (request.provider_name == "jimeng" and request.mode.value == "reference_to_video"
+            and request.commercial_binding is None):
+        return None, {}
+    requirement = None
+    if pointer := getattr(state, "execution_binding", None):
+        try:
+            binding = load_generation_execution_binding(root, pointer)
+            if binding.compiled_request == request:
+                requirement = binding.projection.requirement
+        except (AiVideoError, ValueError):
+            # Retain the strict request itself, with author data explicitly unknown.
+            pass
+    try:
+        report = video_reference_control_report(request=request, requirement=requirement)
+    except (AiVideoError, ValueError):
+        return None, {}
+    planning = report["reference_planning"]
+    info = {"scope": "jimeng_multimodal", "mixed_media": bool(request.media_bindings)}
+    if isinstance(planning, dict) and requirement is not None:
+        intent = requirement.generation_intent.reference_planning
+        needs = planning["needs"]
+        selected = {s["need_id"]: s["asset_id"] for s in planning["selected_inputs"]}
+        info.update(
+            unit_id=intent.director_coverage.unit_id if intent and intent.director_coverage else None,
+            identity_waivers=[{"character_id": w.character_id, "reason": w.reason} for w in intent.identity_waivers] if intent else [],
+            needs=[{**n, "asset_id": selected.get(n["need_id"])} for n in needs],
+            events=[e.model_dump(mode="json", include={
+                "event_id", "visual_state", "phase", "at_seconds", "control", "priority",
+            }) for e in intent.events] if intent else [],
+            gaps=planning["missing_references"],
+        )
+    info.update(_preview_evidence(strict_project, requirement, request, media_for))
+    return report["references"], info
+
+
+def request_references(*, request, state, root, selected, media_for, strict_project=None):
+    """Read bytes only from the selected registry, matching the sealed binding identity."""
+    native, details = _controls(request, state, root, strict_project, media_for)
+    if native is None:
+        # Legacy / unsupported modes keep their receipt order, without claiming native indices.
+        native = [dict(kind=getattr(item, "kind", "image"), role=item.role,
+                       asset_id=item.asset_id, asset_sha256=getattr(item, "asset_sha256", None),
+                       mime_type=item.mime_type,
+                       size_bytes=getattr(item, "size_bytes", None))
+                  for item in (*request.image_bindings, *getattr(request, "media_bindings", ()))]
+    assets = {a.asset_id: a for a in getattr(getattr(selected, "registry", None), "assets", ())}
+    rows = []
+    for binding in native:
+        item = {key: binding[key] for key in (
+            "asset_id", "asset_sha256", "role", "kind", "mime_type", "size_bytes",
+            "native_index", "native_path", "native_role", "markers",
+        ) if key in binding}
+        if "semantic_evidence" in binding:
+            item["semantic_evidence"] = [
+                {key: e.get(key) for key in ("role", "canonical_owner_id", "canonical_owner_content_hash")}
+                for e in binding["semantic_evidence"]]
+        asset = assets.get(item["asset_id"])
+        if (asset is not None and asset.sha256 == item["asset_sha256"]
+                and asset.mime_type == item["mime_type"] and item["size_bytes"] in (None, asset.size_bytes)):
+            item["media"] = media_for(selected, asset)
+        rows.append(item)
+    details.update(prompt_sha256=sha256(request.prompt_text.encode()).hexdigest(),
+                   seed=getattr(request, "effective_seed", None),
+                   compiler_id=getattr(request, "adapter_compiler_id", None),
+                   compiler_version=getattr(request, "adapter_compiler_version", None))
+    return {
+        "input_bindings": rows, "input_bindings_truncated": False,
+        "first_frame_media": next((r.get("media") for r in rows if r["role"] == "first_frame"), None),
+        "reference_controls": details,
+    }

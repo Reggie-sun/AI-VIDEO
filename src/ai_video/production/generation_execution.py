@@ -492,6 +492,9 @@ class GenerationDecisionExecutionBinding(StrictModel):
         """Bind a self-consistent decision to the currently loaded source bytes."""
 
         self._validate_seedance_admission(project)
+        if not (preparing_voice or selection_only):
+            from .jimeng_preview_content import require_persisted_preview
+            require_persisted_preview(project, self, self.compiled_request)
         if self.continuity_routing is not None:
             from ai_video.production._sequence_source import require_sequence_source
             require_sequence_source(loaded=project, routing=self.continuity_routing,

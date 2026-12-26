@@ -50,18 +50,9 @@ class CanvasSourceRevision(StrictModel):
 
 
 def _previous_director(previous, *, required=True):
-    from ai_video.production.authoring_input import PREFIX, reopen_authoring_input
+    from ai_video.production.authoring_input import reopen_canvas_direction
 
-    source = next((s for s in previous.project.source_provenance
-                   if s.reference == "canvas-director-data"), None)
-    reference = next((s for s in previous.project.source_provenance
-        if source is not None and s.reference.startswith(PREFIX)
-        and s.content_hash == source.content_hash), None)
-    if reference is None:
-        if not required:
-            return None
-        raise ValueError("source revision requires canonical baseline director input")
-    return reopen_authoring_input(previous.root, reference)
+    return reopen_canvas_direction(previous, required=required)
 
 
 def _prompt_parts(unit):
@@ -82,6 +73,11 @@ def _effective_prompt(row):
     if result["preserved_source_expression"] is None and intent is not None:
         from ai_video.production.video_requirement import GenerationIntent
         result["generation_intent"] = GenerationIntent.model_validate(intent).model_dump(mode="json")
+        from ai_video.production.jimeng_preview_content import CONTRACT
+        if row.get("preview_contract") == CONTRACT:
+            planning = result["generation_intent"].get("reference_planning")
+            if planning is not None:
+                planning.pop("preview_approval", None)
     return result
 
 

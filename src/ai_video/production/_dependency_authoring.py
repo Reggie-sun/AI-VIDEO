@@ -48,6 +48,7 @@ def _invalid(message: str) -> AiVideoError:
 def shot_projection_fingerprints(
     shot: Shot,
 ) -> dict[DependencySemanticRole, str]:
+    choices = tuple(s.content_hash for s in shot.source_provenance if s.reference == "canvas-reference-choices/1")
     return {
         DependencySemanticRole.VOICE: fingerprint_value(
             "ai-video-shot-voice/1",
@@ -60,6 +61,7 @@ def shot_projection_fingerprints(
         DependencySemanticRole.VISUAL: fingerprint_value(
             "ai-video-shot-visual/1",
             {
+                **({"reference_choices": choices} if choices else {}),
                 "intent": shot.intent,
                 "character_ids": shot.character_ids,
                 "continuity_constraints": shot.continuity_constraints,

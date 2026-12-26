@@ -5,6 +5,7 @@ from pathlib import Path
 from ai_video.errors import AiVideoError, ErrorCode
 from ai_video.canvas_assets import prepare_canvas_png_assets
 from ai_video.canvas_authoring import input_hash
+from ai_video.canvas_planning import preserved_canvas_role
 from ai_video.canvas_production import CanvasProductionService
 from ai_video.canvas_source_expression import adapted_canvas_prompt
 from ai_video.canvas_subject import subject_material_references
@@ -95,15 +96,12 @@ def prepare_canvas_project_data(*, inspection, definition, data_root, ffprobe_ex
                 aid = (imported_videos if is_video else imported).get((node["id"], resource))
                 if aid is None:
                     raise _source_error(unit, "images", "Missing local bytes for an original reference material")
+                role = preserved_canvas_role(roles.get(aid), is_video=is_video)
                 if is_video:
                     selected = [r for r in generation.get("references", []) if r.get("asset_id") == aid]
-                    if len(selected) != 1 or selected[0].get("role") != "existing_video":
+                    if len(selected) != 1 or role is None:
                         raise _source_error(unit, "generation.references",
                             "A source video must be selected exactly once with the existing_video role")
-                    role = "video_reference"
-                else:
-                    role = {"character_reference": "identity", "scene_reference": "scene",
-                            "approved_keyframe": "first_frame", "terminal_frame": "last_frame"}.get(roles.get(aid))
                 if role is None or (node["type"] == "subject" and role != "identity"):
                     raise _source_error(unit, "generation.references", "Reference responsibility must be explicit and retain subject identity")
                 values.append({"asset_id": aid, "asset_sha256": assets[aid].sha256, "role": role})
@@ -174,10 +172,8 @@ def open_canvas_project(*, inspection, definition, data_root, committer, resume=
         packet = CanvasProductionService.from_inspection(inspection=inspection,
             committer=committer, direction=definition["direction"]).packet
         source = next(s for s in loaded.project.source_provenance if s.reference == "canvas-director-data")
-        from ai_video.production.authoring_input import PREFIX, reopen_authoring_input
-        reference = next(s for s in loaded.project.source_provenance if s.reference.startswith(PREFIX)
-            and s.content_hash == source.content_hash)
-        stored = reopen_authoring_input(loaded.root, reference)
+        from ai_video.production.authoring_input import reopen_canvas_direction
+        stored = reopen_canvas_direction(loaded)
         if (input_hash(stored) != source.content_hash or stored["packet"] != packet
                 or definition["direction"]["project_id"] != loaded.project.project_id):
             raise ValueError("resumed canvas project differs from the inspected source selection")

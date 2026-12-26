@@ -5,6 +5,18 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 import { classifyPlaybackFailure, keepOneAudio } from "../src/library-preview.js";
+import { splitLibraryWorkspaces, libraryWorkspaceBatch } from "../src/library-load-contract.js";
+
+test("P0 records stay out of ordinary browsing even when newest, but remain explicitly accessible", () => {
+  const history = { workspace: "ordinary/project.yaml", history_kind: "p0_qualification", latest_video_attempt_at: "2026-12-31T12:00:00Z" };
+  const current = { workspace: "p0-history/project.yaml" };
+  const original = [history, current];
+  const catalog = splitLibraryWorkspaces(original);
+  assert.deepEqual(catalog, { workspaces: [current], history: [history] });
+  assert.deepEqual(libraryWorkspaceBatch(catalog.workspaces, 6, new Set()), [current]);
+  assert.deepEqual(original, [history, current]);
+});
+
 
 test("playback failures distinguish missing bytes, decode support, network and abort", async () => {
   const signal = new AbortController().signal;

@@ -38,6 +38,17 @@ _ROUTER_ROLES = {
 }
 
 
+def preserved_canvas_role(role: str | None, *, is_video: bool) -> str | None:
+    """Map an imported tray selection without admitting predecessor evidence."""
+    if role == "terminal_frame":  # Legacy source key only. Keep the director row intact.
+        role = AssetRole.LAST_FRAME
+    allowed = (AssetRole.EXISTING_VIDEO,) if is_video else (
+        AssetRole.CHARACTER_REFERENCE, AssetRole.SCENE_REFERENCE,
+        AssetRole.APPROVED_KEYFRAME, AssetRole.LAST_FRAME,
+    )
+    return _ROLES[role].value if role in allowed else None
+
+
 def canvas_feedback_context(*, loaded, row, policy, execution_stack=None, handoff_preparer=None):
     """No identity/hash/receipt fields belong in per-story director input.
 

@@ -9,6 +9,10 @@ was spoken, judge the preview or replace the user's normal-speed review.
 from __future__ import annotations
 
 import re
+from copy import deepcopy
+from hashlib import sha256
+
+from ai_video.production.hashing import canonical_sha256
 
 KIND = "user-preview-approval/1"
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -21,9 +25,12 @@ class PreviewApprovalError(ValueError):
 
 
 def validate_preview_approval(payload) -> None:
-    if (not isinstance(payload, dict) or not _FIELDS <= set(payload) <= _FIELDS | {"identity_waivers"}
-            or payload["kind"] != KIND):
-        raise PreviewApprovalError("preview approval must use the exact user-preview-approval/1 fields")
+    from ai_video.production.jimeng_preview_content import CONTRACT
+    strict = isinstance(payload, dict) and payload.get("kind") == CONTRACT
+    fields = _FIELDS | {"unit_previews"} if strict else _FIELDS
+    if (not isinstance(payload, dict) or not fields <= set(payload) <= fields | {"identity_waivers"}
+            or not strict and payload["kind"] != KIND):
+        raise PreviewApprovalError("preview approval must use the exact user-preview-approval/1 or /2 fields")
     if not isinstance(payload["coverage_hash"], str) or not _SHA256.fullmatch(payload["coverage_hash"]):
         raise PreviewApprovalError("coverage_hash must bind exact Director coverage")
     units = payload["unit_ids"]
@@ -48,6 +55,83 @@ def validate_preview_approval(payload) -> None:
     if not isinstance(quote, str) or not quote.strip():
         raise PreviewApprovalError("user_quote must be the user's exact approval words")
 
+    if strict:
+        try:
+            previews = payload["unit_previews"]
+            if (not isinstance(previews, list) or len(previews) != len(units)
+                    or [p["content"]["coverage"]["unit_id"] for p in previews] != units
+                    or any(p["content"]["coverage"]["coverage_hash"] != payload["coverage_hash"]
+                           for p in previews)
+                    or [row for p in previews for row in _artifacts(p)] != artifacts
+                    or _waivers(previews) != waivers):
+                raise PreviewApprovalError("preview /2 unit or displayed media mismatch")
+        except (KeyError, TypeError, AttributeError, IndexError) as exc:
+            raise PreviewApprovalError("invalid preview /2 unit") from exc
+
+
+def _waivers(previews):
+    return list(dict.fromkeys(w["character_id"] for p in previews
+        for w in p["content"]["authored"]["intent"]["reference_planning"].get("identity_waivers", ())))
+
+
+def _artifacts(preview):
+    from ai_video.production.jimeng_preview_content import CONTENT_KIND
+
+    content = preview["content"]
+    if (set(preview) != {"content", "content_sha256"} or preview["content_sha256"] != canonical_sha256(content)
+            or set(content) != {"kind", "project_id", "shot_id", "shot_revision", "coverage", "authored",
+                                "display", "materials", "provider", "prompt", "prompt_sha256"}
+            or content["kind"] != CONTENT_KIND or not content["materials"]
+            or len(content["display"]) < len(content["materials"])
+            or sha256(content["prompt"].encode()).hexdigest() != content["prompt_sha256"]
+            or "preview_approval" in content["authored"]["intent"]["reference_planning"]):
+        raise PreviewApprovalError("preview /2 content digest or contract mismatch")
+    additional = content["authored"]["context"].get("preview_context") or []
+    if len(content["display"]) != len(content["materials"]) + len(additional):
+        raise PreviewApprovalError("preview /2 display length mismatch")
+    artifacts = []
+    for index, item in enumerate(content["display"]):
+        if item["source_sha256"] != item["display_sha256"]:
+            raise PreviewApprovalError(f"preview /2 image mismatch at display[{index}]")
+        if index < len(content["materials"]):
+            binding = content["materials"][index]
+            if (binding["native_index"] != index or binding["asset_id"] != item["asset_id"]
+                    or binding["asset_sha256"] != item["source_sha256"]
+                    or binding["native_role"] != item["role"]):
+                raise PreviewApprovalError(f"preview /2 input mismatch at materials[{index}]")
+        else:
+            context = additional[index - len(content["materials"])]
+            if (context["stage"] != item["role"] or context["asset_id"] != item["asset_id"]
+                    or context["sha256"] != item["source_sha256"]):
+                raise PreviewApprovalError(f"preview /2 supplemental image mismatch at display[{index}]")
+        artifacts.append({"path": item["path"], "sha256": item["display_sha256"], "role": item["role"]})
+    return artifacts
+
+
+def validated_display_artifacts(preview, displayed):
+    """Check rendered bytes in native and supplementary order without recording approval."""
+    artifacts = _artifacts(preview)
+    content = preview["content"]
+    observed = [(key, sha256(data).hexdigest()) for key, data in displayed]
+    if observed != [(r["asset_id"], r["display_sha256"]) for r in content["display"]]:
+        raise PreviewApprovalError("missing, reordered or changed display bytes")
+    return artifacts
+
+
+def approval_from_preview(preview, *, displayed, user_quote):
+    """Explicit author input only. The view supplies every successfully displayed original in order."""
+    from ai_video.production.jimeng_preview_content import CONTRACT
+
+    preview = deepcopy(preview)
+    artifacts = validated_display_artifacts(preview, displayed)
+    content = preview["content"]
+    coverage = content["coverage"]
+    payload = {"kind": CONTRACT, "coverage_hash": coverage["coverage_hash"],
+               "unit_ids": [coverage["unit_id"]], "unit_previews": [preview],
+               "preview_artifacts": artifacts, "identity_waivers": _waivers([preview]), "user_quote": user_quote}
+    validate_preview_approval(payload)
+    return payload
+
 
 def preview_approval_authoring_input(payload):
     """Validate and return (approval_hash, sealable artifact) for an authoring owner."""
@@ -64,4 +148,4 @@ def preview_approval_authoring_input(payload):
     return reference.content_hash, PreparedArtifact(Path(reference.reference), data, hashlib.sha256(data).hexdigest())
 
 
-__all__ = ["KIND", "PreviewApprovalError", "preview_approval_authoring_input", "validate_preview_approval"]
+__all__ = ["KIND", "approval_from_preview", "validated_display_artifacts", "PreviewApprovalError", "preview_approval_authoring_input", "validate_preview_approval"]

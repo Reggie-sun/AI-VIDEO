@@ -375,6 +375,68 @@ def test_reference_index_mismatch_fails_before_any_effect(prompt):
     assert exc.value.code is ErrorCode.VIDEO_REQUEST_INVALID
 
 
+@pytest.mark.parametrize("fault", ["same_length", "truncated", "missing", "mutable"])
+def test_last_material_failure_does_not_upload_earlier_materials(fault):
+    provider, request, preview, paid, auth, permit, browser, committer, raw = setup()
+    if fault == "missing":
+        del raw["video-a"]
+    elif fault == "mutable":
+        raw["video-a"] = bytearray(raw["video-a"])
+    elif fault == "truncated":
+        raw["video-a"] = raw["video-a"][:-1]
+    else:
+        raw["video-a"] = b"wrong bytes"
+    with pytest.raises(AiVideoError) as exc:
+        provider.submit(request, preview, paid, auth, permit)
+    assert browser.uploads == [] and browser.calls == 0
+    assert committer.dispatch is committer.canvas is None
+    assert exc.value.code is ErrorCode.VIDEO_PROVIDER_FAILED
+    assert exc.value.retryable is False and "materials[2]" in exc.value.user_message
+
+
+def test_mixed_references_resolve_once_then_upload_only_verified_bytes(tmp_path):
+    provider, request, preview, paid, auth, permit, browser, committer, raw = setup()
+    for name, payload in raw.items():
+        (tmp_path / name).write_bytes(payload)
+    reads = []
+
+    def resolve(item):
+        reads.append(item.asset_id)
+        return (tmp_path / item.asset_id).read_bytes()
+
+    provider._reference_resolver = resolve
+    # Replace the last file after the first upload. Its original bytes must already be pinned.
+    browser.on_upload = lambda: (tmp_path / "video-a").write_bytes(b"wrong bytes")
+    provider.submit(request, preview, paid, auth, permit)
+    assert reads == ["image-a", "audio-a", "video-a"]
+    assert [payload for _, payload, _ in browser.uploads] == [raw[name] for name in reads]
+    assert all(type(payload) is bytes for _, payload, _ in browser.uploads)
+    assert dispatch_matches_request(committer.dispatch, request)
+
+
+@pytest.mark.parametrize("change", ["authorization", "profile", "permit", "transport"])
+def test_input_or_authority_drift_during_preflight_stops_before_upload(change):
+    provider, request, preview, paid, auth, permit, browser, committer, raw = setup()
+
+    def resolve(item):
+        if item.asset_id == "video-a":
+            if change == "authorization":
+                provider._now = lambda: auth.expires_at
+            elif change == "profile":
+                provider._profile = provider._profile.model_copy(update={"duration_seconds": 4})
+            elif change == "transport":
+                browser.transport_kind = "cli"
+            else:
+                permit._durability_validator = lambda: False
+        return raw[item.asset_id]
+
+    provider._reference_resolver = resolve
+    with pytest.raises(AiVideoError):
+        provider.submit(request, preview, paid, auth, permit)
+    assert browser.uploads == [] and browser.calls == 0
+    assert committer.dispatch is committer.canvas is None
+
+
 def test_response_loss_preserves_dispatch_and_refuses_repeat():
     provider, request, preview, paid, auth, permit, browser, committer, _ = setup()
     browser.fail_after_admit = True
@@ -406,7 +468,7 @@ def test_authorization_expiring_during_upload_blocks_native_submit():
     with pytest.raises(AiVideoError) as exc:
         provider.submit(request, preview, paid, auth, permit)
     assert exc.value.code is ErrorCode.VIDEO_PROVIDER_FAILED
-    assert browser.calls == 0
+    assert len(browser.uploads) == 1 and browser.calls == 0
 
 
 def test_authorization_expiring_at_admission_keeps_unknown_without_dispatch():

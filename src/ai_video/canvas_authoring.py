@@ -84,7 +84,7 @@ def author_canvas_project(*, packet, direction, registry=None, asset_artifacts=(
     packet, direction = deepcopy(packet), deepcopy(direction)
     allowed = {"project_id", "title", "language", "brief", "story", "characters", "scenes",
                "storyboard", "shots", "delivery_profile", "composition_order", "cut_requirements",
-               "director_coverages", "preview_approvals"}
+               "director_coverages", "preview_approvals", "reference_editions"}
     if set(direction) - allowed:
         raise ValueError("unknown director input fields")
     if packet.get("authority") != "development_preparation_only_not_production_state":
@@ -112,8 +112,26 @@ def author_canvas_project(*, packet, direction, registry=None, asset_artifacts=(
     # Shot's reference_planning.director_coverage can bind its exact bytes.
     from ai_video.production.reference_authoring import director_coverage_authoring_input
     from ai_video.production.preview_approval import preview_approval_authoring_input
+    from ai_video.production.jimeng_preview_content import CONTRACT, is_strict, scope
+    strict_artifacts = []
+    from ai_video.production.authoring_input import reopen_canvas_direction
+    prior_direction = reopen_canvas_direction(previous, required=False) if previous else None
+    prior_strict = {r["occurrence_id"] for r in prior_direction["direction"]["shots"]
+                    if r.get("preview_contract") == CONTRACT} if prior_direction else set()
+    for row in rows:
+        shot_id = row["shot"]["shot_id"]
+        if "preview_contract" in row:
+            if row["preview_contract"] != CONTRACT:
+                raise ValueError("unknown required preview contract")
+            policy = scope(pid, shot_id)
+            payload = authoring_input_payload(policy)
+            strict_artifacts.append(PreparedArtifact(Path(authoring_input_reference(policy).reference),
+                                                     payload, hashlib.sha256(payload).hexdigest()))
+        elif row["occurrence_id"] in prior_strict or previous is not None and is_strict(previous, shot_id):
+            raise ValueError("cannot remove the required preview contract")
     # The user's preview approval is sealed the same way so reference_planning.preview_approval binds it.
     coverage_artifacts = tuple({a.relative_path: a for a in (
+        *strict_artifacts,
         *(director_coverage_authoring_input(coverage)[1] for coverage in direction.get("director_coverages", ())),
         *(preview_approval_authoring_input(approval)[1] for approval in direction.get("preview_approvals", ())))}.values())
     asset_artifacts = (*asset_artifacts, *(a for a in coverage_artifacts if a.relative_path not in
@@ -152,6 +170,10 @@ def author_canvas_project(*, packet, direction, registry=None, asset_artifacts=(
         local_hash = input_hash({"type": model.__name__, "data": data, "source": source_unit})
         local_provenance = (SourceReference(kind="user_input", reference=f"canvas-authoring:{name}",
             content_hash=local_hash),)
+        if model is Shot and source_unit["decisions"].get("reference_choices"):
+            from ai_video.production.reference_editions import CHOICES, choice_hash
+            local_provenance += (SourceReference(kind="user_input", reference=CHOICES,
+                content_hash=choice_hash(source_unit["decisions"]["reference_choices"])),)
         prior = previous_models.get(f"{pid}-{name}")
         if prior is not None and local_provenance[0] in prior.source_provenance:
             # P5 rewrites Storyboard beat membership while preserving its
@@ -201,7 +223,7 @@ def author_canvas_project(*, packet, direction, registry=None, asset_artifacts=(
     for index, (unit, row) in enumerate(zip(units, rows, strict=True)):
         if set(row) - {"occurrence_id", "shot", "adaptation_reason", "source_dialogue",
                        "generation", "composition", "boundary", "reference_replacements", "state_reference",
-                       "source_revision", "visual_style"}:
+                       "source_revision", "visual_style", "preview_contract", "preview_context", "reference_choices"}:
             raise ValueError("unknown Shot director fields")
         from ai_video.canvas_source_revision import require_canvas_source_revision
         from ai_video.canvas_visual_style import require_canvas_visual_style
@@ -255,9 +277,27 @@ def author_canvas_project(*, packet, direction, registry=None, asset_artifacts=(
             "adapted": adapted, "reason": reason,
             "diff": "\n".join(difflib.unified_diff(original.splitlines(), adapted.splitlines(),
                         fromfile="source", tofile="authored", lineterm=""))})
+        decisions = deepcopy({k: v for k, v in row.items() if k != "shot"})
+        if row.get("preview_contract") == CONTRACT:
+            # The sealed direction and execution intent still include the approval.
+            # Adding that reference alone must not manufacture another Shot revision.
+            planning = decisions.get("generation", {}).get("generation_intent", {}).get("reference_planning")
+            if isinstance(planning, dict):
+                planning.pop("preview_approval", None)
         _, reference = creative(Shot, row["shot"], f"shots/{_safe_id(row['shot']['shot_id'])}",
-            {"unit": unit, "decisions": {k: v for k, v in row.items() if k != "shot"}})
+            {"unit": unit, "decisions": decisions})
         shots.append(reference)
+    if ("reference_editions" in direction or any("reference_choices" in r for r in rows)
+            or previous is not None and any(s.reference == "canvas-reference-choices/1"
+                for shot in previous.shots for s in shot.source_provenance)
+            or previous is not None and any(s.reference == "canvas-reference-editions/1"
+                for s in previous.project.source_provenance)):
+        from ai_video.canvas_reference_editions import prepare_edition_evidence
+        extra = prepare_edition_evidence(direction, registry, previous, shots, asset_artifacts)
+        asset_artifacts = (*asset_artifacts, *extra)
+        provenance += (*prepared_authoring_input_references(extra),
+            SourceReference(kind="user_input", reference="canvas-reference-editions/1",
+                content_hash=input_hash({"records": direction.get("reference_editions", [])})))
     profile = _delivery_profile(packet, direction)
     project = seal_artifact(ProductionProject(artifact_id=f"{pid}-project",
         revision=previous.project.revision + 1 if previous else 1,

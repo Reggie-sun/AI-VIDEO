@@ -45,6 +45,7 @@ from ._state_commit_common import (
     _validated_transition,
 )
 from ._state_commit_jimeng import _StateCommitJimengMixin
+from ._jimeng_submission_review import check_jimeng_preview
 from ._state_commit_contracts import (
     _PAID_PROVIDER_PERMIT_TOKEN,
     PreparedArtifact,
@@ -232,6 +233,8 @@ class _StateCommitPaidProviderMixin(_StateCommitJimengMixin):
         authorizer: PaidProviderAuthorizer | None = self._paid_provider_authorizer
         if authorizer is None:
             raise _state_invalid("Paid Provider authorizer is not configured.")
+        if preview.operation == "video_generation":
+            check_jimeng_preview(self, preview)
         authorization = authorizer(preview)
         if authorization is None:
             raise _state_invalid("Paid Provider authorization was denied.")
@@ -368,10 +371,10 @@ class _StateCommitPaidProviderMixin(_StateCommitJimengMixin):
             elif preview.operation == "video_generation":
                 video_state = attempt.video_generation_state
                 if video_state is None:
-                    raise _state_invalid(
-                        "Paid Provider video intent requires durable video state."
-                    )
+                    raise _state_invalid("Paid Provider video intent requires durable video state.")
                 request = self._reopen_video_request(video_state.request)
+                if request.provider_name == "jimeng":
+                    check_jimeng_preview(self, preview, manifest=manifest, request=request)
                 _paid_binding, runtime_repair = self._require_submit_execution_binding(
                     manifest, video_state, request
                 )
@@ -383,18 +386,14 @@ class _StateCommitPaidProviderMixin(_StateCommitJimengMixin):
                     )
                 if (
                     video_state.qualification_binding is not None
-                    or
-                    not manifest_supports(manifest.schema_version, ManifestCapability.VIDEO_GENERATION)
+                    or not manifest_supports(manifest.schema_version, ManifestCapability.VIDEO_GENERATION)
                     or attempt.operation != "video_generation"
                     or video_state.phase is not VideoAttemptPhase.REQUEST
-                    or request.resolved_generation_hash
-                    != preview.request_fingerprint
+                    or request.resolved_generation_hash != preview.request_fingerprint
                     or request.provider_kind != preview.provider_kind
                     or request.model_id != preview.model_id
                 ):
-                    raise _state_invalid(
-                        "Paid Provider preview does not match the durable video request."
-                    )
+                    raise _state_invalid("Paid Provider preview does not match the durable video request.")
             else:
                 raise _state_invalid(
                     "Paid Provider preview has no supported durable operation request."

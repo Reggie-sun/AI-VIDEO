@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
@@ -295,6 +296,68 @@ def jimeng_ordered_bindings(request):
     return (*request.image_bindings,
             *(x for x in request.media_bindings if x.kind == "audio"),
             *(x for x in request.media_bindings if x.kind == "video"))
+
+
+def jimeng_egress_items(request):
+    """Exact ordered egress list for an already validated Jimeng request."""
+    from ai_video.production.paid_provider import PaidProviderEgressItem
+
+    raw = request.prompt_text.encode("utf-8")
+    items = [PaidProviderEgressItem(item_id="prompt", sha256=hashlib.sha256(raw).hexdigest(),
+        size_bytes=len(raw), mime_type="text/plain", purpose="prompt")]
+    for binding in jimeng_ordered_bindings(request):
+        items.append(PaidProviderEgressItem(item_id=binding.asset_id,
+            sha256=binding.asset_sha256, size_bytes=binding.size_bytes,
+            mime_type=binding.mime_type, purpose="reference"))
+    return tuple(items)
+
+
+_MARKER = re.compile(r"\{\{(image|audio|video):([0-9]+)\}\}")
+_ANY_MARKER = re.compile(r"\{\{[^{}]*\}\}")
+
+
+def _invalid_marker(message: str) -> AiVideoError:
+    return AiVideoError(code=ErrorCode.VIDEO_REQUEST_INVALID, user_message=message, retryable=False)
+
+
+def _kind(binding) -> str:
+    return getattr(binding, "kind", "image")
+
+
+def jimeng_meta_list(prompt: str, bindings) -> list[dict[str, object]]:
+    """Preserve text and bind every explicit reference to its native index."""
+
+    kinds = tuple(_kind(x) for x in bindings)
+    pieces: list[dict[str, object]] = []
+    used: set[int] = set()
+    cursor = 0
+    for match in _MARKER.finditer(prompt):
+        if match.start() > cursor:
+            pieces.append({"type": 1, "text": prompt[cursor:match.start()]})
+        kind, number = match.group(1), int(match.group(2))
+        if number >= len(kinds) or kinds[number] != kind:
+            raise _invalid_marker("Jimeng reference marker does not match its native material index.")
+        pieces.append({"type": {"image": 2, "video": 3, "audio": 4}[kind],
+                       "material_idx": number})
+        used.add(number)
+        cursor = match.end()
+    if cursor < len(prompt):
+        pieces.append({"type": 1, "text": prompt[cursor:]})
+    if _ANY_MARKER.search("".join(x["text"] for x in pieces if x["type"] == 1)):
+        raise _invalid_marker("Jimeng prompt has an invalid reference marker.")
+    if used != set(range(len(bindings))):
+        raise _invalid_marker("Jimeng prompt must bind every material by an exact native index.")
+    return pieces
+
+
+def jimeng_marker_locations(request):
+    """Return all exact marker occurrences, after the adapter's own validation."""
+    bindings = jimeng_ordered_bindings(request)
+    jimeng_meta_list(request.prompt_text, bindings)
+    locations = [[] for _ in bindings]
+    for match in _MARKER.finditer(request.prompt_text):
+        locations[int(match.group(2))].append((match.group(), match.start()))
+    return locations
 
 
 def dispatch_matches_request(

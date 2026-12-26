@@ -1784,3 +1784,58 @@ test("runs API rejects non-loopback clients before invoking the projector", asyn
   assert.equal(missingAddress.res.statusCode, 403);
   assert.equal(called, false);
 });
+
+test("reference comparison keeps sealed versions and adapter offsets separate from current assets", async () => {
+  const server = await createServer({
+    root: fileURLToPath(new URL("..", import.meta.url)), server: { middlewareMode: true },
+    appType: "custom", optimizeDeps: { noDiscovery: true },
+  });
+  try {
+    const { ReferenceComparison, promptPieces, groupAuthoredReferences } = await server.ssrLoadModule("/src/reference-media.jsx");
+    const prompt = "🎬 {{image:00}} / {{image:0}}";
+    const input = {
+      asset_id: "slot-0", role: "reference", native_index: 0, asset_sha256: "a".repeat(64),
+      markers: [{ literal: "{{image:00}}", offset: 2, source: "author" }, { literal: "{{image:0}}", offset: 17, source: "adapter" }],
+      media: { asset_id: "slot-0", token: "wrong-token", sha256: "b".repeat(64), mime_type: "image/png" },
+    };
+    assert.equal(promptPieces(prompt, [input]).map((p) => p.text).join(""), prompt);
+    assert.equal(promptPieces("x" + prompt, [input]), null);
+    const attempt = {
+      target_shot_id: "s", target_shot_revision: 8, target_shot_content_hash: "a".repeat(64),
+      phase: "request", mode: "reference_to_video", prompt_text: prompt, input_bindings: [input],
+      reference_controls: { approval_evidence: "sealed_v2", scope: "jimeng_multimodal", mixed_media: true },
+      shot_snapshot_status: "verified",
+      shot_snapshot: { shot_id: "s", revision: 8, content_hash: "a".repeat(64), intent: "历史文本" },
+      authored_references: Array.from({ length: 33 }, (_, i) => ({
+        asset_id: "reference-" + i, source_kind: "character", source_id: "hero", source_revision: 3,
+        role: "character_reference", media: null,
+      })),
+    };
+    const render = () => renderToStaticMarkup(React.createElement(ReferenceComparison, { attempt }));
+    let html = render();
+    assert.match(html, /历史文本/);
+    assert.match(html, /用户认可有封存记录/);
+    assert.match(html, /32 \/ 33，加载全部素材/);
+    assert.match(html, /角色参考 · hero · character_reference · v3/);
+    assert.match(html, /未提交/);
+    assert.match(html, /完整校验未支持/);
+    assert.match(html, /素材缺失或版本不符/);
+    assert.doesNotMatch(html, /wrong-token|<img|确认提交/);
+    assert.equal((html.match(/<mark /g) || []).length, 2);
+    const ref = { ...attempt.authored_references[0], media: { sha256: input.asset_sha256 } };
+    assert.equal(groupAuthoredReferences([ref, { ...ref, source_revision: 4 }])[0].usages.length, 2);
+    const review = { ...ref, source_kind: "review_only", position: "起势" };
+    assert.equal(groupAuthoredReferences([ref, review, { ...review, position: "中段" }])[0].usages.length, 3);
+
+    attempt.shot_snapshot.revision = 9;
+    attempt.input_bindings_truncated = true;
+    attempt.prompt_text = "stale " + prompt;
+    html = render();
+    assert.doesNotMatch(html, /历史文本|用户认可有封存记录|<mark /);
+    assert.match(html, /未使用当前素材替代/);
+    assert.match(html, /来源清单被截断/);
+    assert.match(html, /正文标记不符/);
+  } finally {
+    await server.close();
+  }
+});

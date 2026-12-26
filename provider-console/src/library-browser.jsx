@@ -8,7 +8,7 @@ import { attemptId } from "./run-detail-contract.js";
 import { libraryLiveStatus } from "./library-refresh-contract.js";
 import { MediaFolderButton } from "./media-folder.jsx";
 import { GenerationActivity, PreparationActivityDetail } from "./generation-activity.jsx";
-import { AuthoredReferences, RequestReferences } from "./reference-media.jsx";
+import { AuthoredReferences, ReferenceComparison } from "./reference-media.jsx";
 import { ReferenceLibrary } from "./reference-library.jsx";
 import "./library-browser.css";
 
@@ -74,8 +74,8 @@ function Preview({ entry, measurements, onMeasured, onUnavailable, entries, rend
       <button type="button" onClick={markCurrentCut}>在导演审片中标记此刻</button>}
     <StatusSummary context={context} available={entry.available} playbackError={measurement?.playbackError} />
     <ContextPicker entry={entry} value={contextId} onChange={setContextId} />
-    {context?.attempt && <RequestReferences attempt={context.attempt} />}
-    {context?.detail?.shots?.filter((shot) => !context.attempt || shot.shot_id === context.attempt.target_shot_id).map((shot) => <AuthoredReferences key={shot.shot_id} shot={shot} />)}
+    {context?.attempt ? <ReferenceComparison attempt={context.attempt} />
+      : context?.detail?.shots?.map((shot) => <AuthoredReferences key={shot.shot_id} shot={shot} />)}
     <details className="library-sources"><summary>全部来源与 exact identity（{entry.contexts.length}）</summary><code>{entry.sha256} · {entry.bytes} bytes</code>{entry.contexts.map((item) => <p key={item.id}>{item.workspace || item.sourceId} · {item.role}<br />{item.media?.asset_id || item.media?.relative_path || item.group?.preview?.relative_path || "相对文件标识未提供"}</p>)}</details>
     <details><summary>版本（仅限严格验证的同 Project / Shot）</summary>{members.length ? members.map(({ entry: video, context: binding }) => <button type="button" key={`${video.id}:${binding.id}`} onClick={() => onSelect(video.id)}>{entryTitle(video)} · revision {binding.attempt.target_shot_revision} · {binding.model || "模型未提供"} · {binding.startedAt || "时间未提供"} · {binding.role}</button>) : <p>没有可归组的版本。独立 Project 保持独立，可手动选择比较。</p>}</details>
     {context ? <details className="library-diagnostics"><summary>创作意图 / 生成详情 / 证据</summary><div className="library-diagnostic-content">{renderContext(context)}</div></details> : <p>请选择一个来源上下文后查看 Prompt、生成详情和证据。</p>}
@@ -113,6 +113,22 @@ export function LibraryBrowser({ sidebar, renderContext, renderRecord }) {
   const [unavailable, setUnavailable] = useState(new Set());
   const [record, setRecord] = useState(null);
   const [recordQuery, setRecordQuery] = useState("");
+  const historyTarget = useRef(target.current.workspace);
+  const history = data.catalog.history || [];
+  const showingHistory = view === "history";
+  useEffect(() => {
+    if (historyTarget.current && history.some((item) => item.workspace === historyTarget.current)) {
+      setRecord({ workspace: historyTarget.current, attemptId: "" });
+      setView("history");
+      historyTarget.current = null;
+    }
+  }, [history]);
+  const switchRecords = (nextView) => {
+    setView(nextView);
+    setRecordQuery("");
+    setRecord(null);
+    setComparing(false);
+  };
   const lastSelected = useRef(null);
   const listScroll = useRef(null);
   const savedScroll = useRef(0);
@@ -149,14 +165,16 @@ export function LibraryBrowser({ sidebar, renderContext, renderRecord }) {
   const pendingWorkspaces = (data.catalog.workspaces || []).filter((item) => !data.details[item.workspace]);
   const partial = pendingWorkspaces.length || data.runsError || data.externalError || data.indexNotice || data.catalog.truncated || data.loaded.some((item) => item.workspace_media_truncated || item.status === "recovered_video_evidence" || item.attempts?.some((attempt) => attempt.candidate_media_truncated)) || (data.external?.sources || []).some((item) => item.truncated || item.status !== "available");
   const liveStatus = libraryLiveStatus({ connectionState: data.connection.state, expectedSources: data.connection.expectedSources, watchedSources: data.connection.watchedSources, selectedSource: source, refreshFailed: Boolean(data.runsError || data.externalError) });
-  const recordItems = (data.catalog.workspaces || []).filter((item) => `${item.workspace} ${data.details[item.workspace]?.detail?.project?.title || ""}`.toLowerCase().includes(recordQuery.toLowerCase()));
-  const recordDetail = record && data.details[record.workspace]?.detail;
+  const recordSource = showingHistory ? history : data.catalog.workspaces || [];
+  const recordItems = recordSource.filter((item) => `${item.workspace} ${data.details[item.workspace]?.detail?.project?.title || ""}`.toLowerCase().includes(recordQuery.toLowerCase()));
+  const recordDetail = record && recordSource.some((item) => item.workspace === record.workspace)
+    ? data.details[record.workspace]?.detail : null;
   const preparations = data.catalog.preparations || [];
   return <div className="library-shell" onVolumeChangeCapture={(event) => keepOneAudio(event.target, event.currentTarget)}>{typeof sidebar === "function" ? sidebar(view, setView) : sidebar}<main className="library-main">
     <header className="library-header"><div><span className="library-eyebrow">AI-VIDEO / 本地媒体</span><h1>{view === "references" ? "参考素材" : "视频库"}</h1></div>
       <div className="library-view-tabs">
         <button type="button" aria-pressed={view === "library"} onClick={() => { setView("library"); setComparing(false); }}>视频库</button>
-        <button type="button" aria-pressed={view === "records"} onClick={() => { setView("records"); setComparing(false); }}>生成记录</button>
+        <button type="button" aria-pressed={view === "records"} onClick={() => switchRecords("records")}>生成记录</button>
         <button type="button" aria-pressed={view === "references"} onClick={() => { setView("references"); setComparing(false); }}>参考素材</button>
         <a href="?view=director">导演审片</a>
       </div>
@@ -179,6 +197,34 @@ export function LibraryBrowser({ sidebar, renderContext, renderRecord }) {
       <div className="library-selection-bar"><label><input type="checkbox" checked={followLatest} onChange={(event) => setFollowLatest(event.target.checked)} />跟随最新</label><span>已选择 {compareIds.length} / 2 段比较</span>{compareIds.length > 0 && <button type="button" onClick={() => { setCompareIds([]); setComparing(false); }}>清空比较选择</button>}<button type="button" disabled={!canCompare} onClick={() => { savedScroll.current = listScroll.current?.scrollTop || 0; setComparing(true); }}>比较所选视频</button>{notice && <span role="status">{notice}</span>}</div>
       {comparing && <Comparison entries={compareIds.map((id) => entries.find((item) => item.id === id) || { id, title: "所选视频已不可用", contexts: [], available: false })} measurements={measurements} onMeasured={onMeasured} onUnavailable={onUnavailable} onClose={closeComparison} />}<div className="library-body" style={comparing ? { display: "none" } : undefined}><section ref={listScroll} className="library-list-scroll" aria-label="浏览视频"><VideoLibraryRail entries={filtered} selectedId={selectedId} compareIds={compareIds} onSelect={onSelect} onCompare={onCompare} measurements={measurements} onMeasured={onMeasured} /></section><div className="library-preview-scroll">{!comparing && selected ? <Preview key={selected.id} entry={selected} entries={entries} measurements={measurements} onMeasured={onMeasured} onUnavailable={onUnavailable} renderContext={renderContext} onSelect={onSelect} /> : <p className="library-empty">选择视频开始预览。扫描结果将逐步显示。</p>}</div></div>
     </>}
-    {view === "records" && <div className="library-records"><section><label>搜索生成记录<input type="search" value={recordQuery} onChange={(event) => setRecordQuery(event.target.value)} /></label>{preparations.filter((item) => `${item.directory_name} ${item.source_directory}`.toLowerCase().includes(recordQuery.toLowerCase())).map((item) => <article key={`preparation:${item.id}`}><button type="button" onClick={() => setRecord({ preparationId: item.id })}>{item.directory_name} · 本地参考准备<small>未关联生成请求 · {item.source_directory}</small></button></article>)}{recordItems.map((item) => <article key={item.workspace}><button type="button" onClick={() => { setRecord({ workspace: item.workspace, attemptId: "" }); data.loadWorkspace(item.workspace); }}>{data.details[item.workspace]?.detail?.project?.title || item.run_id || item.workspace}<small>{item.workspace}</small></button>{(data.details[item.workspace]?.detail?.attempts || []).map((attempt, index) => <button type="button" key={attemptId(attempt, index)} onClick={() => setRecord({ workspace: item.workspace, attemptId: attemptId(attempt, index) })}>{attempt.target_shot_id || "Shot 未提供"} · {libraryLifecycle(attempt)}<small>{attempt.error_code || attemptId(attempt, index)}</small></button>)}{data.details[item.workspace]?.error && <p>{data.details[item.workspace].error}</p>}</article>)}</section><div className="library-record-detail">{record?.preparationId ? <PreparationActivityDetail preparation={preparations.find((item) => item.id === record.preparationId)} /> : recordDetail ? renderRecord(recordDetail, record.attemptId, (id) => setRecord({ ...record, attemptId: id })) : <p>{record && data.runsLoading ? "正在读取所选工作区…" : record && data.details[record.workspace]?.error ? data.details[record.workspace].error : "选择工作区或生成记录，查看错误与 Shot 上下文。尚无视频的工作区也保留检查入口。"}</p>}</div></div>}
+    {(view === "records" || showingHistory) && <div className="library-records">
+      <section>
+        {(history.length > 0 || showingHistory) && <article>
+          <button type="button" onClick={() => switchRecords(showingHistory ? "records" : "history")}>
+            {showingHistory ? "返回生成记录" : `P0 资格实验历史（${history.length}）`}
+          </button>
+          {showingHistory && <small>历史准备记录 · 按需读取，仅供回查</small>}
+        </article>}
+        <label>{showingHistory ? "搜索 P0 资格实验" : "搜索生成记录"}<input type="search" value={recordQuery} onChange={(event) => setRecordQuery(event.target.value)} /></label>
+        {!showingHistory && preparations.filter((item) => `${item.directory_name} ${item.source_directory}`.toLowerCase().includes(recordQuery.toLowerCase())).map((item) =>
+          <article key={`preparation:${item.id}`}><button type="button" onClick={() => setRecord({ preparationId: item.id })}>{item.directory_name} · 本地参考准备<small>未关联生成请求 · {item.source_directory}</small></button></article>)}
+        {recordItems.map((item) => <article key={item.workspace}>
+          <button type="button" onClick={() => { setRecord({ workspace: item.workspace, attemptId: "" }); data.loadWorkspace(item.workspace); }}>
+            {data.details[item.workspace]?.detail?.project?.title || item.run_id || item.workspace}<small>{item.workspace}</small>
+          </button>
+          {(data.details[item.workspace]?.detail?.attempts || []).map((attempt, index) =>
+            <button type="button" key={attemptId(attempt, index)} onClick={() => setRecord({ workspace: item.workspace, attemptId: attemptId(attempt, index) })}>
+              {attempt.target_shot_id || "Shot 未提供"} · {libraryLifecycle(attempt)}<small>{attempt.error_code || attemptId(attempt, index)}</small>
+            </button>)}
+          {data.details[item.workspace]?.error && <p>{data.details[item.workspace].error}</p>}
+        </article>)}
+      </section>
+      <div className="library-record-detail">
+        {record?.preparationId ? <PreparationActivityDetail preparation={preparations.find((item) => item.id === record.preparationId)} />
+          : recordDetail ? renderRecord(recordDetail, record.attemptId, (id) => setRecord({ ...record, attemptId: id }))
+            : <p>{record && data.runsLoading ? "正在读取所选工作区…" : record && data.details[record.workspace]?.error ? data.details[record.workspace].error
+              : showingHistory ? "选择历史资格实验，查看原始工作区。" : "选择工作区或生成记录，查看错误与 Shot 上下文。尚无视频的工作区也保留检查入口。"}</p>}
+      </div>
+    </div>}
   </main></div>;
 }

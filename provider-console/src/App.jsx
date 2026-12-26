@@ -37,7 +37,7 @@ import { LibraryBrowser } from "./library-browser.jsx";
 import { DirectorReview } from "./director-review.jsx";
 import { ExternalShotBreakdown, ProjectShotBreakdown } from "./shot-breakdown.jsx";
 import { shotTiming } from "./shot-time-contract.js";
-import { ReferenceMedia } from "./reference-media.jsx";
+import { ReferenceMedia, ReferenceComparison } from "./reference-media.jsx";
 
 const NAV_ITEMS = [
   ["projects", "项目", FolderSimple],
@@ -231,6 +231,7 @@ function OutputMediaCard({ media, state }) {
 }
 
 function ModeInputPanel({ attempt }) {
+  if (attempt?.reference_controls?.scope) return <ReferenceComparison attempt={attempt} />;
   const inputs = attempt?.input_bindings || [];
   const generationType = generationTypeOf(attempt);
   return (
@@ -341,7 +342,7 @@ function DetailPane({ detail, attempt, onEvidence, continuityContent, projectSho
           <ol className="sequence-list">
             <li className="sequence-step"><div className="sequence-marker sequence-marker--ready"><StatusIcon tone="ready" size={24} /><span className="sequence-line" /></div><div className="sequence-content"><div className="sequence-title-row"><h4>1. 工作区已严格打开</h4><span className="ready-tag">只读</span></div><p className="step-description">{detail.workspace} · Manifest revision {text(detail.manifest_revision || detail.manifest?.revision)}</p></div></li>
             <li className="sequence-step sequence-step--storyboard"><div className={`sequence-marker sequence-marker--${shot.snapshot_available === false ? "gated" : "ready"}`}><StatusIcon tone={shot.snapshot_available === false ? "gated" : "ready"} size={24} /><span className="sequence-line" /></div><div className="sequence-content"><div className="sequence-title-row"><h4>2. 生成当时的 Shot 分镜</h4><span className={`ready-tag ready-tag--${shot.snapshot_available === false ? "gated" : "ready"}`}>{shot.snapshot_available === false ? "历史快照不可用" : "Exact snapshot"}</span></div><p className="step-description">Target Shot：{shot.shot_id || shot.id || attempt?.target_shot_id || "—"}</p><ShotStoryboard shot={shot} attempt={attempt} /></div></li>
-            <li className="sequence-step sequence-step--media"><div className={`sequence-marker sequence-marker--${mediaState.tone}`}><StatusIcon tone={mediaState.tone} size={24} /><span className="sequence-line" /></div><div className="sequence-content"><div className="sequence-title-row"><h4>3. 实际提交 Prompt 与视频</h4><span className={`ready-tag ready-tag--${mediaState.tone}`}>{mediaState.label}</span></div><MediaCard attempt={attempt} hidePlayer={hidePlayer} /></div></li>
+            <li className="sequence-step sequence-step--media"><div className={`sequence-marker sequence-marker--${mediaState.tone}`}><StatusIcon tone={mediaState.tone} size={24} /><span className="sequence-line" /></div><div className="sequence-content"><div className="sequence-title-row"><h4>3. 生成请求与视频</h4><span className={`ready-tag ready-tag--${mediaState.tone}`}>{mediaState.label}</span></div><MediaCard attempt={attempt} hidePlayer={hidePlayer} /></div></li>
             <li className="sequence-step"><div className={`sequence-marker sequence-marker--${tone}`}><StatusIcon tone={tone} size={24} /></div><div className="sequence-content"><div className="sequence-title-row"><h4>4. Attempt lifecycle</h4><span className={`ready-tag ready-tag--${tone}`}>{outcome.label}</span></div><p className="step-description">Raw status：{attempt?.status || "—"} · phase：{attempt?.phase || "—"}{attempt?.error_code ? ` · error code：${attempt.error_code}` : ""}</p><div className={`intent-box intent-box--${tone}`}><Info size={20} /><div><strong>状态不等于质量验收</strong><p>“成功”只表示该 lifecycle 已成功结束；fetched video、candidate、QA acceptance 与 activation 会分别标注。控制台不会推进任何状态。</p></div></div></div></li>
           </ol>
           {continuityContent}

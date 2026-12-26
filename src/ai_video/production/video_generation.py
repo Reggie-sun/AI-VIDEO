@@ -294,10 +294,9 @@ class VideoGenerationService:
                 retryable=False,
             )
         video_preview = self._provider.preview(request)
-        permit = self._committer.record_paid_provider_submit_intent(
-            paid_preview,
-            reservation_id=reservation_id,
-        )
+        from ._jimeng_submission_review import check_service_preview
+        check_service_preview(attempt_id, request, video_preview, paid_preview)
+        permit = self._committer.record_paid_provider_submit_intent(paid_preview, reservation_id=reservation_id)
         intent = self._committer._read_manifest()
         intent_attempt = self._committer._video_attempt(intent, attempt_id)
         paid_state = intent_attempt.paid_provider_state

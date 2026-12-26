@@ -170,18 +170,12 @@ def director_coverage_authoring_input(coverage):
                                                     hashlib.sha256(payload).hexdigest())
 
 
-def require_reference_authoring(requirement, *, project=None, commercial_binding=_UNCOMPILED,
-                                resolved_request=None) -> None:
-    """Structural obligations always; exact evidence whenever its owner input is supplied.
-
-    Before compilation the commercial binding is unknown; at execution-binding
-    creation an ecommerce requirement must already be bound to its AdCreativePlan.
-    """
-    ecommerce = is_ecommerce_requirement(requirement, commercial_binding)
+def shot_identity_issues(requirement):
+    """Shot cast and typed visible directions carry the same obligations at preview and bind."""
     intent = requirement.generation_intent
-    issues = list(reference_authoring_issues(intent, ecommerce=ecommerce))
     planning = intent.reference_planning
     target = getattr(requirement, "target_shot", None)
+    issues = []
     if planning is not None and target is not None:
         covered = set(intent.identity_continuity.character_ids) | {w.character_id for w in planning.identity_waivers} | {
             a.owner_id for a in planning.anchors if a.role.value == "identity" and a.priority == "required"}
@@ -195,8 +189,28 @@ def require_reference_authoring(requirement, *, project=None, commercial_binding
                 issue = f"generation_intent.identity_continuity.character_ids[{character_id}]"
                 if issue not in issues:
                     issues.append(issue)
+    return tuple(issues)
+
+
+def require_reference_authoring(requirement, *, project=None, commercial_binding=_UNCOMPILED,
+                                resolved_request=None) -> None:
+    """Structural obligations always; exact evidence whenever its owner input is supplied.
+
+    Before compilation the commercial binding is unknown; at execution-binding
+    creation an ecommerce requirement must already be bound to its AdCreativePlan.
+    """
+    ecommerce = is_ecommerce_requirement(requirement, commercial_binding)
+    intent = requirement.generation_intent
+    issues = list(reference_authoring_issues(intent, ecommerce=ecommerce))
+    planning = intent.reference_planning
+    target = getattr(requirement, "target_shot", None)
+    issues.extend(i for i in shot_identity_issues(requirement) if i not in issues)
     if not ecommerce and project is None and (commercial_binding is not _UNCOMPILED or resolved_request is not None):
         issues.append(f"{_ROOT}.source_project")
+    if ecommerce and project is not None and target is not None:
+        from ai_video.production.jimeng_preview_content import is_strict
+        if is_strict(project, getattr(target, "shot_id", None)):
+            issues.append(f"{_ROOT}.preview_approval[strict_narrative]")
     if ecommerce:
         if commercial_binding is None:
             issues.append("commercial_binding.ad_creative_plan_hash")
@@ -215,6 +229,13 @@ def require_reference_authoring(requirement, *, project=None, commercial_binding
             issues.extend(preview_approval_evidence_issues(planning.preview_approval, None, project))
             if not issues:
                 issues.extend(identity_waiver_approval_issues(planning, project))
+    if not issues and project is not None and resolved_request is not None:
+        from ai_video.production.reference_editions import verify_selected_inputs
+        try:
+            verify_selected_inputs(project, requirement, resolved_request)
+        except (ValueError, OSError) as exc:
+            raise AiVideoError(code=ErrorCode.VIDEO_REQUEST_INVALID,
+                user_message=f"Invalid reference choices: {exc}", retryable=False) from exc
     if not issues and not ecommerce and resolved_request is not None:
         from ai_video.production.authoring_input import PREFIX, reopen_authoring_input
         from ai_video.production.models import SourceReference
@@ -223,6 +244,13 @@ def require_reference_authoring(requirement, *, project=None, commercial_binding
         reference = SourceReference(kind="user_input", reference=f"{PREFIX}{binding.approval_hash}.json",
                                     content_hash=binding.approval_hash)
         approval = reopen_authoring_input(project.root, reference)
+        from ai_video.production.jimeng_preview_content import verify_unit
+
+        try:
+            verify_unit(approval, project, requirement, resolved_request)
+        except (ValueError, OSError) as exc:
+            raise AiVideoError(code=ErrorCode.VIDEO_REQUEST_INVALID,
+                user_message=f"Invalid preview_approval: {exc}", retryable=False) from exc
         approved = {artifact["sha256"] for artifact in approval["preview_artifacts"]}
         for asset in (*resolved_request.image_bindings, *resolved_request.media_bindings):
             if asset.asset_sha256 not in approved:

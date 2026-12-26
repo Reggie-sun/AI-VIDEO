@@ -103,7 +103,7 @@ fallback_check_ids:
 
 checks:
   reference_planning_tests:
-    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_reference_planning.py, tests/test_reference_planning_integration.py, tests/test_reference_authoring.py, -q]
+    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_reference_planning.py, tests/test_reference_planning_integration.py, tests/test_reference_editions.py, tests/test_reference_authoring.py, -q]
     cwd: .
     description: Verify semantic reference planning, canonical Canvas handoff, capability constraints and evidence-scoped feedback without Provider effects.
   assembly_review_tests:
@@ -162,7 +162,7 @@ checks:
     cwd: .
     description: Verify offline canvas node coverage and identity-bound rich prompt references without provider effects.
   canvas_production_workflow_tests:
-    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_authoring_input.py, tests/test_canvas_reference_packet.py, tests/test_canvas_sequence_packet.py, tests/test_canvas_sequence_handoff.py, tests/test_canvas_production_source.py, tests/test_canvas_assets.py, tests/test_canvas_image_preparation.py, tests/test_canvas_authoring.py, tests/test_canvas_planning.py, tests/test_canvas_production.py, tests/test_canvas_recovery.py, tests/test_canvas_edit_first.py, tests/test_canvas_render.py, tests/test_canvas_project_data.py, tests/test_canvas_edit_order.py, tests/test_canvas_continuity.py, tests/test_canvas_external_image.py, tests/test_canvas_masked_image_workflow.py, tests/test_canvas_source_revision.py, tests/test_canvas_visual_style.py, -q]
+    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_authoring_input.py, tests/test_canvas_reference_packet.py, tests/test_canvas_sequence_packet.py, tests/test_canvas_sequence_handoff.py, tests/test_canvas_production_source.py, tests/test_canvas_assets.py, tests/test_canvas_reference_editions.py, tests/test_canvas_image_preparation.py, tests/test_canvas_authoring.py, tests/test_canvas_planning.py, tests/test_canvas_production.py, tests/test_canvas_recovery.py, tests/test_canvas_edit_first.py, tests/test_canvas_render.py, tests/test_canvas_project_data.py, tests/test_canvas_edit_order.py, tests/test_canvas_continuity.py, tests/test_canvas_external_image.py, tests/test_canvas_masked_image_workflow.py, tests/test_canvas_source_revision.py, tests/test_canvas_visual_style.py, -q]
     cwd: .
     description: Verify faithful source inspection and shared canonical authoring, accepted-source handoff, replay, unknown stop, graph revision, native audio and scripted final rendering; no live media acceptance.
   canvas_project_data_check:
@@ -377,7 +377,7 @@ checks:
     covered_by_check_ids: [production_dependency_tests]
     description: Verify image/P7 graph and selective rebuild boundaries; skip only after the full dependency owner passes in this run.
   jimeng_provider_tests:
-    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_production_jimeng.py, tests/test_jimeng_cli_transport.py, tests/test_jimeng_shot_modes.py, tests/test_jimeng_causal_compilation.py, tests/test_jimeng_authored_prompt.py, tests/test_jimeng_fresh_admission.py, tests/test_jimeng_reference_preview.py, tests/test_jimeng_unapproved_candidate.py, -q]
+    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_production_jimeng.py, tests/test_jimeng_cli_transport.py, tests/test_jimeng_shot_modes.py, tests/test_jimeng_causal_compilation.py, tests/test_jimeng_authored_prompt.py, tests/test_jimeng_fresh_admission.py, tests/test_jimeng_reference_preview.py, tests/test_jimeng_unapproved_candidate.py, tests/test_jimeng_preview_content.py, -q]
     cwd: .
     covered_by_check_ids: [production_video_provider_tests]
     description: Verify Jimeng adapter, CLI transport, shot modes, and authored prompt contracts offline.
@@ -407,7 +407,7 @@ checks:
     covered_by_check_ids: [production_video_provider_tests]
     description: Verify video continuity evaluator, ONNX backend, and review coordinator contracts offline.
   production_video_provider_tests:
-    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_production_jimeng.py, tests/test_jimeng_cli_transport.py, tests/test_jimeng_shot_modes.py, tests/test_jimeng_causal_compilation.py, tests/test_jimeng_authored_prompt.py, tests/test_jimeng_fresh_admission.py, tests/test_jimeng_reference_preview.py, tests/test_jimeng_unapproved_candidate.py, tests/test_production_paid_provider.py, tests/test_production_paid_budget_extension.py, tests/test_paid_budget_read_traversal.py, tests/test_production_paid_submit_quota.py, tests/test_production_video_unsubmitted.py, tests/test_production_paid_provider_state.py, tests/test_production_paid_provider_e2e.py, tests/test_production_video.py, tests/test_video_nominal_endpoint_recovery.py, tests/test_video_candidate.py, tests/test_video_generation.py, tests/test_production_video_pre_generation.py, tests/test_production_ecommerce_shot_candidate_gate.py, tests/test_production_continuity_evaluator.py, tests/test_production_continuity_onnx_backend.py, tests/test_production_local_continuity_reviewer.py, tests/test_production_continuity_review_coordinator.py, tests/test_production_video_fake.py, tests/test_production_video_state_recovery.py, tests/test_production_generated_video_e2e.py, tests/test_production_local_video_state.py, tests/test_production_comfy_video.py, tests/test_production_comfy_t8_video.py, tests/test_production_comfy_t8_turbo_video.py, tests/test_production_comfy_t8_native_turbo_video.py, tests/test_production_comfy_t8_native_long_video.py, tests/test_production_local_h3_provider_family.py, tests/test_production_minimax_h3.py, tests/test_production_metaso_h3.py, tests/test_production_minimax_h3_max.py, tests/test_production_minimax_hailuo.py, tests/test_production_seedance.py, tests/test_production_seedance_rejection.py, tests/test_seedance_source_prompt.py, tests/test_shot_continuity_source_review.py, tests/test_shot_continuity_source_operator.py, tests/test_shot_continuity_source_transport.py, -q, --durations=20, --durations-min=0.1]
+    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_production_jimeng.py, tests/test_jimeng_cli_transport.py, tests/test_jimeng_shot_modes.py, tests/test_jimeng_causal_compilation.py, tests/test_jimeng_authored_prompt.py, tests/test_jimeng_fresh_admission.py, tests/test_jimeng_reference_preview.py, tests/test_jimeng_unapproved_candidate.py, tests/test_jimeng_preview_content.py, tests/test_production_paid_provider.py, tests/test_production_paid_budget_extension.py, tests/test_paid_budget_read_traversal.py, tests/test_production_paid_submit_quota.py, tests/test_production_video_unsubmitted.py, tests/test_production_paid_provider_state.py, tests/test_production_paid_provider_e2e.py, tests/test_production_video.py, tests/test_video_nominal_endpoint_recovery.py, tests/test_video_candidate.py, tests/test_video_generation.py, tests/test_production_video_pre_generation.py, tests/test_production_ecommerce_shot_candidate_gate.py, tests/test_production_continuity_evaluator.py, tests/test_production_continuity_onnx_backend.py, tests/test_production_local_continuity_reviewer.py, tests/test_production_continuity_review_coordinator.py, tests/test_production_video_fake.py, tests/test_production_video_state_recovery.py, tests/test_production_generated_video_e2e.py, tests/test_production_local_video_state.py, tests/test_production_comfy_video.py, tests/test_production_comfy_t8_video.py, tests/test_production_comfy_t8_turbo_video.py, tests/test_production_comfy_t8_native_turbo_video.py, tests/test_production_comfy_t8_native_long_video.py, tests/test_production_local_h3_provider_family.py, tests/test_production_minimax_h3.py, tests/test_production_metaso_h3.py, tests/test_production_minimax_h3_max.py, tests/test_production_minimax_hailuo.py, tests/test_production_seedance.py, tests/test_production_seedance_rejection.py, tests/test_seedance_source_prompt.py, tests/test_shot_continuity_source_review.py, tests/test_shot_continuity_source_operator.py, tests/test_shot_continuity_source_transport.py, -q, --durations=20, --durations-min=0.1]
     cwd: .
     covered_by_check_ids: [production_contract_tests]
     description: Verify paid-provider safety and generated-video contracts without live submit.
@@ -607,6 +607,7 @@ categories:
       - src/ai_video/production/reference_planning.py
       - src/ai_video/production/reference_planning_contracts.py
       - src/ai_video/production/reference_strategy.py
+      - src/ai_video/production/reference_editions.py
       - src/ai_video/production/reference_authoring.py
       - src/ai_video/production/preview_approval.py
       - src/ai_video/production/director_coverage.py
@@ -614,6 +615,7 @@ categories:
       - src/ai_video/production/generation_preflight/reference_planning.py
       - tests/test_reference_planning.py
       - tests/test_reference_planning_integration.py
+      - tests/test_reference_editions.py
       - docs/shot-reference-planning.md
     focused_check_ids: [reference_planning_tests]
     check_ids:
@@ -1289,6 +1291,7 @@ categories:
       - src/ai_video/canvas_*.py
       - tests/test_canvas_production_source.py
       - tests/test_canvas_assets.py
+      - tests/test_canvas_reference_editions.py
       - tests/test_canvas_authoring.py
       - tests/test_canvas_source_revision.py
       - tests/test_canvas_visual_style.py
@@ -1420,6 +1423,7 @@ categories:
       - scripts/materialize_shot_continuity_m0.py
       - scripts/prepare_shot_continuity_endpoint_repair.py
       - scripts/prepare_shot_continuity_p0.py
+      - scripts/asset_layer_reopen.py
       - src/ai_video/production/execution_stack_materialization.py
       - src/ai_video/production/_state_commit_p0_qualification.py
       - src/ai_video/production/shot_continuity_m0_caller.py
@@ -1482,6 +1486,7 @@ categories:
     patterns:
       - src/ai_video/production/jimeng*.py
       - src/ai_video/production/_jimeng_project_reader.py
+      - src/ai_video/production/_jimeng_submission_review.py
       - src/ai_video/production/_state_commit_jimeng.py
       - src/ai_video/production/jimeng_browser.cjs
       - tests/test_production_jimeng.py
@@ -1492,6 +1497,7 @@ categories:
       - tests/test_jimeng_fresh_admission.py
       - tests/test_jimeng_reference_preview.py
       - tests/test_jimeng_unapproved_candidate.py
+      - tests/test_jimeng_preview_content.py
       - tests/fixtures/jimeng_reference_preview.json
       - scripts/jimeng_reference_replay.py
       - scripts/jimeng_replay_board.py
@@ -1783,6 +1789,7 @@ categories:
   provider_console:
     patterns:
       - src/ai_video/provider_console.py
+      - src/ai_video/provider_console_references.py
       - src/ai_video/provider_console_continuity.py
       - src/ai_video/provider_console_manifest.py
       - src/ai_video/provider_console_preparation.py

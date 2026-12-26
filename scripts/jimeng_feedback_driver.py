@@ -92,6 +92,13 @@ class JimengRuntime:
             raise ValueError("operation requires this runtime's exact prepared provider binding")
         return prepared.resolved_request
 
+    def reference_preview(self):
+        from ai_video.production.jimeng_preview_content import prepared_preview
+        from ai_video.production.project import load_production_project
+
+        return prepared_preview(self.prepare_candidate(),
+                                load_production_project(self.committer.project_root / "project.yaml"))
+
     def prepare_candidate(self):
         """Compile and check local bytes without a binding, permit or transport."""
         return self._check_references(self.orchestrator.prepare_candidate(
@@ -115,6 +122,15 @@ class JimengRuntime:
         request = self._request(prepared)
         return self.service.start(attempt_id=attempt_id, request=request,
                                   execution_binding=prepared.execution_binding)
+
+    def compare_dispatch(self, *, attempt_id):
+        """No network or decisions. Absent effects and missing receipts remain unevaluated."""
+        from scripts.jimeng_reference_replay import _reopen_base
+        from ai_video.production._jimeng_submission_review import compare_dispatch
+
+        current = load_production_project(self.committer.project_root / "project.yaml")
+        attempt = self.committer._video_attempt(current.manifest, attempt_id)
+        return compare_dispatch(self.committer, _reopen_base(current, attempt), attempt)
 
     def submit_once(self, *, attempt_id, paid_preview, reservation_id):
         if not self.live_transport_supplied:

@@ -53,3 +53,16 @@ def prepared_authoring_input_references(artifacts):
 def reopen_authoring_input(root, reference):
     raw = _read_regular_file_nofollow(Path(root) / reference.reference, contained_by=root)
     return require_authoring_input(reference, raw.data)
+
+
+def reopen_canvas_direction(previous, *, required=True):
+    source = next((s for s in previous.project.source_provenance
+                   if s.reference == "canvas-director-data"), None)
+    reference = next((s for s in previous.project.source_provenance
+        if source is not None and s.reference.startswith(PREFIX)
+        and s.content_hash == source.content_hash), None)
+    if reference is None:
+        if not required:
+            return None
+        raise ValueError("source revision requires canonical baseline director input")
+    return reopen_authoring_input(previous.root, reference)

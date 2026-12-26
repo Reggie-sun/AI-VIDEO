@@ -18,6 +18,15 @@ export function includeLibraryTarget(workspaces, target) {
   return [existing || { workspace: target, requested: true }, ...workspaces.filter((item) => item.workspace !== target)];
 }
 
+export function splitLibraryWorkspaces(items) {
+  const workspaces = [], history = [];
+  for (const item of items) {
+    if (item.history_kind === "p0_qualification") history.push(item);
+    else workspaces.push(item);
+  }
+  return { workspaces, history };
+}
+
 export function libraryWorkspaceBatch(workspaces, limit, requested) {
   // Recent renders/authoring edits must not crowd generation out of the first
   // page. These hints only schedule strict detail reads, never supply UI truth.

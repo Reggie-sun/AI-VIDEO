@@ -393,6 +393,23 @@ def _durable_cli_case(root, monkeypatch, runner):
     return provider, service, committer, paid
 
 
+def test_cli_material_failure_precedes_account_lookup_and_closes_paid_intent(tmp_path, monkeypatch):
+    runner, calls = _fake_cli_runner()
+    provider, service, committer, paid = _durable_cli_case(tmp_path, monkeypatch, runner)
+    provider._reference_resolver = lambda _: b"bad-image-bytes"
+    with pytest.raises(AiVideoError) as exc:
+        service.submit_once(attempt_id=paid.attempt_id, paid_preview=paid, reservation_id="cli-res-1")
+    assert calls == []
+    assert exc.value.code is ErrorCode.VIDEO_PROVIDER_FAILED
+    current = load_production_project(tmp_path / "project.yaml").manifest.attempts[-1]
+    receipt = committer._reopen_paid_submit(current.paid_provider_state.submit_receipt)
+    assert receipt.outcome is PaidProviderSubmitOutcome.KNOWN_NO_EFFECT
+    assert committer.read_jimeng_dispatch(paid.attempt_id, required=False) is None
+    with pytest.raises(AiVideoError):
+        service.submit_once(attempt_id=paid.attempt_id, paid_preview=paid, reservation_id="cli-res-2")
+    assert calls == []
+
+
 def test_canonical_e2e_cli_happy_path_and_strict_reopen(tmp_path, monkeypatch):
     runner, calls = _fake_cli_runner(confirm_required=True, op_state="succeeded")
     provider, service, committer, paid = _durable_cli_case(tmp_path, monkeypatch, runner)

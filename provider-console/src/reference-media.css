@@ -1,0 +1,50 @@
+.reference-comparison {
+  container-type: inline-size;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  margin: 18px 0;
+}
+.reference-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@container (min-width: 490px) {
+  .reference-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); }
+}
+.reference-comparison .shot-reference-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(116px, 100%), 1fr));
+}
+.reference-comparison .shot-reference-grid article {
+  padding: 0;
+  display: block;
+  border: 1px solid var(--border);
+  background: var(--panel);
+}
+.reference-comparison .shot-reference-grid .is-reference-selected { border-color: #a28dff; }
+.reference-comparison .reference-image-button img { aspect-ratio: 4 / 3; }
+.reference-snapshot { min-height: 44px; }
+.reference-snapshot p, .shot-reference-grid article p { padding: 0 9px; }
+.reference-boundary { color: #c7bbff; font-size: 12px; padding: 10px 0; border-block: 1px solid var(--border); }
+.reference-params, .reference-story { margin: 12px 0; color: var(--muted); font-size: 12px; line-height: 1.7; }
+.reference-params { display: grid; gap: 4px; }
+.reference-params strong, .reference-story strong { color: var(--text); }
+.reference-intent { white-space: pre-wrap; max-height: 12em; overflow: auto; margin-top: 7px; padding-right: 5px; }
+.reference-prompt {
+  white-space: pre-wrap;
+  max-height: 48vh;
+  padding: 12px;
+  border-radius: 5px;
+  overflow: auto;
+  scroll-padding-block: 20px;
+  background: var(--panel-raised);
+  line-height: 1.8;
+  font-size: 13px;
+}
+.reference-prompt mark { background: transparent; color: #c7bbff; }
+.reference-prompt mark.active { color: #100b23; background: #c7bbff; border-radius: 2px; }
+.shot-reference-section .reference-unavailable, .reference-columns .reference-unavailable { color: #ffc871; font-size: 12px; }
+.library-main .reference-columns .reference-marker, .library-main .shot-reference-section .reference-more {
+  display: block; color: #c7bbff; font-size: 12px; margin: 9px; padding: 5px; max-width: calc(100% - 18px);
+}
+.reference-columns .reference-marker[aria-pressed="true"] { background: var(--violet-soft); border-color: #a28dff; }
+.library-main .reference-digest { font-size: 11px; color: var(--muted); overflow-wrap: anywhere; margin: 8px 9px; }
+.library-main .reference-digest summary { padding: 2px 0; }
+.reference-columns .shot-reference-grid + h4 { margin-top: 16px; }
+.reference-comparison .shot-reference-grid small.reference-link { color: #c7bbff; }

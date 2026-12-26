@@ -51,7 +51,9 @@ def run(*, data_path, project_root, action, runtime_factory=None, arguments=None
     inspection = inspect_canvas_source(source, definition["selection"])
     if action == "inspect":
         return inspection
-    if runtime_factory is not None and action not in {"preflight", "prepare_image_workflow", "bootstrap_video_cleanup"}:
+    offline = {"preflight", "prepare_image_workflow", "bootstrap_video_cleanup", "reference_catalog",
+               "reference_usage", "compare_references", "reference_original"}
+    if runtime_factory is not None and action not in offline:
         module, name = runtime_factory.split(":", 1)
         runtime = getattr(importlib.import_module(module), name)(project_root=Path(project_root))
     else:
@@ -110,9 +112,20 @@ def run(*, data_path, project_root, action, runtime_factory=None, arguments=None
         return service.revise_authoring(registry=registry, asset_artifacts=artifacts, **arguments)
     if action == "status":
         return service.position()
+    if action in {"reference_catalog", "reference_usage"}:
+        from ai_video.production.reference_editions import reference_usage
+        records, choices = service.reference_catalog()
+        if action == "reference_usage":
+            return reference_usage(records, choices, **arguments)
+        return {"records": records, "choices": choices}
     if action == "prepare_image_workflow":
         return service.prepare_image_workflow(**arguments)
     arguments = operator_arguments(action, service, arguments)
+    if action == "reference_board":
+        from scripts.jimeng_replay_board import render_candidate_board
+        from ai_video.production.jimeng_preview_content import display_snapshots
+        preview = service.reference_preview(**arguments)
+        return render_candidate_board(preview, display_snapshots(service._load(), preview))
     if action in {"compose", "compose_production"}:
         spec, timeline = getattr(service, action)(**arguments)
         return {"spec": spec.model_dump(mode="json"), "timeline": timeline.model_dump(mode="json")}
@@ -128,7 +141,8 @@ def run(*, data_path, project_root, action, runtime_factory=None, arguments=None
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("inspect", "preflight", "author", "approve", "revise", "status", "prepare", "start",
-        "prepare_repair", "start_repair", "prepare_production", "materialize_production", "compose_production",
+        "reference_preview", "reference_board", "reference_catalog", "reference_usage", "reference_original",
+        "compare_references", "prepare_repair", "start_repair", "prepare_production", "materialize_production", "compose_production",
         "generate_voice", "prepare_image_workflow", "bootstrap_video_cleanup",
         "execute", "evaluate", "handoff_reference", "register_native_audio", "compose", "render", "cut_packet",
         "review_delivery", "deliver"))
@@ -144,6 +158,15 @@ def main(argv=None):
         result = run(data_path=args.data, project_root=args.project_root, action=args.action,
             runtime_factory=args.runtime, arguments=arguments, ffprobe_executable=args.ffprobe,
             ffmpeg_executable=args.ffmpeg)
+        if args.action == "reference_board":
+            print(result)
+            return 0
+        if args.action == "reference_original":
+            import sys
+            if sys.stdout.isatty():
+                raise ValueError("redirect original image bytes to a file")
+            sys.stdout.buffer.write(result)
+            return 0
         import inspect
         if inspect.isawaitable(result):
             import asyncio

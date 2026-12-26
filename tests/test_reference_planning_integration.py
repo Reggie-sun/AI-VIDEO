@@ -298,3 +298,25 @@ def test_missing_reference_planning_blocks_fresh_canvas_generation(tmp_path):
     from ai_video.errors import AiVideoError
     with pytest.raises(AiVideoError, match="generation_intent.reference_planning"):
         _drama_prepare(tmp_path, None, seal_coverage=False)
+
+
+def test_reference_strategy_keeps_every_native_role_and_rejects_unknown():
+    from types import SimpleNamespace
+
+    from ai_video.planning import AssetRole
+    from ai_video.production.reference_strategy import native_role
+    from ai_video.production.video_requirement import SemanticReferenceRole
+
+    # Freeze the previous results, independently of either mapping implementation.
+    groups = {
+        "reference": {"character_reference", "identity", "scene_reference", "scene"},
+        "first_frame": {"approved_keyframe", "approved_reusable_plate", "first_frame",
+                        "previous_shot_terminal", "continuity_terminal"},
+        "last_frame": {"last_frame", "approved_endpoint"},
+        "reference_video": {"video_reference", "existing_video", "continuity_motion_tail"},
+        "reference_audio": {"audio_reference", "reference_audio"},
+    }
+    expected = {name: slot for slot, names in groups.items() for name in names}
+    for role in (*AssetRole, *SemanticReferenceRole):
+        assert native_role(SimpleNamespace(role=role)) == expected[role.value]
+    assert native_role(SimpleNamespace(role=SimpleNamespace(value="terminal_frame"))) is None

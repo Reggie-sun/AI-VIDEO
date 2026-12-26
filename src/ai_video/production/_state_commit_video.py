@@ -167,9 +167,7 @@ class _StateCommitVideoMixin:
         """Reject old request records before any new Provider intent or permit."""
 
         if state.execution_binding is not None:
-            binding = self._reopen_generation_execution_binding(
-                state.execution_binding
-            )
+            binding = self._reopen_generation_execution_binding(state.execution_binding)
             binding.validate_request(request)
             loaded = self._load_production_project(self._project_root / "project.yaml")
             if loaded.manifest != manifest:
@@ -839,9 +837,7 @@ class _StateCommitVideoMixin:
                     raise ValueError("active Manifest changed during video validation")
                 if execution_binding is not None:
                     execution_binding.validate_current_project(loaded)
-                    self._require_current_generation_acceptance(
-                        loaded, execution_binding
-                    )
+                    self._require_current_generation_acceptance(loaded, execution_binding)
                 verify_current_video_generation_lineage(loaded, request)
             except (AiVideoError, OSError, ValueError) as exc:
                 raise _state_invalid(
@@ -903,9 +899,12 @@ class _StateCommitVideoMixin:
                 },
             )
             self._write_manifest_atomic(next_manifest)
-            self._reopen_video_request(pointer)
+            persisted = self._reopen_video_request(pointer)
             if binding_pointer is not None:
-                self._reopen_generation_execution_binding(binding_pointer)
+                decision = self._reopen_generation_execution_binding(binding_pointer)
+                if persisted != request or decision != execution_binding:
+                    raise _state_invalid("Persisted video request or decision changed during start.")
+                decision.validate_current_project(loaded)
             if qualification_pointer is not None:
                 self._reopen_qualification_execution_binding(qualification_pointer)
             return self._read_manifest()
