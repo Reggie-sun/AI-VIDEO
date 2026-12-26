@@ -55,7 +55,10 @@ runtime 为准；上游 capability snapshot、extension 偏好和 timestamp 示�
 剧情试拍、短片和单镜测试先按下文 Step 1 区分设计、保真与修复。资产就绪后，预览前按镜头需要排演。
 仅新作或获准优化时设计动作。保真导入只核对原意，修复只调整已定位的失败项。
 纯资产检查和执行任务跳过本节，广告沿用 AdCreativePlan。独立脚本只做排演，正式流程仍走 Canvas 与已选适配器。
-[导演排演](../../../docs/director-shot-preflight.md)可用 `python -m scripts.director_preflight draft.json` 复查。
+若用了[资产准备器](../../../docs/asset-preparation.md#交给导演和模型编译器)，先看 `handoff.duties` 和待补项。
+取得 `draft` 后，把 `intent` 放回原镜的 `generation.generation_intent`，连同演员名单、正文与导演覆盖
+组成 `shots` 或 `rows`，再按[导演排演](../../../docs/director-shot-preflight.md)运行
+`python -m scripts.director_preflight draft.json`。单独的选图结果缺少这些上下文。
 
 1. **表演动机**　按已有 `character_directions` 逐人看。此刻想要什么，遇到什么阻力，能看见或听见什么？
    让观众从视线、呼吸、表情或动作读出选择。再用 `director_control.performance` 对戏表检查重复反应。
@@ -63,8 +66,9 @@ runtime 为准；上游 capability snapshot、extension 偏好和 timestamp 示�
 2. **时间预算**　按镜头时长试演一遍。哪些动作能重叠，哪些要等对方做完？停顿时谁在等什么，等到什么才继续？
    给观众看清变化、人物回应和收束留时间。放不下就交回导演复核分组，保留必需动作和对白。
    排演估时不自动成为验收时限。
-3. **物件交接**　看接触点、支撑和卸力。例如递重物的人担心对方接不稳，看到对方托住、手肘微沉，才松指撤手。
-   遮挡或切镜前后核对持物者、手位、受力线索、运动方向与视线。看不见的接触细节留作未核实。
+3. **物件交接**　若要求“接稳才松手”，先看接方何时触到物件、何时开始承重。递方从什么信号察觉对方托稳，
+   何时卸力、松指撤手？撤手后谁仍撑着物件？遮挡或切镜前后按各自的左右手核对支点、视线和运动方向。
+   单凭手部重叠或肘部下沉无法确认承重。原片上分不清先后的环节保留未评。
 4. **声画因果**　声音触发动作时，先定声源、听者原来的动作和听见后的第一个变化。
    例如“闻铃才抬眼”，比较铃声起点与视线开始离开原目标的时刻。原速听辨响声次数，另查声画先后。
    波形峰值只辅助定位。
@@ -72,11 +76,19 @@ runtime 为准；上游 capability snapshot、extension 偏好和 timestamp 示�
    移动时在同段 `composition` 的 `visual_state` 和 `purpose` 写清观众看到什么新信息、为何此时揭示。
    计划横移时选不同深度的固定标记，分段检查相对位移、遮挡与揭示，留意后段回摆或转向。
    跟拍可保持主体居中，固定机位也可由人物让出视线。单个前景掠过无法证实平移。
+6. **选择参考**　对照排演报告的 `dynamic_reference_strategy` 和 `performance_reference_plan`，只补未解决的问题。
+   受力看接触部位连续可见的动作视频，反应时机看触发和回应都能辨认的表演片段，空间揭示看有近远层次的
+   机位参考。用已有采样和自动选图找出缺少的视角，再核实遮挡。按[参考规划](../../../docs/shot-reference-planning.md)
+   和所选模式区分审看与送模。`review_only` 仅供排演，剧本里的动作描述不能充当所需的视频参考。
+   若用了[白模预演](../../../docs/blender-routing.md#白模与原片如何对照)，先比对投影与实际首帧参考图的同名标记。
+   已有来源框时，用 `python -m scripts.director_preflight draft.json --alignment alignment.json`
+   [核对实图](../../../docs/director-shot-preflight.md#动态参考和首尾帧对位)。缺测保留未评，超差先复核构图和站位。
 
 按同一镜头的每项要求做[离线复核](../../../docs/director-shot-preflight.md#离线复核)。先对照草稿
 `preflight.shots[].director_control` 和 `prepare.reference_control.director_control`，
 仅在后者为 `text_source=compiled_request` 时核对编译正文里的逐人片段、揭示句及对应参考顺序，遗漏交还原作者。
-已有结果时沿同一次请求比对预览、实际发送记录和原速有声成片，标出差异最先出现的环节与原片时间码。
+已有结果时沿同一次请求比对预览、实际发送记录和原速有声原片，标出差异最先出现的环节与原片时间码。
+横移另从原片首帧核对静物的相对位移。剧本和排演只能说明预期。
 缺证据的项标 `NOT_EVALUATED`。排演和复核不授予提交权限，不代替下列逐镜验收。
 
 ## Required Product Gates

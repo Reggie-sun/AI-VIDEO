@@ -4,6 +4,7 @@ from collections import defaultdict
 from collections.abc import Mapping
 from enum import Enum
 
+from ai_video.production.reference_delivery import reference_delivery_report
 from ai_video.production.video import ResolvedVideoGenerationRequest
 
 
@@ -242,7 +243,7 @@ def _native_bindings(request):
 
 
 def video_reference_control_report(*, request=None, native_parameters=None, requirement=None,
-                                   expressions=None, compilation=None):
+                                   expressions=None, compilation=None, variant=None):
     """Join authored controls to one exact request, without materialization or QA claims."""
     from ai_video.production._video_requirement_routing import native_binding_role
     from ai_video.production.performance_authoring import performance_authoring_report
@@ -258,8 +259,10 @@ def video_reference_control_report(*, request=None, native_parameters=None, requ
             raise ValueError("reference control preview requires the exact compiled requirement")
 
     jimeng = (request is not None and request.provider_name == "jimeng"
-              and request.mode.value == "reference_to_video" and request.commercial_binding is None)
-    if jimeng:
+              and request.mode.value in {"reference_to_video", "image_to_video"}
+              and request.commercial_binding is None)
+    with_markers = jimeng and request.mode.value == "reference_to_video"
+    if with_markers:
         from ai_video.production.jimeng_contracts import jimeng_marker_locations
 
         locations = jimeng_marker_locations(request)
@@ -283,11 +286,12 @@ def video_reference_control_report(*, request=None, native_parameters=None, requ
                 "semantic_evidence": semantics, "provider_admission": _NOT_EVALUATED}
             if jimeng:
                 index = position - 1
+                row.update(native_index=index, native_path=f"materials[{index}]")
+            if with_markers:
                 authored = requirement.target_shot.intent if requirement is not None else None
-                markers = [{"literal": literal, "offset": offset, "source": (
+                row["markers"] = [{"literal": literal, "offset": offset, "source": (
                     _NOT_EVALUATED if authored is None else "author" if literal in authored else "adapter")}
-                    for literal, offset in locations[index]]
-                row.update(native_index=index, native_path=f"materials[{index}]", markers=markers)
+                    for literal, offset in locations[row["native_index"]]]
             references.append(row)
             groups[(binding.asset_sha256, binding.size_bytes, binding.mime_type)].append(binding.asset_id)
 
@@ -365,9 +369,11 @@ def video_reference_control_report(*, request=None, native_parameters=None, requ
             text=text, text_source="compiled_request" if request is not None else
             "compiler_diagnostic" if diagnostic is not None else _NOT_EVALUATED,
             ecommerce=is_ecommerce_requirement(requirement, getattr(request, "commercial_binding", None)))
+    planning = _planning_report(requirement, variant, request)
     return {
         "schema_version": "video-reference-control-preview/2",
-        "reference_planning": _planning_report(requirement, request=request),
+        "reference_planning": planning,
+        "reference_delivery": reference_delivery_report(planning, objectives=objectives),
         "performance_control": performance,
         "director_control": director,
         "selected_route": ({"provider_name": request.provider_name, "model_id": request.model_id,
@@ -431,20 +437,16 @@ def prepared_generation_report(prepared):
     expressions = selected.recipe.expressions if selected is not None else None
     binding = prepared.execution_binding
     requirement = binding.projection.requirement if binding is not None else getattr(prepared, "requirement", None)
-    if prepared.resolved_request is not None:
-        parameters = None
-        # These API families expose a pure scalar view of the actual payload builder.
-        if prepared.resolved_request.provider_name in {"minimax_h3_max", "metaso_h3", "seedance"}:
-            parameters = prepared.provider.native_control_parameters(prepared.resolved_request)
-        reference_control = video_reference_control_report(request=prepared.resolved_request,
-            native_parameters=parameters, requirement=requirement, expressions=expressions,
-            compilation=prepared.compilation)
-    else:
-        reference_control = video_reference_control_report(requirement=requirement,
-            expressions=expressions, compilation=prepared.compilation)
     variant = next((v for v in selected.capabilities.variants
         if v.capability_id == selected.capability_id), None) if selected is not None else None
-    reference_control["reference_planning"] = _planning_report(requirement, variant, prepared.resolved_request)
+    request = prepared.resolved_request
+    parameters = None
+    # These API families expose a pure scalar view of the actual payload builder.
+    if request is not None and request.provider_name in {"minimax_h3_max", "metaso_h3", "seedance"}:
+        parameters = prepared.provider.native_control_parameters(request)
+    reference_control = video_reference_control_report(request=request, variant=variant,
+        native_parameters=parameters, requirement=requirement, expressions=expressions,
+        compilation=prepared.compilation)
     if getattr(prepared, "candidate_only", False):
         reference_control["candidate"] = {
             "submission": "NOT_SUBMITTED", "approval": _NOT_EVALUATED,

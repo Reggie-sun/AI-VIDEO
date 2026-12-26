@@ -19,6 +19,14 @@
 
 制作纯 Sculta 资产或转换时仅读 `sculta-modeling`；Sculta→`.glb`→Blender 混合任务先读 `sculta-modeling`，再读 `scenario-blender-expert` 和当前所需的 Blender 专项。制作纯 Blender 白模时先读 `scenario-blender-expert`；blockout/proxy几何/送视频模型渲染的playblast读 `scenario-blender-blockout`；staging/camera/shots读 `scenario-blender-previs-storyboard`，motion/timing/contact读 `scenario-blender-animation`，确需rig/IK/FK才读 `scenario-blender-rigging`。用最小proxy geometry表达目标，交付可编辑 `.sculta`/`.blend` 和核验后的clean参考。原Shot画幅、镜头、时长及剧情优先于Skill默认值；动作guide须呈现连续动作，不能以定格storyboard冒充。
 
+### 白模与原片如何对照
+
+- **复用测量**　按[资产准备](asset-preparation.md#从白模和原图开始)从同一场景导出相机与主体采样，复用已有渲染、可见面测量和自动选图。动作参考看接触点和支撑转换，表演参考看人物能否察觉触发、何时回应。两者都要看原速片段，二维投影重合无法证明承重。
+- **比对首尾参考图**　有透视相机采样时，按[导演排演](director-shot-preflight.md#离线检查)把同一世界坐标系中的近远静物作为 `stage_marks`。统一画幅和裁切，用 `--alignment` 复用独立来源图上已有的同名标记框，在草稿指定的首帧或尾帧参考图上自动匹配。查看 `reference_alignment` 中投影与实测的横坐标偏差（左 0、右 1）。只在缺测或对应不清时补查。遮挡或重复纹理可能误导匹配，不用投影值填补观测。
+- **复核原片**　有平移采样且朝向和镜头参数固定的单段侧移，可按[离线复核](director-shot-preflight.md#离线复核)检查近远静点的视差和回摆，另看画面是否按时揭示目标。原片位移从自身首帧算起，用像素记录。遮挡处留空，配对不足时保留 `NOT_EVALUATED`。运镜预设只指定意图，二维观测无法还原完整三维轨迹。
+
+按[参考规划](shot-reference-planning.md)核对所选型号与模式能否接收这些素材。深度和轨迹采样用于排演，不能据此推定模型有对应输入槽位。需要送入连续运动时，核对编译预览里实际绑定的视频、职责和 SHA-256，另查同次请求的发送记录。
+
 ### `.glb` Handoff & Static PNG Boundary
 
 - **`.glb` 移交约定**：脚本首行写 `units("m")`，采用右手 Z-up、地面 `z = 0`、主朝向 `-Y`，`inst()` 显式传 `name`、多部件导出必传 `scene=true` / `--scene`，并按 `sculta-modeling` 的精确 IEC 61966-2-1 sRGB → Linear RGB 对照表设置哑光材质以匹配 `bx_blockout.PALETTE` / `NEUTRAL`。禁止使用 Sculta 的 `.blend` bridge（会绕过 `--factory-startup` 与 `bx_blockout` 卫生约定）；统一导出 `.glb` 后在 Blender 5.2.1 经 `bpy.ops.import_scene.gltf` 导入、打 `bx_blockout.TAG`、归入 `BLK_<scene>` 并把 `Base Color` 同步回 `obj.color`（glTF 导入默认保留 `obj.color=[1,1,1,1]`）。用 `bx_audit` 核验硬边导入网格时需在副本先 `remove_doubles(dist=1e-6)` 以避开 glTF 硬边拆点误报。

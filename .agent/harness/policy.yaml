@@ -103,7 +103,7 @@ fallback_check_ids:
 
 checks:
   reference_planning_tests:
-    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_reference_planning.py, tests/test_shot_camera_reference.py, tests/test_camera_blocking.py, tests/test_director_preflight.py, tests/test_director_review.py, tests/test_director_camera_review.py, tests/test_director_timing_review.py, tests/test_subject_view_coverage.py, tests/test_asset_observation.py, tests/test_asset_prepare.py, tests/test_asset_edition_candidates.py, tests/test_asset_sequence.py, tests/test_asset_state.py, tests/test_asset_interaction.py, tests/test_asset_sound.py, tests/test_asset_view_selection.py, tests/test_blender_asset_views.py, tests/test_asset_preparation_board.py, tests/test_asset_image_probe.py, tests/test_reference_planning_integration.py, tests/test_reference_editions.py, tests/test_reference_authoring.py, -q]
+    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_reference_planning.py, tests/test_shot_camera_reference.py, tests/test_camera_blocking.py, tests/test_director_preflight.py, tests/test_reference_alignment.py, tests/test_reference_landmarks.py, tests/test_director_alignment.py, tests/test_dynamic_reference_strategy.py, tests/test_director_review.py, tests/test_director_camera_review.py, tests/test_director_timing_review.py, tests/test_subject_view_coverage.py, tests/test_asset_observation.py, tests/test_asset_prepare.py, tests/test_asset_edition_candidates.py, tests/test_asset_sequence.py, tests/test_asset_state.py, tests/test_asset_interaction.py, tests/test_asset_sound.py, tests/test_asset_view_selection.py, tests/test_blender_asset_views.py, tests/test_asset_preparation_board.py, tests/test_asset_image_probe.py, tests/test_reference_planning_integration.py, tests/test_reference_editions.py, tests/test_reference_authoring.py, -q]
     cwd: .
     description: Verify semantic reference planning, canonical Canvas handoff, capability constraints and evidence-scoped feedback without Provider effects.
   assembly_review_tests:
@@ -432,7 +432,7 @@ checks:
   generation_feedback_tests:
     execution_priority: 80
     covers_check_ids: [typed_causal_native_expression_tests]
-    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_generation_input_control.py, tests/test_generation_reference_controls.py, tests/test_production_responsibility_compilers.py, tests/test_generation_feedback.py, tests/test_performance_direction.py, tests/test_performance_authoring.py, tests/test_performance_rehearsal.py, tests/test_performance_language.py, tests/test_reference_authoring.py, tests/test_character_performance_workflow.py, tests/test_generation_evaluation.py, tests/test_requirement_semantics.py, tests/test_generation_evaluation_binding.py, tests/test_requirement_semantics_replay.py, tests/test_s02_prospective_review.py, tests/test_generation_execution.py, tests/test_execution_director_recheck.py, tests/test_generation_execution_guards.py, tests/test_generation_runtime_repair.py, tests/test_jimeng_qualification_trial.py, tests/test_generation_historical_replay.py, tests/test_generation_provider_wiring.py, tests/test_generation_local_wiring.py, tests/test_generation_feedback_driver.py, tests/test_generation_feedback_review.py, tests/test_generation_history_import.py, tests/test_generation_history_import_receipt.py, tests/test_generation_quality_rejection.py, tests/test_generation_component_quality_rejection.py, tests/test_production_generation_decision.py, tests/test_typed_causal_native_expression.py, tests/test_current_shot_close_expression.py, -q, --durations=20, --durations-min=0.1]
+    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_generation_input_control.py, tests/test_generation_reference_controls.py, tests/test_reference_delivery.py, tests/test_performance_reference.py, tests/test_production_responsibility_compilers.py, tests/test_generation_feedback.py, tests/test_performance_direction.py, tests/test_performance_authoring.py, tests/test_performance_rehearsal.py, tests/test_performance_language.py, tests/test_reference_authoring.py, tests/test_character_performance_workflow.py, tests/test_generation_evaluation.py, tests/test_requirement_semantics.py, tests/test_generation_evaluation_binding.py, tests/test_requirement_semantics_replay.py, tests/test_s02_prospective_review.py, tests/test_generation_execution.py, tests/test_execution_director_recheck.py, tests/test_generation_execution_guards.py, tests/test_generation_runtime_repair.py, tests/test_jimeng_qualification_trial.py, tests/test_generation_historical_replay.py, tests/test_generation_provider_wiring.py, tests/test_generation_local_wiring.py, tests/test_generation_feedback_driver.py, tests/test_generation_feedback_review.py, tests/test_generation_history_import.py, tests/test_generation_history_import_receipt.py, tests/test_generation_quality_rejection.py, tests/test_generation_component_quality_rejection.py, tests/test_production_generation_decision.py, tests/test_typed_causal_native_expression.py, tests/test_current_shot_close_expression.py, -q, --durations=20, --durations-min=0.1]
     cwd: .
     description: Verify evidence-derived decisions, transferable cohorts, execution binding and frozen historical replay without Provider effects.
   typed_causal_native_expression_tests:
@@ -608,6 +608,12 @@ categories:
       - src/ai_video/production/camera_blocking.py
       - src/ai_video/production/director_preflight.py
       - scripts/director_preflight.py
+      - scripts/director_alignment.py
+      - scripts/reference_landmarks.py
+      - src/ai_video/production/reference_alignment.py
+      - tests/test_reference_alignment.py
+      - tests/test_reference_landmarks.py
+      - tests/test_director_alignment.py
       - scripts/director_review.py
       - src/ai_video/production/director_camera_review.py
       - src/ai_video/production/director_timing_review.py
@@ -647,6 +653,8 @@ categories:
       - src/ai_video/production/reference_planning.py
       - src/ai_video/production/reference_planning_contracts.py
       - src/ai_video/production/reference_strategy.py
+      - src/ai_video/production/dynamic_reference_strategy.py
+      - tests/test_dynamic_reference_strategy.py
       - src/ai_video/production/reference_editions.py
       - src/ai_video/production/reference_authoring.py
       - src/ai_video/production/preview_approval.py
@@ -884,6 +892,8 @@ categories:
       - tests/test_performance_direction.py
       - tests/test_performance_authoring.py
       - src/ai_video/production/performance_rehearsal.py
+      - src/ai_video/production/performance_reference.py
+      - tests/test_performance_reference.py
       - tests/test_performance_rehearsal.py
       - tests/test_performance_language.py
       - tests/test_reference_authoring.py
@@ -901,6 +911,8 @@ categories:
       - tests/test_generation_feedback_review.py
       - tests/test_generation_no_regression.py
       - src/ai_video/production/video_reference_controls.py
+      - src/ai_video/production/reference_delivery.py
+      - tests/test_reference_delivery.py
       - tests/test_generation_reference_controls.py
       - src/ai_video/production/generation_input_control.py
       - src/ai_video/production/generation_recipe.py

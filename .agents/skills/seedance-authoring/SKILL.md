@@ -145,7 +145,10 @@ support、role cardinality 与 transport mapping 仍是 deterministic runtime fa
    消费现有 [Shot Reference Plan](../../../docs/shot-reference-planning.md) 的组合风险与 motion 等级，
    不因单个 contact/high-speed/camera 标签追加视频，也不为填满上限追加图片。
    对每份素材明确允许迁移与禁止迁移的属性；矛盾参考先解决用途，不默认叠加。
-   准备输入见 `planned_model_inputs`。预览时逐项对照 `actual_model_inputs` 与 native list 的顺序、角色和素材哈希。
+   准备输入见 `planned_model_inputs`。按所选型号和渠道核对总数、各类上限、时长与角色能否共存。
+   例如即梦 `first_frame` 只绑定首帧，不能同时送入表演或运镜视频。若两项都必需，交回原选择流程。
+   多模态下，同一视频兼顾摄影路径 `auto:camera:path` 和主体动作 `auto:motion` 时，核对两项选择
+   是否都指向该素材，正文是否分别说明迁移范围。只绑定一次视频，不能从运镜职责推定动作已覆盖。
    审看宫格、未完成的候选图和已选输入不能混同。2.0/2.5 的官方最大容量不证明当前渠道可用，
    R2V 中间图不等于定时关键帧；必需控制与 selected mode 冲突时交回现有 selection/Director，不能静默丢图或换模式。
 3. 保存 `open-video` 交来的创作 prompt 或用户要求保留的 exact source。只转换当前渠道要求的
@@ -156,6 +159,7 @@ support、role cardinality 与 transport mapping 仍是 deterministic runtime fa
    current runtime facts 与 empirical/community observations 分开。
 5. 核对正文与参考。每个引用都有对应素材，每项素材用途明确，迁移要求符合 Shot，edit/extend 直接写操作。
    看动作能否在所选时长内完成，按已批准内容核对逐人反应、停顿、声画先后和运镜揭示。
+   如批准稿要求“接稳才松手”，在编译正文定位接触、承重、递方察觉与卸力的先后，避免把接触当作接稳。
    表演和画风修复沿用 `references/authoring-common.md`。发现遗漏或顺序颠倒，标出原句与编译差异。
 6. 将 advisory result 返回现有 AI-VIDEO workflow，绝不直接执行。
 
@@ -164,16 +168,21 @@ support、role cardinality 与 transport mapping 仍是 deterministic runtime fa
 在 `runtime_handoff` 指明现有流程可核对的证据。按镜头和同一次请求逐项比对，详见[离线复核](../../../docs/director-shot-preflight.md#离线复核)。
 
 - **编译预览**　确认 `prompt.binding=exact_compiled_request` 后读 `prompt.text`，对照所选型号、模式、
-  时长、声音设置和有序素材。分清文字运镜、运动参考和原生预设。
+  时长和声音设置。先看 `reference_delivery.bindings` 对计划和编译输入的比对，再按 `actual_model_inputs`
+  的顺序逐槽核对 `references` 中的角色、`asset_id` 和 `asset_sha256`。遇到 `REORDERED` 按 `actual_index` 查对应素材。
+  `motion_references` 中的 `VIDEO_BOUND` 只说明视频已绑定到编译请求，需另查正文如何表达其用途。
+- **原生顺序**　仅在适配器给出映射时确认槽位。即梦非商业 R2V 按图片、音频、视频统一从零编排
+  `native_index`，按 `markers` 核对正文中每次引用。引用可重复或乱序，不能据此重排素材。
 - **即梦运镜**　检查 `JimengProfile.camera_motion` 是否显式绑定。绑定须有授权及所选 profile 和适配器支持，
   不从正文自动选预设。当前[试用范围](../../../src/ai_video/production/jimeng_models.py)限
   `seedance_2.6_flash` 的 `first_frame`。核对 `truck_left` 或 `truck_right` 与
   `primary_camera_motion.movement_kind` 一致且未锁定相机位置。有保存记录时对照同一节点的
-  `generation.toolSelections`。CLI 列出 `--camera-motion` 不能证明本次已用或实拍有效。
+  `generation.toolSelections`。CLI 列出 `--camera-motion` 不能证明本次已用。方向预设无法替代轨迹采样或运动参考。
 - **实际发送**　已有提交时，用同一 attempt 的请求、发送记录与受理回执核对。即梦多模态还要核对
   素材标记到上传资源的映射。有 `reference_controls.dispatch_mapping` 时按其结果说明绑定是否一致。
   预览或画布摆放不能证明已发送，缺少发送证据时该项记 `NOT_EVALUATED`。
-- **成片**　将具体差异交给导演和逐镜审查流程，按原片时间码核验。输入一致不能证明模型遵从或表演自然。
+- **原片与成片**　将差异交给导演和逐镜审查流程，对照同次请求回收的 MP4 摘要与原片时间码核验。
+  受理回执无法证明动作或运镜已实现。最终合成片仍须另查接点、表演和声画连续性。
 
 ## Output
 

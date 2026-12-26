@@ -47,6 +47,8 @@ class _Draft(BaseModel):
 def inspect_draft(data):
     if not isinstance(data, dict) or ("rows" in data and "shots" in data):
         raise ValueError("provide one shots or rows array")
+    if "alignment" in data or "reference_alignment" in data:
+        raise ValueError("pass image checks explicitly with --alignment")
     draft = _Draft.model_validate(data)
     order = draft.composition_order
     if order is None:
@@ -70,13 +72,16 @@ def _unique(pairs):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("draft", type=Path, help="local JSON only, no provider calls")
+    parser.add_argument("--alignment", type=Path, help="check local reference frames against stage marks")
     args = parser.parse_args(argv)
     try:
-        report = inspect_draft(
-            json.loads(
-                args.draft.read_text(encoding="utf-8"), object_pairs_hook=_unique
-            )
-        )
+        raw = args.draft.read_bytes()
+        data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique)
+        report = inspect_draft(data)
+        if args.alignment is not None:
+            from scripts.director_alignment import check_frames
+
+            check_frames(report, data, raw, args.alignment, object_pairs_hook=_unique)
     except ValidationError as error:
         paths = [".".join(map(str, item["loc"])) for item in error.errors()]
         print(

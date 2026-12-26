@@ -43,6 +43,50 @@ python -m scripts.director_preflight draft.json
   `can_submit` 恒为 false。声明不能证明剧情合理、身份相同、遮挡成功、实际视差或自然度。
   该入口无上传、扣费、注册、审批或生成命令。独立外部工具不受项目代码拦截。
 
+## 动态参考和首尾帧对位
+
+按镜头查看 `performance_reference_plan.actor_plans`，逐人核对触发、支撑点和回应。
+`video_suggestions` 列出需要连续观看的动作与表演。`dynamic_reference_strategy`
+区分机位图、路径、动作、接触、表演、视差与遮挡。单独的运动需求可能指向运镜或人物，
+此时先保留 `motion_video`，核对职责再选。候选、作者声明、规划所选、编译绑定分别记账。
+草案没有实际素材清单或能力变体时，槽位适配保持未评。
+真实编译结果另看[交付核对](canvas-production-harness.md#reference-control-preview)。
+
+有实图和既存局部框时，显式指定对位文件。此步骤使用本地 Pillow 和 NumPy。
+
+```bash
+python -m scripts.director_preflight draft.json --alignment alignment.json
+```
+
+草案顶层 `native_inputs` 用 `shot`、`role` 和 `sha256` 唯一指认图片，可一并给出
+`width` 和 `height`。下例为结构示意，尖括号内容需换成对应文件原始字节的 64 位小写 SHA-256。
+
+```json
+{
+  "kind": "director-alignment/1",
+  "draft_sha256": "<draft.json 摘要>",
+  "tolerance_x": 0.03,
+  "targets": [{
+    "occurrence_id": "B", "role": "first_frame",
+    "image": {"path": "reference.png", "sha256": "<参考图摘要>"},
+    "template_source": {"path": "source.png", "sha256": "<来源图摘要>"},
+    "rois": {"lamp": [590, 29, 645, 115]}
+  }]
+}
+```
+
+文件路径相对对位文件所在目录，不能向上跳转或经过符号链接。使用独立来源的已知纹理，
+沿用校正朝向后的来源图像素框，按左、上、右、下排列，右下界不含。框名对应同空间
+`stage_marks` 的静点名。根据 `first_frame` 或 `last_frame` 取进度 0 或 1。
+模板匹配只估计框中心，重复纹理、出画、弱响应以及无法区分的机位均须保留不确定性。
+用生成片首帧反查输入图只能用于事后诊断，不能作为新镜头的独立验证集。
+
+在 `shots.<编号>.reference_alignment` 读取逐点的预期横坐标、匹配横坐标和像素差。
+容差由本次排演指定，0.03 表示整幅宽度的 3%。超差为 `FAIL`，缺测为 `NOT_EVALUATED`，
+两者均写入 `design_gaps` 并返回 1。数据过期、角色错配或非法路径返回 2。
+未指定对位文件的镜头不执行实图检查。`PASS` 仅覆盖列出的横坐标，不能推断实际深度、
+柱后露出时机或承重。场景净空和中间过程仍需[白模预演](blender-routing.md)和原片验证。
+
 ## 如何看一场双人戏
 
 先看持续动作和画外理由，再把开场、回应、收束横向展开。接物者感到重量时，手肘会不会让一下？

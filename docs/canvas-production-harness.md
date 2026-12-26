@@ -155,6 +155,16 @@ CLI：`--runtime trusted_operator_module:function` 返回 `committer` 和 servic
 
 ## Reference Control Preview
 
+Read `reference_control.reference_delivery` alongside `reference_planning`. It compares
+the ordered plan with the compiled request. `bindings` identifies missing, extra,
+changed or reordered inputs. `motion_references` separates a camera path from
+subject motion when both duties are explicit. A generic motion reference keeps
+its duty unspecified. Check each need's `binding_status`, `actual_index` and
+`expressed_requirement_ids` separately. A matching image list can still leave a
+motion need unbound. A preset or text alone cannot yield `VIDEO_BOUND`.
+This report covers compilation only. Check actual delivery against the corresponding
+transport evidence and review the returned shot at normal speed with sound.
+
 制作前先把控制目标分到已有职责：人物外观归 Character/identity，场景与道具外观归 Scene/原图，
 开场/生成末态归显式 first/last frame，动作/空间/摄影预演归经核验的白模；声音沿原音频合同。
 一份素材可以承担多项声明职责，但多个 alias 不产生多份独立人物证据。

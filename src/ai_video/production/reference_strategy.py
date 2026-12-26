@@ -3,6 +3,7 @@
 from ai_video.production._video_requirement_routing import native_binding_role
 from ai_video.production.asset_interaction import interaction_report
 from ai_video.production.asset_sequence import requirement_sound_gaps
+from ai_video.production.dynamic_reference_strategy import dynamic_reference_advice
 from ai_video.production.reference_planning import plan_shot_references, reference_plan_report
 from ai_video.production.reference_planning_contracts import ReferenceRole as Role
 from ai_video.production.video_requirement import SemanticReferenceRole
@@ -115,6 +116,24 @@ def _requirement_selection(requirement):
         and requirement.capability_need.needs_product_fidelity else None)
 
 
+def dynamic_reference_strategy(intent, *, performance=None, assets=None, variant=None):
+    """Rehearse reference choices without changing the plan or authorizing inputs.
+
+    Supply the same ready candidate pool as select_reference_inputs. Omission
+    leaves availability unknown. Only selected assets count towards slots.
+    """
+    if assets is not None:
+        assets = tuple(assets)
+    selected, missing, bindings = (
+        select_reference_inputs(intent, assets) if assets is not None else ((), (), ())
+    )
+    return dynamic_reference_advice(
+        intent, plan_shot_references(intent), performance=performance, assets=assets,
+        planned_roles=[native_role(a) for a in selected], bindings=bindings,
+        missing=missing, variant=variant,
+    )
+
+
 def reference_event_timing_gaps(plan, output):
     """Check events against the sealed OutputNeed bound, without a new timeline."""
     duration = (output.frame_count / output.fps
@@ -163,7 +182,8 @@ def reference_strategy_report(requirement, variant=None):
     selected, missing, bindings = _requirement_selection(requirement)
     report = reference_plan_report(requirement.generation_intent, bound_sha=_bound_sha(selected, bindings))
     bound = dict(bindings)
-    needs = plan_shot_references(requirement.generation_intent).needs
+    plan = plan_shot_references(requirement.generation_intent)
+    needs = plan.needs
     images = [n for n in needs if n.scope in {"persistent", "shot_view", "shot_state"}
               and n.mechanism in {"reference", "first_frame", "last_frame", "exact_time"}]
     unbound = [n for n in images if n.need_id not in bound]
@@ -189,6 +209,11 @@ def reference_strategy_report(requirement, variant=None):
         selected_capability=variant.model_dump(mode="json") if variant is not None else "NOT_EVALUATED",
         capability_boundary="Semantic role/media checks only; Router owns full selected model/profile/mode/cardinality constraints. Multi-image guidance supplies no exact intermediate timestamps; native request must confirm actual bindings.",
         execution_gaps=list(reference_execution_gaps(requirement, variant)))
+    report["dynamic_reference_strategy"] = dynamic_reference_advice(
+        requirement.generation_intent, plan, performance=None, assets=requirement.asset_evidence,
+        planned_roles=[row["native_role"] for row in report["planned_model_inputs"]],
+        bindings=bindings, missing=missing, variant=variant, generation_mode=requirement.generation_mode,
+    )
     observations = report.get("camera_reference", {}).get("observations", ())
     if any(isinstance(o["subject_view_coverage"], list) for o in observations):
         report["image_preparation"]["missing_subject_views"] = [

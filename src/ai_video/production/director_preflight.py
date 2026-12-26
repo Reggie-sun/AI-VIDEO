@@ -7,6 +7,7 @@ coverage digest says nothing about project provenance or preview approval.
 from __future__ import annotations
 
 from ai_video.production.performance_rehearsal import performance_rehearsal
+from ai_video.production.performance_reference import performance_reference_plan
 from ai_video.production.reference_authoring import reference_authoring_issues
 from ai_video.production.shot_camera_reference import (
     camera_checks,
@@ -76,13 +77,15 @@ def director_shot_report(*, intent, performance, text, text_source, ecommerce=Fa
         "samples": observations or _UNKNOWN,
         "reference_gaps": list(conflicts),
     }
+    rehearsal = performance_rehearsal(intent)
     return {
         "text_source": text_source,
         "coverage_binding": _dump(binding),
         "planning_owner": "ad_creative_plan" if ecommerce else "director_coverage",
         "design_gaps": list(dict.fromkeys(gaps)),
         "events": events,
-        "performance": performance_rehearsal(intent),
+        "performance": rehearsal,
+        "performance_reference_plan": performance_reference_plan(intent, rehearsal),
         "camera": camera,
         "text_expression": performance.get("input_expression", _UNKNOWN),
         "acting_acceptance": performance.get("acceptance_mapping", _UNKNOWN),
@@ -199,6 +202,7 @@ def rehearse_direction(
     from ai_video.production.asset_sequence import asset_sequence_report
     from ai_video.production.camera_blocking import project_stage_marks
     from ai_video.production.performance_authoring import performance_authoring_report
+    from ai_video.production.reference_strategy import dynamic_reference_strategy
     from ai_video.production.reference_authoring import (
         director_coverage_authoring_input,
     )
@@ -242,6 +246,9 @@ def rehearse_direction(
         report = director_shot_report(
             intent=intent, performance=acting, text=text, text_source="draft"
         )
+        report["dynamic_reference_strategy"] = dynamic_reference_strategy(
+            intent, performance=report["performance"]
+        )
         report["missing_text_paths"] = acting.get("missing_final_text_paths", [])
         report["mapping_issues"] = acting.get("final_text_mapping_issues", {})
         if report["mapping_issues"]:
@@ -271,6 +278,7 @@ def rehearse_direction(
             acting["authoring_status"] if cast is not None else _UNKNOWN
         )
         if stage_marks and intent.reference_planning:
+            report["camera_reference_count"] = len(intent.reference_planning.camera_references)
             report["blocking"] = [
                 {
                     "segment_id": c.segment_id,

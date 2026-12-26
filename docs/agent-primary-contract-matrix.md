@@ -81,6 +81,10 @@ checks归现有`production_image_tests`、`canvas_production_workflow_tests`和r
 
 [导演排演](director-shot-preflight.md)由 `production/director_preflight.py` 读取既有字段，串起 Canvas 草稿、
 编译正文、导演证据和构图事件。独立 `scripts/director_preflight.py` 只读本地剧情草案，不能创建请求。
+`performance_reference.py` 和 `dynamic_reference_strategy.py` 给出分角色、分职责的参考建议。
+显式 `--alignment` 由 `scripts/director_alignment.py` 核对草案、帧角色和文件摘要，
+`scripts/reference_landmarks.py` 从已知框定位，`production/reference_alignment.py` 仅比对投影横坐标。
+`production/reference_delivery.py` 核对编译槽位与用途，外部发送和成片质量另取实际证据。
 `performance_rehearsal.py` 依原相位横向展示逐人动作，`camera_blocking.py` 在作者声明的世界坐标中
 投影静态点。两者均无时序、表演质量或媒体验收权。任何草稿片段映射都不能代替选定的 QA 规则。
 [离线复核](director-shot-preflight.md#离线复核) 由 `scripts/director_review.py` 核对原片与稿件身份，
