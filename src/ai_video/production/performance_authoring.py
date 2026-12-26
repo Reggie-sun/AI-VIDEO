@@ -9,7 +9,7 @@ from ai_video.errors import AiVideoError, ErrorCode
 
 _ROOT = "generation_intent.performance_intent"
 _DIRECTIONS = f"{_ROOT}.character_directions"
-_BEAT_FIELDS = ("trigger", "emotion", "intensity", "facial_expression", "gaze_target",
+_BEAT_FIELDS = ("phase", "trigger", "emotion", "intensity", "facial_expression", "gaze_target",
                 "breathing", "body_behavior")
 
 
@@ -60,12 +60,13 @@ def require_performance_authoring(requirement, acceptance):
                 + ", ".join(issues))
 
 
-def performance_authoring_report(*, intent, characters, rules=None, required_ids=(), prompt_text=None):
+def performance_authoring_report(*, intent, characters, rules=None, required_ids=(), prompt_text=None,
+                                 draft_expressions=None):
     """Project mandatory authoring, lexical expression and QA separately."""
     from pydantic import ValidationError
     from ai_video.production.video_requirement import GenerationIntent
     from ai_video.production.performance_direction import (
-        performance_direction_issues, render_performance_direction,
+        matching_performance_direction, performance_direction_issues, render_performance_direction,
     )
 
     if not isinstance(intent, GenerationIntent):
@@ -80,19 +81,21 @@ def performance_authoring_report(*, intent, characters, rules=None, required_ids
         issues.extend(performance_acceptance_issues(intent, rules, required_ids))
     performance = intent.performance_intent
     actors = () if performance is None else performance.character_directions
-    block = "" if performance is None else render_performance_direction(performance)
+    matched = matching_performance_direction(performance, prompt_text) if actors and prompt_text else None
+    block = matched or render_performance_direction(performance)
     expression = ("NOT_EVALUATED" if prompt_text is None or not block else
-                  "LEXICALLY_EXPRESSED" if block in prompt_text else "UNEXPRESSED")
+                  "LEXICALLY_EXPRESSED" if matched else "UNEXPRESSED")
     mapped, mapping_issues = (), {}
-    if prompt_text is not None and rules is not None:
+    if rules is not None and draft_expressions is not None:
+        raise ValueError("draft expressions cannot replace selected per-shot QA rules")
+    expressions = rules if rules is not None else draft_expressions
+    if prompt_text is not None and expressions is not None:
         from ai_video.production.generation_input_control import native_text_mapping_evidence
         from ai_video.production.requirement_semantics import RequirementExpressionFields
         mapped_rules = tuple(RequirementExpressionFields.model_validate(rule) if isinstance(rule, Mapping) else rule
-            for rule in rules if _value(rule, "native_text_mapping") is not None)
+            for rule in expressions if _value(rule, "native_text_mapping") is not None)
         mapped, mapping_issues = native_text_mapping_evidence(mapped_rules, intent, prompt_text)
-    required_paths = tuple(path for index, actor in enumerate(actors)
-        for path in (*_actor_paths(actor, index), *(f"{_DIRECTIONS}.{index}.beats.{number}.phase"
-            for number in range(len(actor.beats)))))
+    required_paths = tuple(path for index, actor in enumerate(actors) for path in _actor_paths(actor, index))
     missing_expression = tuple(path for path in required_paths if path not in mapped)
     if mapped and not missing_expression and not mapping_issues:
         expression = "MAPPED_FRAGMENTS_PRESENT"

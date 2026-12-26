@@ -34,6 +34,17 @@ _PLACEHOLDERS = {
     "unspecified",
 }
 _PHASE_ORDER = {"opening": 0, "response": 1, "settle": 2}
+PERFORMANCE_SUMMARY_FIELDS = (
+    "trigger",
+    "visible_response",
+    "gaze_target",
+    "body_behavior",
+    "hand_behavior",
+    "terminal_performance_state",
+)
+_FRESH_PLACEHOLDERS = _PLACEHOLDERS | {
+    "待定", "待填", "待填写", "待补", "待补充", "未填写", "未指定", "占位", "占位符",
+}
 _TEXT_FIELDS = (
     "trigger",
     "emotion",
@@ -154,8 +165,13 @@ class PerformanceIntent(StrictModel):
         return data
 
 
+def _is_placeholder(value: str) -> bool:
+    text = unicodedata.normalize("NFKC", value).strip().casefold()
+    return not text or text in _FRESH_PLACEHOLDERS
+
+
 def performance_direction_issues(intent: object, characters) -> tuple[str, ...]:
-    """Return missing or unbound actor paths for a fresh generation boundary.
+    """Return unbound actors and missing detail at a fresh generation boundary.
 
     ``characters`` accepts canonical Character objects or their already-bound IDs,
     which lets read-only authoring preflight use the same check without materializing
@@ -177,7 +193,8 @@ def performance_direction_issues(intent: object, characters) -> tuple[str, ...]:
     directed_ids = tuple(sorted(str(item.character_id) for item in directions))
     character_set = set(character_ids)
     directed_set = set(directed_ids)
-    prefix = "generation_intent.performance_intent.character_directions"
+    root = "generation_intent.performance_intent"
+    prefix = f"{root}.character_directions"
     issues = [f"{prefix}[{character_id}]" for character_id in sorted(character_set - directed_set)]
     issues.extend(
         f"{prefix}[{character_id}].character_id"
@@ -189,6 +206,18 @@ def performance_direction_issues(intent: object, characters) -> tuple[str, ...]:
             {character_id for character_id in directed_ids if directed_ids.count(character_id) > 1}
         )
     )
+    # Keep placeholder checks out of deserialization so sealed history stays readable.
+    if character_ids and performance is not None:
+        issues.extend(
+            f"{root}.{field}" for field in PERFORMANCE_SUMMARY_FIELDS
+            if _is_placeholder(getattr(performance, field))
+        )
+        for index, direction in enumerate(directions):
+            for number, beat in enumerate(direction.beats):
+                issues.extend(
+                    f"{prefix}.{index}.beats.{number}.{field}" for field in _TEXT_FIELDS
+                    if _is_placeholder(getattr(beat, field))
+                )
     return tuple(issues)
 
 
@@ -275,10 +304,21 @@ def render_performance_direction(performance: object, *, language: str = "en") -
     return "Character performance directions. " + " ".join(actors)
 
 
+def matching_performance_direction(performance: object, prompt_text: str) -> str | None:
+    """Find a complete deterministic block in the original text, without rewriting it."""
+    for language in ("zh", "en"):
+        block = render_performance_direction(performance, language=language)
+        if block and block in prompt_text:
+            return block
+    return None
+
+
 __all__ = [
     "CharacterPerformanceDirection",
+    "PERFORMANCE_SUMMARY_FIELDS",
     "PerformanceBeat",
     "PerformanceIntent",
+    "matching_performance_direction",
     "performance_direction_issues",
     "render_performance_direction",
 ]

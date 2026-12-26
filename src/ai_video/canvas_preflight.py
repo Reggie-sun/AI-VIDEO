@@ -54,6 +54,7 @@ def canvas_reference_preflight(*, packet, direction, registry, qa_policy=None,
     """Project inputs already validated by author_canvas_project; no verdicts."""
     from ai_video.production.production_responsibility import production_responsibility_report
     from ai_video.production.performance_authoring import performance_authoring_report
+    from ai_video.production.director_preflight import director_shot_report
     from ai_video.canvas_visual_style import visual_style_report
     from ai_video.production.asset_sequence import asset_sequence_report
     from ai_video.production.reference_planning import reference_plan_report
@@ -133,13 +134,15 @@ def canvas_reference_preflight(*, packet, direction, registry, qa_policy=None,
                                  and r["identity"]["mime_type"].startswith("image/")}
             bound_sha = {s.need_id: registered_images[s.asset_id] for s in intent.reference_planning.selections
                          if s.subject_view and s.asset_id in registered_images}
+        # A project-wide QA profile does not imply a selected per-Shot recipe.
+        performance = performance_authoring_report(intent=intent,
+            characters=tuple(shot.get("character_ids", ())), prompt_text=shot["intent"])
         shots.append({"occurrence_id": row["occurrence_id"], "shot_id": shot["shot_id"],
             "reference_planning": reference_plan_report(intent, bound_sha=bound_sha) if intent else "NOT_EVALUATED",
             "visual_style_control": visual_style_report(row, registry),
-            "performance_control": performance_authoring_report(
-                intent=generation.get("generation_intent"),
-                characters=tuple(shot.get("character_ids", ())),
-                prompt_text=shot["intent"]),
+            "performance_control": performance,
+            "director_control": director_shot_report(intent=intent, performance=performance,
+                text=shot["intent"], text_source="draft"),
             "production_control": production_responsibility_report(qa_policy=qa_policy,
                 shot=authored.get(shot["shot_id"]), target_shot_id=shot["shot_id"],
                 qa_authority=qa_authority),

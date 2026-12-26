@@ -1,8 +1,8 @@
 """Fresh-generation reference-planning obligations.
 
 The Director layer decides Shot type, reference duties, whitebox use and what a
-camera move should reveal. This module only checks that those decisions were
-declared before a new generation; it never judges their quality and never runs
+camera move should reveal. This module checks for missing or contradictory
+declarations before a new generation. It never judges their quality or runs
 on history reads, so legacy requests reopen unchanged.
 
 Structured reference planning is shared by every genre. Director evidence stays
@@ -38,11 +38,28 @@ def _visible_performers(intent) -> tuple[str, ...]:
                  if direction.visibility == "visible")
 
 
+def _camera_lock_issues(intent) -> tuple[str, ...]:
+    """Only reject motion that necessarily changes a locked component of the pose."""
+    motion = intent.primary_camera_motion
+    if motion is None:
+        return ()
+    kind = motion.movement_kind.value
+    endpoint = intent.camera_endpoint
+    if endpoint.position_lock and kind in {
+        "truck_left", "truck_right", "dolly_in", "dolly_out", "pedestal_up", "pedestal_down",
+        "crane_up", "crane_down", "orbit_left", "orbit_right",
+    }:
+        return ("generation_intent.camera_endpoint.position_lock",)
+    if endpoint.orientation_lock and kind in {"pan_left", "pan_right", "tilt_up", "tilt_down"}:
+        return ("generation_intent.camera_endpoint.orientation_lock",)
+    return ()
+
+
 def reference_authoring_issues(intent, *, ecommerce: bool = False) -> tuple[str, ...]:
     authored = intent.reference_planning
+    issues = list(_camera_lock_issues(intent))
     if authored is None:
-        return (_ROOT,)
-    issues = []
+        return (_ROOT, *issues)
     identities = set(intent.identity_continuity.character_ids)
     waivers = [waiver.character_id for waiver in authored.identity_waivers]
     if len(set(waivers)) != len(waivers) or set(waivers) & identities:
@@ -66,9 +83,9 @@ def reference_authoring_issues(intent, *, ecommerce: bool = False) -> tuple[str,
     if authored.asset_interaction is not None:
         issues.extend(f"{_ROOT}.asset_interaction[{gap}]"
                       for gap in interaction_report(authored.asset_interaction)["gaps"])
-    if any(c.subjects for c in authored.camera_references):
-        issues.extend(f"{_ROOT}.camera_references[{gap}]" for gap in camera_checks(intent)[1]
-                      if gap.startswith(("MISSING_SUBJECT_VIEW:", "SUBJECT_VIEW_NOT_EVALUATED:")))
+    if authored.camera_references:
+        # Share the planner's sampled geometry and subject checks even for an empty scene.
+        issues.extend(f"{_ROOT}.camera_references[{gap}]" for gap in camera_checks(intent)[1])
     if ecommerce:
         if authored.director_coverage is not None:
             issues.append(f"{_ROOT}.director_coverage[ecommerce_uses_ad_creative_plan]")
@@ -80,7 +97,14 @@ def reference_authoring_issues(intent, *, ecommerce: bool = False) -> tuple[str,
     return tuple(issues)
 
 
-def director_coverage_evidence_issues(binding, project) -> tuple[str, ...]:
+def _sealed_for_shot(reference, project, target):
+    """A Project source is shared. A Shot-local source is scoped to its actual owner."""
+    if reference in project.project.source_provenance:
+        return True
+    return any(shot == target and reference in shot.source_provenance for shot in project.shots)
+
+
+def director_coverage_evidence_issues(binding, project, *, target=None) -> tuple[str, ...]:
     """Reopen the exact content-addressed coverage sealed into Project provenance."""
     from ai_video.production.authoring_input import PREFIX, reopen_authoring_input
     from ai_video.production.director_coverage import CoverageValidationError, validate_director_coverage
@@ -89,9 +113,7 @@ def director_coverage_evidence_issues(binding, project) -> tuple[str, ...]:
     path = f"{_ROOT}.director_coverage"
     reference = SourceReference(kind="user_input", reference=f"{PREFIX}{binding.coverage_hash}.json",
                                 content_hash=binding.coverage_hash)
-    sealed = {*project.project.source_provenance,
-              *(item for shot in project.shots for item in shot.source_provenance)}
-    if reference not in sealed:
+    if not _sealed_for_shot(reference, project, target):
         return (f"{path}.coverage_hash",)
     try:
         coverage = reopen_authoring_input(project.root, reference)
@@ -103,7 +125,7 @@ def director_coverage_evidence_issues(binding, project) -> tuple[str, ...]:
     return ()
 
 
-def preview_approval_evidence_issues(binding, coverage, project) -> tuple[str, ...]:
+def preview_approval_evidence_issues(binding, coverage, project, *, target=None) -> tuple[str, ...]:
     """Reopen the sealed user preview approval and bind it to this exact coverage unit."""
     from ai_video.production.authoring_input import PREFIX, reopen_authoring_input
     from ai_video.production.models import SourceReference
@@ -112,9 +134,7 @@ def preview_approval_evidence_issues(binding, coverage, project) -> tuple[str, .
     path = f"{_ROOT}.preview_approval.approval_hash"
     reference = SourceReference(kind="user_input", reference=f"{PREFIX}{binding.approval_hash}.json",
                                 content_hash=binding.approval_hash)
-    sealed = {*project.project.source_provenance,
-              *(item for shot in project.shots for item in shot.source_provenance)}
-    if reference not in sealed:
+    if not _sealed_for_shot(reference, project, target):
         return (path,)
     try:
         approval = reopen_authoring_input(project.root, reference)
@@ -210,17 +230,17 @@ def require_reference_authoring(requirement, *, project=None, commercial_binding
             issues.append("commercial_binding.ad_creative_plan_hash")
     elif not issues and project is not None:
         planning = intent.reference_planning
-        issues.extend(director_coverage_evidence_issues(planning.director_coverage, project))
+        issues.extend(director_coverage_evidence_issues(planning.director_coverage, project, target=target))
         if not issues:
             issues.extend(preview_approval_evidence_issues(planning.preview_approval,
-                                                           planning.director_coverage, project))
+                                                           planning.director_coverage, project, target=target))
         if not issues:
             issues.extend(identity_waiver_approval_issues(planning, project))
     if not issues and planning is not None and ecommerce and planning.identity_waivers:
         if project is None or planning.preview_approval is None:
             issues.append(f"{_ROOT}.identity_waivers[sealed_preview_required]")
         else:
-            issues.extend(preview_approval_evidence_issues(planning.preview_approval, None, project))
+            issues.extend(preview_approval_evidence_issues(planning.preview_approval, None, project, target=target))
             if not issues:
                 issues.extend(identity_waiver_approval_issues(planning, project))
     if not issues and project is not None and resolved_request is not None:

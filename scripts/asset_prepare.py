@@ -296,7 +296,19 @@ def _handoff(proposal, plan, report, image_ids):
         if guide["control"] == "required" and not guide["declared_asset_id"]:
             report["gaps"].append("MISSING_REQUIRED_CAMERA_GUIDE:" + guide["need_id"])
     report["gaps"] = sorted(set(report["gaps"]))
+    planning = proposal.reference_planning
+    performance = proposal.performance_intent
     return {
+        "director": {
+            "unit_id": planning.director_coverage.unit_id if planning.director_coverage else None,
+            "directed_ids": [actor.character_id for actor in performance.character_directions]
+            if performance else [],
+            "composition_event_ids": [e.event_id for e in planning.events if e.kind == "composition"],
+            "cast_coverage": "NOT_EVALUATED",
+            "compiled_text": "NOT_EVALUATED",
+            "drama_rehearsal": "python -m scripts.director_preflight draft.json",
+            "can_submit": False,
+        },
         "duties": duties,
         "pending_bindings": [
             n["need_id"]

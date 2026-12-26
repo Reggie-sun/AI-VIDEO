@@ -105,7 +105,7 @@ def _authored_final_prompt(binding, bound, requirement, *, continuity_expression
     from pydantic import ValidationError
     from ai_video.production.generation_input_control import native_text_mapping_evidence
     from ai_video.production.performance_authoring import _actor_paths
-    from ai_video.production.performance_direction import render_performance_direction
+    from ai_video.production.performance_direction import matching_performance_direction
     from ai_video.production.shot_router import ProviderBoundVideoRequest
     from ai_video.production.video_requirement import ProviderNeutralVideoRequirement
 
@@ -146,13 +146,10 @@ def _authored_final_prompt(binding, bound, requirement, *, continuity_expression
         controls.add("generation_intent.pacing.shot_duration_seconds")
     performance = intent.performance_intent
     if performance is not None and performance.character_directions:
-        block = render_performance_direction(performance)
-        if block and block in prompt:
+        if matching_performance_direction(performance, prompt):
             controls.add("generation_intent.performance_intent.character_directions")
         else:
             for index, actor in enumerate(performance.character_directions):
-                required = (*_actor_paths(actor, index), *(f"generation_intent.performance_intent."
-                    f"character_directions.{index}.beats.{beat}.phase" for beat in range(len(actor.beats))))
                 # Metadata may also be expressed by an exact actor identity in
                 # final prose; role and visibility stay canonical author choices.
                 base = f"generation_intent.performance_intent.character_directions.{index}"
@@ -161,7 +158,7 @@ def _authored_final_prompt(binding, bound, requirement, *, continuity_expression
                 for field in ("role", "visibility"):
                     if getattr(actor, field) in prompt:
                         controls.add(base + "." + field)
-                for path in required:
+                for path in _actor_paths(actor, index):
                     if path in controls:
                         continue
                     issues.append(path)

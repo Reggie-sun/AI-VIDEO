@@ -8,7 +8,6 @@ creative choices, proves extraction fidelity or approves a Shot.
 from __future__ import annotations
 
 import hashlib
-import json
 import math
 import re
 from typing import Any, Callable, Mapping, Sequence
@@ -285,6 +284,13 @@ def _validate_v4_intent_handoff(
                 raise CoverageValidationError(
                     f"{member_label} contains unknown intent IDs: {[intent_item_id]}"
                 )
+            if (
+                group_name in {"must_happen", "must_not_happen"}
+                and items[intent_item_id]["origin"] == "repair_margin"
+            ):
+                raise CoverageValidationError(
+                    f"{member_label} cannot use a repair_margin as a required result"
+                )
             if group_name == "timing_targets":
                 target_kind = _enum(
                     member["target_kind"], TIMING_TARGET_KINDS,
@@ -325,6 +331,13 @@ def _validate_v4_intent_handoff(
             raise CoverageValidationError(
                 f"intent_item_id={intent_item_id!r} contains unknown related intent IDs: "
                 f"{sorted(unknown_related)}"
+            )
+        if item["origin"] != "repair_margin" and any(
+            items[related_id]["origin"] == "repair_margin" for related_id in item["related_ids"]
+        ):
+            raise CoverageValidationError(
+                f"intent_item_id={intent_item_id!r} references a repair_margin. "
+                "The binding must be one-way from margin to original intent"
             )
         if not membership[intent_item_id]:
             raise CoverageValidationError(
@@ -433,6 +446,8 @@ def validate_director_coverage(
             }
         )
     constraint_ids = [constraint["constraint_id"] for constraint in constraints]
+    if schema_version == SCHEMA_VERSION and "" in constraint_ids:
+        raise CoverageValidationError("constraint_id must not be empty after normalization")
     if len(constraint_ids) != len(set(constraint_ids)):
         raise CoverageValidationError("creative constraint IDs must be unique")
     target_duration = _number(

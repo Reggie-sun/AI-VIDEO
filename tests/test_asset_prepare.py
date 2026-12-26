@@ -226,6 +226,10 @@ def test_same_blend_library_completes_missing_view_without_manual_labels(
     assert "rear" in app.preparation_board(manifest, result, root=tmp_path)
     assert all(r["asset_id"] != "wrong" for r in result["observations"]["body"])
     assert result["handoff"]["output_match"] == "NOT_EVALUATED"
+    handoff = result["handoff"]["director"]
+    assert handoff["cast_coverage"] == handoff["compiled_text"] == "NOT_EVALUATED"
+    assert handoff["can_submit"] is False and handoff["directed_ids"] == []
+    assert "scripts.director_preflight" in handoff["drama_rehearsal"]
     manifest["max_images"] = 1
     assert app.prepare(manifest, root=tmp_path)["status"] == "blocked"
 

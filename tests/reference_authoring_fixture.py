@@ -189,8 +189,12 @@ def fixture_wiring_preview_project(intent, requirement, context):
     approval = fixture_preview_approval(identity_waivers=[w.character_id for w in intent.reference_planning.identity_waivers],
         preview_artifacts=[{"path": f"fixture/preview/{h}.png", "sha256": h, "role": "model input"}
                            for h in hashes] or None)
+    # The compiler fixture can target another shot. Explicitly seal this synthetic
+    # shared coverage at project scope along with its matching preview approval.
+    from ai_video.production.authoring_input import authoring_input_reference
+    shared = authoring_input_reference(fixture_director_coverage())
     project = _register_remote_inputs(root=root, inputs=inputs, project=inputs.project,
-        bindings=(), input_bytes={}, approval=approval)
+        bindings=(), input_bytes={}, approval=approval, shared_sources=(shared,))
     intent = intent.model_copy(update={"reference_planning": intent.reference_planning.model_copy(update={
         "preview_approval": type(intent.reference_planning.preview_approval).model_validate(
             fixture_preview_approval_binding(approval))})})

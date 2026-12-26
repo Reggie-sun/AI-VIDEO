@@ -79,12 +79,19 @@ checks归现有`production_image_tests`、`canvas_production_workflow_tests`和r
 
 ## Character Performance Direction
 
+[导演排演](director-shot-preflight.md)由 `production/director_preflight.py` 读取既有字段，串起 Canvas 草稿、
+编译正文、导演证据和构图事件。独立 `scripts/director_preflight.py` 只读本地剧情草案，不能创建请求。
+`performance_rehearsal.py` 依原相位横向展示逐人动作，`camera_blocking.py` 在作者声明的世界坐标中
+投影静态点。两者均无时序、表演质量或媒体验收权。任何草稿片段映射都不能代替选定的 QA 规则。
+
 `production/video_requirement.py::PerformanceIntent.character_directions`（兼容导出）沿既有 intent 独占逐人物表演输入；
 `production/performance_direction.py` 拥有 pure 类型、exact cast coverage、相对阶段顺序与确定性文字表达。
 `production/performance_authoring.py` 只检查新生成的显式填写和既有 selected QA acceptance/raw_generation
 analyzer/human 覆盖，提供 read-only preview；不默认生成表情、不创建 finding 或质量状态。
 `GenerationFeedbackOrchestrator.prepare` 在 GENERATE_ONCE 编译前、`GenerationDecisionExecutionBinding.create`
-在 fresh creation 时要求完整参数；旧 reader/replay/缺省序列化保持，不据此豁免新生成。
+在 fresh creation 时要求完整参数。使用既有绑定写入新请求时同样重查。历史回放按 Manifest 中的绑定、
+请求指纹和实际收据识别。中英文完整原段与片段映射分开验证，逐拍验收覆盖 `phase`。
+既有 reader 和缺省序列化保留。
 rich remote/local H3 沿原 grammar 表达；preserved source 只承认作者已写入的完整表演段落及 coarse 原句，
 原文缺表达拒绝，不自动补写。Canvas preflight/reference-control 读取同一 intent 与验收条目，仍为 model guidance。
 角色身份归 Character/Shot，最终时序归 ResolvedTimeline，required finding/裁决归现有 QA；不得另建表演timeline、
@@ -1070,7 +1077,7 @@ Harness check owner为`drama_authoring_source_binding_tests`；实际当前run�
 
 禁止按固定秒数计算图片量、把持久资产计入时间密度、把规划图数或 Provider 上限当上传数量、把普通 reference 当精确时间控制、以静态图替代连续运动约束、自动拆分声明为 continuous 的 Shot，或另建 capability Registry/timeline/committer。未知或未支持的控制、缺少 required reference、素材职责冲突均显式阻断；QA 建议不授权重试或改变已验收项。缺省字段省略保留历史封存语义，旧输入重开只得到 advisory 规划，不追溯改写历史请求。
 
-`production/reference_authoring.py` 在 `GenerationDecisionExecutionBinding.create` fresh creation 时、既有表演／commercial／Seedance 表达检查之后执行（`GenerationFeedbackOrchestrator.prepare` 经此创建，供给当前 Project）：新生成须有 `reference_planning`；运动机位须有 `composition` event（有 `primary_camera_motion` 时以其非 locked 判断；v1–v3 无该字段时，`camera_intent.movement` 除精确 `unspecified`／`locked`／`locked-off` 外均按运动处理）；导演证据按领域分开：剧情须有 `director_coverage={coverage_hash, unit_id}`，执行绑定缺少当前 Project 时 fail closed；以 Project／Shot provenance 中 content-addressed authoring input 重开 bytes，经 `production/director_coverage.py` 结构校验并核对 unit；电商以 commercial binding 的 `ad_creative_plan_hash` 绑定 AdCreativePlan，由既有 commercial owners 核对，不接受剧情 coverage。剧情另须 `preview_approval={approval_hash}` 绑定封存的用户预览认可（`production/preview_approval.py` 结构校验，须同一 coverage 与 unit）；所有领域的 Shot `character_ids`（仅明确 `offscreen` 且有 `offscreen_reason` 者例外）及 `visibility=visible` 的表演者须在 `identity_continuity.character_ids` 中、有其 required identity anchor，或在 `identity_waivers` 显式写 `{character_id, reason}`；豁免不重复、不与 identity_continuity 矛盾，所有领域的豁免均须供给 Project，并在 sealed preview payload `identity_waivers` 中逐人获认可。已有身份延续不能被 preferred anchor 降级。`director_coverage.py` 是 Director coverage 结构校验的唯一实现，open-video 脚本只薄封装并加作者检查；Product Runtime 不认 Skill 身份。剧情执行绑定强制 `source_project`，并逐项核对最终 resolved request 的 `image_bindings`／`media_bindings.asset_sha256` 属于已认可 preview SHA 集合（含首尾帧）；没有 target_shot 的轻量 authoring caller 只检查 visible 声明，真实执行绑定使用 typed requirement（边界见 [参考规划](shot-reference-planning.md#reference-package-before-preview-2026-10-30)）。门禁只证明声明存在与证据一致，不判断镜头类型、参考数量、白模取舍或运镜意图优劣，也不自动补字段。资格试验链（`_QualificationExecutionBinding`）不经此门禁，其产物不得作为作品镜头交付（advisory，暂无 Harness 检查）。检查归 `reference_planning_tests`、`open_video_skill_tests`、`product_runtime_skill_boundary_tests` 与现有 Planner/Router/compiler/feedback suites；不证明真实模型服从或媒体质量。
+`production/reference_authoring.py` 在 `GenerationDecisionExecutionBinding.create` fresh creation 时、既有表演／commercial／Seedance 表达检查之后执行（`GenerationFeedbackOrchestrator.prepare` 经此创建，供给当前 Project）：新生成须有 `reference_planning`；运动机位须有 `composition` event（有 `primary_camera_motion` 时以其非 locked 判断；v1–v3 无该字段时，`camera_intent.movement` 除精确 `unspecified`／`locked`／`locked-off` 外均按运动处理）；导演证据按领域分开：剧情须有 `director_coverage={coverage_hash, unit_id}`，执行绑定缺少当前 Project 时 fail closed；以 Project 或当前目标 Shot 自己的 provenance 中 content-addressed authoring input 重开 bytes，经 `production/director_coverage.py` 结构校验并核对 unit；电商以 commercial binding 的 `ad_creative_plan_hash` 绑定 AdCreativePlan，由既有 commercial owners 核对，不接受剧情 coverage。剧情另须 `preview_approval={approval_hash}` 绑定封存的用户预览认可（`production/preview_approval.py` 结构校验，须同一 coverage 与 unit）；所有领域的 Shot `character_ids`（仅明确 `offscreen` 且有 `offscreen_reason` 者例外）及 `visibility=visible` 的表演者须在 `identity_continuity.character_ids` 中、有其 required identity anchor，或在 `identity_waivers` 显式写 `{character_id, reason}`；豁免不重复、不与 identity_continuity 矛盾，所有领域的豁免均须供给 Project，并在 sealed preview payload `identity_waivers` 中逐人获认可。已有身份延续不能被 preferred anchor 降级。`director_coverage.py` 是 Director coverage 结构校验的唯一实现，open-video 脚本只薄封装并加作者检查；Product Runtime 不认 Skill 身份。剧情执行绑定强制 `source_project`，并逐项核对最终 resolved request 的 `image_bindings`／`media_bindings.asset_sha256` 属于已认可 preview SHA 集合（含首尾帧）；没有 target_shot 的轻量 authoring caller 只检查 visible 声明，真实执行绑定使用 typed requirement（边界见 [参考规划](shot-reference-planning.md#reference-package-before-preview-2026-10-30)）。门禁只证明声明存在与证据一致，不判断镜头类型、参考数量、白模取舍或运镜意图优劣，也不自动补字段。资格试验链（`_QualificationExecutionBinding`）不经此门禁，其产物不得作为作品镜头交付（advisory，暂无 Harness 检查）。检查归 `reference_planning_tests`、`open_video_skill_tests`、`product_runtime_skill_boundary_tests` 与现有 Planner/Router/compiler/feedback suites；不证明真实模型服从或媒体质量。
 
 ### Existing Canonical Entries
 

@@ -468,16 +468,54 @@ def test_v4_source_hash_binds_exact_untrimmed_user_input():
         validator.validate_director_coverage(payload)
 
 
-def test_v4_handoff_rejects_repair_margin_without_original_target_binding() -> None:
+@pytest.mark.parametrize("schema_version", ["3", "4"])
+def test_punctuation_only_constraint_ids_preserve_legacy_v3_behavior(schema_version: str) -> None:
     validator = _load_validator()
+    payload = _v4_payload() if schema_version == "4" else _payload(creative_input_kind="direction")
+    payload["request"]["creative_constraints"][0]["constraint_id"] = "!!!"
+    for unit in payload["coverage_units"]:
+        unit["constraint_ids"][0] = "???"
+    if schema_version == "3":
+        assert validator.validate_director_coverage(payload)["status"] == "passed"
+    else:
+        with pytest.raises(validator.CoverageValidationError, match="constraint_id.*normalization"):
+            validator.validate_director_coverage(payload)
+
+
+def _v4_margin_payload() -> dict[str, object]:
     payload = _v4_payload()
     payload["intent_items"][3]["origin"] = "repair_margin"
     payload["intent_items"][3]["source_refs"][0]["origin"] = "repair_margin"
     payload["intent_items"][3]["source_refs"][0]["fixed"] = False
-    payload["intent_items"][3]["related_intent_ids"] = []
     payload["intent_groups"]["timing_targets"][0]["target_kind"] = "generation_margin"
+    return payload
+
+
+def test_v4_handoff_rejects_repair_margin_without_original_target_binding() -> None:
+    validator = _load_validator()
+    payload = _v4_margin_payload()
+    payload["intent_items"][3]["related_intent_ids"] = []
 
     with pytest.raises(validator.CoverageValidationError, match="generation_margin"):
+        validator.validate_director_coverage(payload)
+
+
+def test_v4_generation_margin_may_only_reference_its_target_one_way() -> None:
+    validator = _load_validator()
+    payload = _v4_margin_payload()
+    assert validator.validate_director_coverage(payload)["status"] == "passed"
+    payload["intent_items"][0]["related_intent_ids"] = ["delivery-time"]
+    with pytest.raises(validator.CoverageValidationError, match="one-way"):
+        validator.validate_director_coverage(payload)
+
+
+@pytest.mark.parametrize("group", ["must_happen", "must_not_happen"])
+def test_v4_repair_margin_cannot_be_reclassified_as_a_required_result(group: str) -> None:
+    validator = _load_validator()
+    payload = _v4_margin_payload()
+    payload["intent_groups"]["timing_targets"] = []
+    payload["intent_groups"][group].append({"intent_item_id": "delivery-time"})
+    with pytest.raises(validator.CoverageValidationError, match="repair_margin"):
         validator.validate_director_coverage(payload)
 
 

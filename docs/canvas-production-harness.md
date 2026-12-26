@@ -234,6 +234,12 @@ compiler 失败时仍保留 selected candidate 的目标和失败 ID，片段标
 
 ### Character Performance Authoring
 
+短镜和资产试拍也可从[导演排演](director-shot-preflight.md)进入。用
+`preflight.shots[].director_control` 核角色、构图与承接，再对照
+`prepare.reference_control.director_control` 的 `text_source` 与原生正文。
+`draft` 表示创作稿，`compiler_diagnostic` 只记录编译诊断，`compiled_request` 才对应编译请求。
+缺选择证据时验收保持未评，控制台按匹配的绑定展示逐人信息。未匹配凭证不能从历史文件名推断作者内容。
+
 Agent 制作有人物的镜头时，必须在 `generation.generation_intent.performance_intent.character_directions`
 明确填写当前 Shot 每个 `character_id` 的表演方向，再准备新生成；不能仅写“自然”“害怕”等情绪词、
 复制角色外观或依赖旧六字段。该字段沿现有 intent、Planner、recipe、compiler 和 execution binding

@@ -1,6 +1,6 @@
 ---
 name: open-video
-description: "Use the pinned awesome-seedance production workflow as the default creative method for AI-VIDEO Director review of selected source plans, or Director design when raw creative input for new creation or authorized optimization—missing, vague direction, concept, script, reference-led brief, or draft prompt—needs approved Shots and ordered coverage; guidance is advisory and must return to AI-VIDEO contracts. Also trigger for 拼接、剪辑、连续审看, including joining already-approved Shots: judge adjacent cuts and assembled footage for narrative, performance, pacing and audiovisual continuity; single-Shot approval does not replace assembled-film review. Not for Provider selection or technical prompt adaptation alone, and not a replacement for the per-Shot post-media Gate."
+description: "Use the pinned awesome-seedance production workflow as the default creative method for AI-VIDEO Director review of selected source plans, or Director design when raw creative input for new creation or authorized optimization—missing, vague direction, concept, script, reference-led brief, or draft prompt—needs approved Shots and ordered coverage; guidance is advisory and must return to AI-VIDEO contracts. Also trigger for 剧情试拍、表演设计、机位规划、拼接、剪辑、连续审看, including joining already-approved Shots: judge adjacent cuts and assembled footage for narrative, performance, pacing and audiovisual continuity; single-Shot approval does not replace assembled-film review. Not for Provider selection or technical prompt adaptation alone, and not a replacement for the per-Shot post-media Gate."
 ---
 
 # open-video — Awesome Seedance Creative Workflow
@@ -49,6 +49,25 @@ runtime 为准；上游 capability snapshot、extension 偏好和 timestamp 示�
 和 native preview；不再二次编排动作、镜头、表演或节奏。其他模型用各自现有适配 owner，
 不因上游名称自动改选 Seedance。电商仍使用 `ecommerce-ad-workflow` 的 Product Truth / AdCreativePlan，
 不转换为剧情 coverage 或绕过广告事实要求。
+
+## 从场面调度到实际输入
+
+先确认目标和来源。剧情试拍、短片和单镜测试同样按下文区分新设计、保真导入与修复。
+资产检查结束后回到本节。独立脚本只做离线排演，正式创作从 Canvas 与已选适配器继续。
+[导演排演](../../../docs/director-shot-preflight.md)可用 `python -m scripts.director_preflight draft.json` 复查。
+
+1. **表演**。先写出角色此刻想从对方得到什么，观众凭什么能看出来。按已有 `character_directions`
+   看每人的触发、视线落点、面部与身体回应、收束。对手如何察觉变化，何时接住或继续等待？
+   比如接重物，先让接手者肘部承重，递出者看见重量转移才松指。镜头可选择只拍手。
+   对戏表 `director_control.performance` 标出重复反应，按戏意保留有意同步、克制和停顿。
+2. **机位**。写明开幅、落幅、空间关系和切点。把机位路径与人物走位分开核对。
+   移动时先确定哪处关系原来不可见、何时显露，写进同段 `composition` 的 `visual_state` 和 `purpose`。
+   看现有轴线和视角采样，有坐标时用近、中、远静态标记排演屏幕位置。跟拍可保持主体居中。
+   只看一根掠过画面的前景物，无法确定摄影机真的平移。
+3. **交接**。按成片顺序对比出镜时谁持有物件、视线落到哪里、下一镜如何接住。
+   逐一对照 `preflight.shots[].director_control` 与 `prepare.reference_control.director_control`。
+   前者是草稿，后者仅在 `text_source=compiled_request` 时对应实际编译正文。核对逐人片段、
+   揭示句和参考顺序，缺失交还原作者。状态检查、排演报告与模型界面都不授予提交权限。
 
 ## Required Product Gates
 

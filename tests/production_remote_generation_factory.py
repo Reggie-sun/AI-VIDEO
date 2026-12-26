@@ -43,7 +43,7 @@ from tests.reference_authoring_fixture import (with_fixture_reference_planning, 
     fixture_preview_approval_artifact, fixture_preview_approval_binding)
 
 
-def _register_remote_inputs(*, root, inputs, project, bindings, input_bytes, approval):
+def _register_remote_inputs(*, root, inputs, project, bindings, input_bytes, approval, shared_sources=()):
     records = []
     artifacts = []
     for binding in bindings:
@@ -91,7 +91,7 @@ def _register_remote_inputs(*, root, inputs, project, bindings, input_bytes, app
         content_hash=approval_artifact.relative_path.stem)
     authored_project = seal_artifact(project.project.model_copy(update={
         "revision": project.project.revision + 1, "content_hash": "0" * 64,
-        "source_provenance": tuple(dict.fromkeys((*project.project.source_provenance, reference)))}))
+        "source_provenance": tuple(dict.fromkeys((*project.project.source_provenance, reference, *shared_sources)))}))
     request = prepare_project_registry_commit(
         manifest=project.manifest, project=authored_project, registry=registry,
         attempt_id="fixture-remote-generation-inputs",

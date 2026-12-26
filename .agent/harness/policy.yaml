@@ -103,7 +103,7 @@ fallback_check_ids:
 
 checks:
   reference_planning_tests:
-    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_reference_planning.py, tests/test_shot_camera_reference.py, tests/test_subject_view_coverage.py, tests/test_asset_observation.py, tests/test_asset_prepare.py, tests/test_asset_edition_candidates.py, tests/test_asset_sequence.py, tests/test_asset_state.py, tests/test_asset_interaction.py, tests/test_asset_sound.py, tests/test_asset_view_selection.py, tests/test_blender_asset_views.py, tests/test_asset_preparation_board.py, tests/test_asset_image_probe.py, tests/test_reference_planning_integration.py, tests/test_reference_editions.py, tests/test_reference_authoring.py, -q]
+    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_reference_planning.py, tests/test_shot_camera_reference.py, tests/test_camera_blocking.py, tests/test_director_preflight.py, tests/test_subject_view_coverage.py, tests/test_asset_observation.py, tests/test_asset_prepare.py, tests/test_asset_edition_candidates.py, tests/test_asset_sequence.py, tests/test_asset_state.py, tests/test_asset_interaction.py, tests/test_asset_sound.py, tests/test_asset_view_selection.py, tests/test_blender_asset_views.py, tests/test_asset_preparation_board.py, tests/test_asset_image_probe.py, tests/test_reference_planning_integration.py, tests/test_reference_editions.py, tests/test_reference_authoring.py, -q]
     cwd: .
     description: Verify semantic reference planning, canonical Canvas handoff, capability constraints and evidence-scoped feedback without Provider effects.
   assembly_review_tests:
@@ -269,7 +269,7 @@ checks:
     execution_priority: 18
     description: Reject Agent Skill imports, loaders, paths, and direct Skill identities in Product Runtime source.
   jimeng_history_tests:
-    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_jimeng_history_regressions.py, tests/test_jimeng_causal_compilation.py, tests/test_jimeng_shot_modes.py, tests/test_junction_review_gate.py, tests/test_reference_planning.py, tests/test_performance_authoring.py, -q]
+    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_jimeng_history_regressions.py, tests/test_jimeng_causal_compilation.py, tests/test_jimeng_shot_modes.py, tests/test_junction_review_gate.py, tests/test_reference_planning.py, tests/test_performance_authoring.py, tests/test_performance_rehearsal.py, tests/test_performance_language.py, -q]
 
   skill_routing_tests:
     argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_skill_routing_eval.py, tests/test_skill_environment_check.py, tests/test_skill_descriptions.py, -q]
@@ -432,7 +432,7 @@ checks:
   generation_feedback_tests:
     execution_priority: 80
     covers_check_ids: [typed_causal_native_expression_tests]
-    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_generation_input_control.py, tests/test_generation_reference_controls.py, tests/test_production_responsibility_compilers.py, tests/test_generation_feedback.py, tests/test_performance_direction.py, tests/test_performance_authoring.py, tests/test_reference_authoring.py, tests/test_character_performance_workflow.py, tests/test_generation_evaluation.py, tests/test_requirement_semantics.py, tests/test_generation_evaluation_binding.py, tests/test_requirement_semantics_replay.py, tests/test_s02_prospective_review.py, tests/test_generation_execution.py, tests/test_generation_execution_guards.py, tests/test_generation_runtime_repair.py, tests/test_jimeng_qualification_trial.py, tests/test_generation_historical_replay.py, tests/test_generation_provider_wiring.py, tests/test_generation_local_wiring.py, tests/test_generation_feedback_driver.py, tests/test_generation_feedback_review.py, tests/test_generation_history_import.py, tests/test_generation_history_import_receipt.py, tests/test_generation_quality_rejection.py, tests/test_generation_component_quality_rejection.py, tests/test_production_generation_decision.py, tests/test_typed_causal_native_expression.py, tests/test_current_shot_close_expression.py, -q, --durations=20, --durations-min=0.1]
+    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_generation_input_control.py, tests/test_generation_reference_controls.py, tests/test_production_responsibility_compilers.py, tests/test_generation_feedback.py, tests/test_performance_direction.py, tests/test_performance_authoring.py, tests/test_performance_rehearsal.py, tests/test_performance_language.py, tests/test_reference_authoring.py, tests/test_character_performance_workflow.py, tests/test_generation_evaluation.py, tests/test_requirement_semantics.py, tests/test_generation_evaluation_binding.py, tests/test_requirement_semantics_replay.py, tests/test_s02_prospective_review.py, tests/test_generation_execution.py, tests/test_execution_director_recheck.py, tests/test_generation_execution_guards.py, tests/test_generation_runtime_repair.py, tests/test_jimeng_qualification_trial.py, tests/test_generation_historical_replay.py, tests/test_generation_provider_wiring.py, tests/test_generation_local_wiring.py, tests/test_generation_feedback_driver.py, tests/test_generation_feedback_review.py, tests/test_generation_history_import.py, tests/test_generation_history_import_receipt.py, tests/test_generation_quality_rejection.py, tests/test_generation_component_quality_rejection.py, tests/test_production_generation_decision.py, tests/test_typed_causal_native_expression.py, tests/test_current_shot_close_expression.py, -q, --durations=20, --durations-min=0.1]
     cwd: .
     description: Verify evidence-derived decisions, transferable cohorts, execution binding and frozen historical replay without Provider effects.
   typed_causal_native_expression_tests:
@@ -474,7 +474,7 @@ checks:
     cwd: .
     description: Verify passive Quality Experience schemas, immutable closure, exact lookup, sanitized projection, and Agent Memory isolation without live Provider or index rebuild.
   provider_console_python_tests:
-    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_provider_console.py, tests/test_provider_console_media_index.py, tests/test_provider_console_evidence.py, tests/test_provider_console_cases.py, tests/test_director_review_timeline.py, tests/test_export_director_shot_review.py, -q]
+    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_provider_console.py, tests/test_console_director_projection.py, tests/test_provider_console_media_index.py, tests/test_provider_console_evidence.py, tests/test_provider_console_cases.py, tests/test_director_review_timeline.py, tests/test_export_director_shot_review.py, -q]
     cwd: .
     description: Verify bounded local-only runs discovery, canonical read projection, exact media indexing, sanitization, and no-write contracts.
   provider_console_node_tests:
@@ -605,7 +605,13 @@ categories:
   shot_reference_planning:
     patterns:
       - src/ai_video/production/shot_camera_reference.py
+      - src/ai_video/production/camera_blocking.py
+      - src/ai_video/production/director_preflight.py
+      - scripts/director_preflight.py
+      - docs/director-shot-preflight.md
       - tests/test_shot_camera_reference.py
+      - tests/test_camera_blocking.py
+      - tests/test_director_preflight.py
       - src/ai_video/production/subject_view_coverage.py
       - tests/test_subject_view_coverage.py
       - scripts/blender_camera_samples.py
@@ -871,6 +877,9 @@ categories:
       - src/ai_video/production/preview_approval.py
       - tests/test_performance_direction.py
       - tests/test_performance_authoring.py
+      - src/ai_video/production/performance_rehearsal.py
+      - tests/test_performance_rehearsal.py
+      - tests/test_performance_language.py
       - tests/test_reference_authoring.py
       - tests/test_character_performance_workflow.py
       - tests/performance_fixture.py
@@ -914,6 +923,7 @@ categories:
       - src/ai_video/production/_remote_video_product_prompt.py
       - tests/test_generation_feedback.py
       - tests/test_generation_execution.py
+      - tests/test_execution_director_recheck.py
       - tests/test_generation_execution_guards.py
       - tests/test_generation_runtime_repair.py
       - tests/test_jimeng_qualification_trial.py
@@ -1832,6 +1842,7 @@ categories:
       - scripts/export_director_shot_review.py
       - tests/test_export_director_shot_review.py
       - tests/test_provider_console.py
+      - tests/test_console_director_projection.py
       - tests/test_provider_console_media_index.py
       - scripts/provider_console_evidence.py
       - scripts/provider_console_cases.py

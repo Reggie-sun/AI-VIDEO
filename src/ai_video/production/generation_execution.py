@@ -440,21 +440,6 @@ class GenerationDecisionExecutionBinding(StrictModel):
         unsubmitted_predecessor_evidence_hash: str | None = None,
         source_project=None,
     ) -> "GenerationDecisionExecutionBinding":
-        from ai_video.production.performance_authoring import require_performance_authoring
-
-        bound = decision.routing.provider_bound_request if decision.routing is not None else None
-        recipe = bound.generation_recipe if bound is not None else None
-        require_performance_authoring(projection.requirement,
-            recipe.acceptance_policy if recipe is not None else None)
-        from ai_video.production.commercial_execution import require_commercial_performance_review
-
-        require_commercial_performance_review(projection.requirement, compiled_request.commercial_binding)
-        cls._require_fresh_seedance_expression(projection=projection, inputs=inputs, decision=decision,
-            compiled_request=compiled_request, continuity_routing=continuity_routing, source_project=source_project)
-        from ai_video.production.reference_authoring import require_reference_authoring
-
-        require_reference_authoring(projection.requirement, project=source_project,
-            commercial_binding=compiled_request.commercial_binding, resolved_request=compiled_request)
         values: dict[str, object] = {
             "schema_version": "1",
             "projection": projection,
@@ -468,12 +453,35 @@ class GenerationDecisionExecutionBinding(StrictModel):
             "compiled_request": compiled_request,
         }
         provisional = cls.model_construct(**values, binding_hash="0" * 64)
+        provisional._require_fresh_authoring(source_project)
         values["binding_hash"] = canonical_sha256(
             cls._payload(
                 provisional.model_dump(mode="json", exclude={"binding_hash"})
             )
         )
         return cls.model_validate(values)
+
+    def _require_fresh_performance(self) -> None:
+        from ai_video.production.performance_authoring import require_performance_authoring
+
+        routing = self.decision.routing
+        bound = routing.provider_bound_request if routing is not None else None
+        recipe = bound.generation_recipe if bound is not None else None
+        require_performance_authoring(self.projection.requirement,
+            recipe.acceptance_policy if recipe is not None else None)
+
+    def _require_fresh_authoring(self, project) -> None:
+        """Use the same checks before sealing and before accepting a new request."""
+        from ai_video.production.commercial_execution import require_commercial_performance_review
+        from ai_video.production.reference_authoring import require_reference_authoring
+
+        requirement = self.projection.requirement
+        request = self.compiled_request
+        self._require_fresh_performance()
+        require_commercial_performance_review(requirement, request.commercial_binding)
+        self._validate_seedance_admission(project)
+        require_reference_authoring(requirement, project=project,
+            commercial_binding=request.commercial_binding, resolved_request=request)
 
     @property
     def selected_provider_route(self) -> ProviderRouteIdentity:
@@ -491,10 +499,17 @@ class GenerationDecisionExecutionBinding(StrictModel):
                                  voice_attempt_id: str | None = None, selection_only: bool = False) -> None:
         """Bind a self-consistent decision to the currently loaded source bytes."""
 
-        self._validate_seedance_admission(project)
-        if not (preparing_voice or selection_only):
-            from .jimeng_preview_content import require_persisted_preview
-            require_persisted_preview(project, self, self.compiled_request)
+        if self._is_exact_replay(project):
+            if not (preparing_voice or selection_only):
+                from .jimeng_preview_content import require_persisted_preview
+                require_persisted_preview(project, self, self.compiled_request)
+        elif preparing_voice or selection_only:
+            # These checks do not admit a new video request.
+            if self.compiled_request.provider_name == "seedance":
+                self._require_fresh_performance()
+            self._validate_seedance_admission(project)
+        else:
+            self._require_fresh_authoring(project)
         if self.continuity_routing is not None:
             from ai_video.production._sequence_source import require_sequence_source
             require_sequence_source(loaded=project, routing=self.continuity_routing,
@@ -608,26 +623,26 @@ class GenerationDecisionExecutionBinding(StrictModel):
             ):
                 raise ValueError("generation execution media reference is not current")
 
-    @staticmethod
-    def _require_fresh_seedance_expression(*, projection, inputs, decision, compiled_request,
-                                            continuity_routing=None, source_project=None):
+    def _validate_seedance_admission(self, project):
         """Seedance and Jimeng: a new seal carries the author's own final text."""
-        bound = decision.routing.provider_bound_request if decision.routing is not None else None
-        if (bound is not None and bound.provider_name == "jimeng") or compiled_request.provider_name == "jimeng":
+        routing = self.decision.routing
+        bound = routing.provider_bound_request if routing is not None else None
+        if (bound is not None and bound.provider_name == "jimeng") or self.compiled_request.provider_name == "jimeng":
             from ai_video.production.jimeng_authored_prompt import lacks_authored_text, missing_authored_text_error
 
-            if bound is None or lacks_authored_text(bound, compiled_request.prompt_text):
+            if bound is None or lacks_authored_text(bound, self.compiled_request.prompt_text):
                 raise missing_authored_text_error()
-        if bound is None or bound.provider_name != "seedance":
-            return
-        from ai_video.production.performance_authoring import require_performance_authoring
+        if bound is not None and bound.provider_name == "seedance":
+            self._require_fresh_seedance_expression(bound=bound, source_project=project)
+
+    def _require_fresh_seedance_expression(self, *, bound, source_project):
         from ai_video.production.seedance_native_prompt import require_fresh_seedance_request
 
-        require_performance_authoring(projection.requirement,
-            bound.generation_recipe.acceptance_policy if bound.generation_recipe is not None else None)
-        selected = next(item for item in inputs.candidates if item.candidate_id == decision.selected_candidate_id)
+        compiled_request = self.compiled_request
+        continuity_routing = self.continuity_routing
+        selected = next(item for item in self.inputs.candidates if item.candidate_id == self.decision.selected_candidate_id)
         expression = None
-        requirement = projection.requirement
+        requirement = self.projection.requirement
         if requirement.target_shot.preserved_source_expression is not None:
             from ai_video.production.seedance_source_expression import validate_preserved_source_request
 
@@ -654,15 +669,13 @@ class GenerationDecisionExecutionBinding(StrictModel):
         require_fresh_seedance_request(bound, requirement, compiled_request, selected.capabilities,
             continuity_expression=expression)
 
-    def _validate_seedance_admission(self, project):
+    def _is_exact_replay(self, project) -> bool:
         """Only an exact Manifest-owned request/binding can use legacy replay.
 
         A self-consistent hash or model_validate is not durable authority. Read
         only this generation's request receipt; do not traverse old history.
         """
         request = self.compiled_request
-        if request.provider_name not in {"seedance", "jimeng"}:
-            return
         states = [attempt.video_generation_state for attempt in project.manifest.attempts
             if attempt.video_generation_state is not None
             and attempt.video_generation_state.generation_id == request.generation_id]
@@ -677,10 +690,8 @@ class GenerationDecisionExecutionBinding(StrictModel):
                     or pointer.request_fingerprint != request.resolved_generation_hash
                     or load_video_request_receipt(project.root, state.request) != request):
                 raise ValueError("authored-text replay requires its Manifest-owned request and binding")
-            return
-        self._require_fresh_seedance_expression(projection=self.projection, inputs=self.inputs,
-            decision=self.decision, compiled_request=request, continuity_routing=self.continuity_routing,
-            source_project=project)
+            return True
+        return False
 
 
 def require_sequence_destination_selection(

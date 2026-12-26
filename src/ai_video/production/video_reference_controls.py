@@ -242,10 +242,15 @@ def _native_bindings(request):
 
 
 def video_reference_control_report(*, request=None, native_parameters=None, requirement=None,
-                                   expressions=(), compilation=None):
+                                   expressions=None, compilation=None):
     """Join authored controls to one exact request, without materialization or QA claims."""
     from ai_video.production._video_requirement_routing import native_binding_role
     from ai_video.production.performance_authoring import performance_authoring_report
+    from ai_video.production.director_preflight import director_shot_report
+    from ai_video.production.reference_authoring import is_ecommerce_requirement
+
+    rules = expressions
+    expressions = expressions or ()
 
     if request is not None:
         request = ResolvedVideoGenerationRequest.model_validate(request.model_dump(mode="python"))
@@ -348,15 +353,23 @@ def video_reference_control_report(*, request=None, native_parameters=None, requ
     diagnostic = getattr(compilation, "input_expression_report", None)
     if diagnostic is not None:
         compilation_projection["input_expression_report"] = diagnostic.model_dump(mode="json")
+    text = (request.prompt_text if request is not None else
+            diagnostic.prompt_text if diagnostic is not None else None)
+    performance = director = _NOT_EVALUATED
+    if requirement is not None:
+        performance = performance_authoring_report(
+            intent=requirement.generation_intent, characters=requirement.characters,
+            rules=rules, required_ids=tuple(item.requirement_id for item in expressions
+                if item.level == "acceptance"), prompt_text=text)
+        director = director_shot_report(intent=requirement.generation_intent, performance=performance,
+            text=text, text_source="compiled_request" if request is not None else
+            "compiler_diagnostic" if diagnostic is not None else _NOT_EVALUATED,
+            ecommerce=is_ecommerce_requirement(requirement, getattr(request, "commercial_binding", None)))
     return {
         "schema_version": "video-reference-control-preview/2",
         "reference_planning": _planning_report(requirement, request=request),
-        "performance_control": (performance_authoring_report(
-            intent=requirement.generation_intent, characters=requirement.characters,
-            rules=expressions, required_ids=tuple(item.requirement_id for item in expressions
-                if item.level == "acceptance"), prompt_text=request.prompt_text if request is not None
-                    else diagnostic.prompt_text if diagnostic is not None else None)
-            if requirement is not None else _NOT_EVALUATED),
+        "performance_control": performance,
+        "director_control": director,
         "selected_route": ({"provider_name": request.provider_name, "model_id": request.model_id,
             "mode": request.mode.value, "capability_id": request.capability_id,
             "provider_profile": request.provider_profile.model_dump(mode="json"),
@@ -415,7 +428,7 @@ def prepared_generation_report(prepared):
 
     selected = next((candidate for candidate in prepared.inputs.candidates
         if candidate.candidate_id == prepared.decision.selected_candidate_id), None)
-    expressions = selected.recipe.expressions if selected is not None else ()
+    expressions = selected.recipe.expressions if selected is not None else None
     binding = prepared.execution_binding
     requirement = binding.projection.requirement if binding is not None else getattr(prepared, "requirement", None)
     if prepared.resolved_request is not None:

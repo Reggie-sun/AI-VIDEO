@@ -79,6 +79,75 @@ def test_moving_camera_must_declare_what_the_move_reveals():
     assert reference_authoring_issues(_intent(binding=binding)) == ()
 
 
+@pytest.mark.parametrize(("kind", "direction", "conflict"), [
+    ("truck_left", "left", "position_lock"), ("truck_right", "right", "position_lock"),
+    ("dolly_in", "forward", "position_lock"), ("dolly_out", "backward", "position_lock"),
+    ("pedestal_up", "up", "position_lock"), ("pedestal_down", "down", "position_lock"),
+    ("crane_up", "up", "position_lock"), ("crane_down", "down", "position_lock"),
+    ("orbit_left", "left", "position_lock"), ("orbit_right", "right", "position_lock"),
+    ("pan_left", "left", "orientation_lock"), ("pan_right", "right", "orientation_lock"),
+    ("tilt_up", "up", "orientation_lock"), ("tilt_down", "down", "orientation_lock"),
+])
+def test_directed_camera_lock_conflicts_do_not_require_reference_samples(kind, direction, conflict):
+    motion = {**MOVING, "movement_kind": kind, "direction": direction}
+    reveal = {**REVEAL, "visual_state": "前景行人横穿，露出走廊", "purpose": "看清楼层标牌"}
+    data = _intent(motion, [reveal], _binding()).model_dump(mode="json")
+    data["camera_endpoint"][conflict] = True
+    intent = GenerationIntent.model_validate(data)
+    before = intent.model_dump_json()
+    assert reference_authoring_issues(intent) == (f"generation_intent.camera_endpoint.{conflict}",)
+    with pytest.raises(AiVideoError, match=conflict):
+        require_reference_authoring(SimpleNamespace(generation_intent=intent))
+    assert GenerationIntent.model_validate_json(before) == intent
+    assert intent.model_dump_json() == before
+
+    other_lock = "position_lock" if conflict == "orientation_lock" else "orientation_lock"
+    data["camera_endpoint"] = {other_lock: True}
+    require_reference_authoring(SimpleNamespace(generation_intent=GenerationIntent.model_validate(data)))
+
+
+def test_foreground_reveal_cannot_override_measured_stationary_camera():
+    from tests.test_shot_camera_reference import pose, truck_intent
+
+    stationary = truck_intent("right", [pose(0), pose(1)])
+    assert reference_authoring_issues(stationary, ecommerce=True) == (
+        "generation_intent.reference_planning.camera_references[CAMERA_TRUCK_DIRECTION_CONFLICT:shot]",)
+    moved = truck_intent("right", [pose(0), pose(1, position_m=[2, -3, 1])])
+    assert not reference_authoring_issues(moved, ecommerce=True)
+    assert not reference_authoring_issues(truck_intent("right", []), ecommerce=True)
+
+
+def test_fixed_camera_accepts_focal_length_change_and_rejects_measured_motion():
+    from tests.test_shot_camera_reference import camera, pose
+
+    data = {"primary_camera_motion": LOCKED, "camera_endpoint": {"position_lock": True, "orientation_lock": True},
+            "reference_planning": {"camera_references": [camera(poses=[
+                pose(0), pose(1, lens={"projection": "perspective", "focal_length_mm": 85})])]}}
+    intent = GenerationIntent.model_validate(data)
+    assert not reference_authoring_issues(intent, ecommerce=True)
+    data["reference_planning"]["camera_references"] = [camera(poses=[pose(0), pose(1, y=-4, forward=[1, 0, 0])])]
+    moved = GenerationIntent.model_validate(data)
+    assert reference_authoring_issues(moved, ecommerce=True) == (
+        "generation_intent.reference_planning.camera_references[CAMERA_POSITION_LOCK_CONFLICT:shot]",
+        "generation_intent.reference_planning.camera_references[CAMERA_ORIENTATION_LOCK_CONFLICT:shot]",
+    )
+    request = SimpleNamespace(generation_intent=moved, commercial_execution_class="product_interaction")
+    with pytest.raises(AiVideoError, match="CAMERA_POSITION_LOCK_CONFLICT"):
+        require_reference_authoring(request)
+
+
+def test_composition_evidence_belongs_to_the_segment_with_a_camera_path():
+    from tests.test_shot_camera_reference import camera
+
+    planning = {"structure": "multi_shot", "segment_ids": ["first", "second"], "camera_references": [
+        camera(segment_id="first"), camera(segment_id="second", path={"purpose": "推近到门口"})]}
+    for segment_id in ("first", "second"):
+        intent = GenerationIntent.model_validate({"primary_camera_motion": MOVING, "reference_planning": {
+            **planning, "events": [{**REVEAL, "segment_id": segment_id}]}})
+        expected = ("generation_intent.reference_planning.events[composition]",) if segment_id == "first" else ()
+        assert reference_authoring_issues(intent, ecommerce=True) == expected
+
+
 def test_director_coverage_binding_is_required_and_omitted_from_legacy_serialization():
     assert reference_authoring_issues(_intent()) == ("generation_intent.reference_planning.director_coverage",)
     assert "preview_approval" not in ReferencePlanningIntent(facets=("stable",)).model_dump(mode="json")
@@ -372,3 +441,22 @@ def test_mixed_approved_and_unapproved_endpoint_inputs_fail(tmp_path, role):
     with pytest.raises(AiVideoError, match="input_asset:endpoint"):
         require_reference_authoring(SimpleNamespace(generation_intent=_intent(binding=_binding())),
             project=_project(tmp_path, _payload()), commercial_binding=None, resolved_request=request)
+
+
+@pytest.mark.parametrize("local", ["director", "approval"])
+def test_other_shots_private_source_cannot_authorize_this_shot(tmp_path, local):
+    project = _project(tmp_path, _payload())
+    director, approval = project.project.source_provenance
+    shared, private = (approval, director) if local == "director" else (director, approval)
+    project.project.source_provenance = (shared,)
+    first = SimpleNamespace(shot_id="first", source_provenance=(private,), character_ids=())
+    second = SimpleNamespace(shot_id="second", source_provenance=(), character_ids=())
+    project.shots = (first, second)
+    intent = _intent(binding=_binding())
+    request = SimpleNamespace(target_shot=first, generation_intent=intent)
+    require_reference_authoring(request, project=project)
+    request.target_shot = second
+    with pytest.raises(AiVideoError, match="coverage_hash" if local == "director" else "approval_hash"):
+        require_reference_authoring(request, project=project)
+    project.project.source_provenance = (director, approval)
+    require_reference_authoring(request, project=project)

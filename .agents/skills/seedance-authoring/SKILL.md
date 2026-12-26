@@ -1,6 +1,6 @@
 ---
 name: seedance-authoring
-description: "Use when an approved AI-VIDEO Shot and already selected Seedance Provider need prompt and reference authoring, 2.0/2.5 version-selection advice or technical repair. Consume the exact selected version, mode and surface. Generic T2V or I2V terms do not select this Provider; not for H3, Vidu, new story design or single-Shot Gate review."
+description: "Use when an approved AI-VIDEO Shot and already selected Seedance Provider need prompt and reference authoring, 2.0/2.5 version-selection advice or technical repair. Support explicitly selected Jimeng CLI 2.6 and 2.6 Flash for technical checks only. Consume the exact selected version, mode and surface. Generic T2V or I2V terms do not select this Provider; not for H3, Vidu, new story design or single-Shot Gate review."
 ---
 
 # Seedance Authoring
@@ -23,7 +23,7 @@ prompt/reference 专家，不是 Seedance workflow、router、Provider adapter �
 由 Codex 经现有 capability/profile owner 完成选择，不混用版本语法或猜测运行能力：
 
 - 已批准的 AI-VIDEO `Shot Contract`，或语义完全等价的创作 contract；
-- exact selected Seedance model/profile identity，以及对应 version family（`2.0` 或 `2.5`）；
+- exact selected Seedance model/profile identity，以及对应 version family（`2.0`、`2.5`，或仅限明确选定的即梦 CLI `2.6` 系列）；
 - 已预选的 generation mode 和当前 runtime/provider surface；
 - 每个输入 asset 的 semantic reference role 与 transfer intent。
 
@@ -101,7 +101,9 @@ mixed, or stale 时必须 fail closed，并报告缺失的 deterministic selecti
    - 已选择 Seedance 2.0 family（包括 exact Mini/variant profile）->
      `references/seedance-2.0.md`;
    - 已选择 Seedance 2.5 -> `references/seedance-2.5.md`。
-3. 禁止合并两个 overlay。第一版 authoring package 有意不支持 Seedance 1.5/1.0，且 MUST NOT
+   - 仅当明确选定即梦 `seedance_2.6` 或 `seedance_2.6_flash` 且使用 `JimengCliTransport` 时，
+     加载 `references/seedance-2.6.md`。型号或渠道不明、浏览器传输均停止，不自动切换。
+3. 禁止合并多个 overlay。第一版 authoring package 有意不支持 Seedance 1.5/1.0，且 MUST NOT
    继承 2.0 guidance。遇到其他或 ambiguous version 时停止，
    请求当前 AI-VIDEO capability/profile decision。
 

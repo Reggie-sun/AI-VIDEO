@@ -103,37 +103,78 @@ def _preview_evidence(project, requirement, request, media_for):
             "supplemental_references": supplemental}
 
 
+def _public_performance(report):
+    """Keep the acting evidence without exposing compiled prose or QA payloads."""
+    if not isinstance(report, dict):
+        return "NOT_EVALUATED"
+    public = {key: report[key] for key in (
+        "mandatory_for_new_generation", "authoring_status", "issues", "input_expression",
+        "mechanism", "final_text_mapping_issues", "missing_final_text_paths",
+        "acceptance_mapping", "actual_quality",
+    ) if key in report}
+    public["characters"] = []
+    for actor in report.get("characters", ()):
+        source = actor["direction"]
+        direction = {key: source[key] for key in (
+            "character_id", "screen_identity", "role", "visibility", "offscreen_reason",
+        ) if key in source}
+        direction["beats"] = [{key: beat[key] for key in (
+            "phase", "trigger", "emotion", "intensity", "facial_expression",
+            "gaze_target", "breathing", "body_behavior",
+        )} for beat in source.get("beats", ())]
+        public["characters"].append({
+            "direction": direction, "intent_path": actor["intent_path"],
+            "final_text_paths": actor["final_text_paths"],
+            "acceptance_requirement_ids": actor["acceptance_requirement_ids"],
+        })
+    return public
+
+
 def _controls(request, state, root, strict_project, media_for):
     """A historical receipt may lack its execution evidence. Never infer a role from a name."""
-    if not (request.provider_name == "jimeng" and request.mode.value == "reference_to_video"
-            and request.commercial_binding is None):
-        return None, {}
+    jimeng = (request.provider_name == "jimeng" and request.mode.value == "reference_to_video"
+              and request.commercial_binding is None)
+    info = {"performance_control": "NOT_EVALUATED"}
     requirement = None
+    report_options = {}
     if pointer := getattr(state, "execution_binding", None):
         try:
             binding = load_generation_execution_binding(root, pointer)
             if binding.compiled_request == request:
                 requirement = binding.projection.requirement
+                bound = getattr(binding.decision.routing, "provider_bound_request", None)
+                recipe = getattr(bound, "generation_recipe", None)
+                if recipe is not None:
+                    report_options["expressions"] = recipe.expressions
         except (AiVideoError, ValueError):
             # Retain the strict request itself, with author data explicitly unknown.
             pass
+    if requirement is None and not jimeng:
+        return None, info
     try:
-        report = video_reference_control_report(request=request, requirement=requirement)
+        report = video_reference_control_report(request=request, requirement=requirement, **report_options)
     except (AiVideoError, ValueError):
-        return None, {}
-    planning = report["reference_planning"]
-    info = {"scope": "jimeng_multimodal", "mixed_media": bool(request.media_bindings)}
-    if isinstance(planning, dict) and requirement is not None:
+        return None, info
+    if requirement is not None:
+        info["performance_control"] = _public_performance(report["performance_control"])
         intent = requirement.generation_intent.reference_planning
+        info.update(
+            unit_id=intent.director_coverage.unit_id if intent and intent.director_coverage else None,
+            events=[e.model_dump(mode="json", include={
+                "event_id", "kind", "visual_state", "purpose", "phase", "at_seconds", "control", "priority",
+            }) for e in intent.events] if intent else [],
+        )
+    # Native slots and approval evidence belong only to the Jimeng reference view.
+    if not jimeng:
+        return None, info
+    planning = report["reference_planning"]
+    info.update(scope="jimeng_multimodal", mixed_media=bool(request.media_bindings))
+    if isinstance(planning, dict) and requirement is not None:
         needs = planning["needs"]
         selected = {s["need_id"]: s["asset_id"] for s in planning["selected_inputs"]}
         info.update(
-            unit_id=intent.director_coverage.unit_id if intent and intent.director_coverage else None,
             identity_waivers=[{"character_id": w.character_id, "reason": w.reason} for w in intent.identity_waivers] if intent else [],
             needs=[{**n, "asset_id": selected.get(n["need_id"])} for n in needs],
-            events=[e.model_dump(mode="json", include={
-                "event_id", "visual_state", "phase", "at_seconds", "control", "priority",
-            }) for e in intent.events] if intent else [],
             gaps=planning["missing_references"],
         )
     info.update(_preview_evidence(strict_project, requirement, request, media_for))

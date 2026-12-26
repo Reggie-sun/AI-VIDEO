@@ -98,7 +98,7 @@ def preview_content(*, project, requirement, request):
 
     issues = tuple(i for i in reference_authoring_issues(intent) if not i.endswith(".preview_approval"))
     issues += shot_identity_issues(requirement)
-    issues += director_coverage_evidence_issues(planning.director_coverage, project)
+    issues += director_coverage_evidence_issues(planning.director_coverage, project, target=shot)
     from ai_video.production.reference_editions import verify_selected_inputs
     verify_selected_inputs(project, requirement, request)
     selected, gaps, links = select_reference_inputs(intent, requirement.asset_evidence)
