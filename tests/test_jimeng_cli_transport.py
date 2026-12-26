@@ -313,6 +313,65 @@ def test_cli_frame_draft_drift_stops_before_admit(field, value):
     assert [c[2] for c in calls] == ["account", "create", "quote", "show"]
 
 
+@pytest.mark.parametrize("command,layer,update", [
+    ("account", "data", {"error": {"code": 5006}}),
+    ("create", "data", {"error": {"code": 5006}}),
+    ("create", "data", {"node": {"nodeId": "different"}}),
+    ("show", "envelope", {"error": {"code": 5006}}),
+    ("show", "data", {"error": {"code": 5006}}),
+    ("show", "entry", {"error": {"code": 5006}}),
+    ("show", "entry", {"nodeId": "different"}),
+    ("show", "node", {"status": "running"}),
+    ("show", "node", {"status": "succeeded"}),
+    ("show", "node", {"status": None}),
+    ("show", "node", {"error": {"code": 5006}}),
+    ("show", "node", {"currentResourceId": OUT_RES_ID}),
+    ("show", "node", {"resources": [{"resourceId": OUT_RES_ID}]}),
+    ("show", "generation", {"error": "https://example.invalid/error"}),
+    ("show", "reference", {"error": {"code": 5006}}),
+    ("show", "extra", {"result": "NOT_FOUND"}),
+])
+def test_frame_admission_requires_one_clean_idle_draft(command, layer, update):
+    profile, materials, params, draft = _frame_case("first_frame", camera_motion="truck_right")
+    draft["nodes"][0]["node"]["generation"]["toolSelections"] = [
+        {"kind": "camera_motion", "fields": [{"name": "key", "values": ["truck_right"]}]},
+    ]
+    base, calls = _fake_cli_runner(quote_data={"quote": _quote()}, confirm_required=False, draft=draft)
+
+    def runner(argv, timeout):
+        rc, out, err = base(argv, timeout)
+        if argv[2] == command:
+            env = json.loads(out)
+            targets = {"envelope": env, "data": env["data"]}
+            if command == "show":
+                nodes = env["data"]["nodes"]
+                node = nodes[0]["node"]
+                generation = node["generation"]
+                targets.update(entry=nodes[0], node=node, generation=generation, reference=generation["references"][0])
+                if layer == "extra":
+                    nodes.append(update)
+            if layer != "extra":
+                targets[layer].update(update)
+            out = json.dumps(env)
+        return rc, out, err
+
+    with pytest.raises(JimengSubmitNotDispatched):
+        JimengCliTransport(runner=runner).submit_cli(
+            profile=profile, materials=materials, cli_params=params, admit=lambda _: pytest.fail("must not admit"),
+        )
+    assert calls[-1][2] == command and all(call[2] != "run" for call in calls)
+
+
+@pytest.mark.parametrize("status", ["running", "failed", "succeeded"])
+def test_post_submit_read_can_observe_non_idle_node(status):
+    data = _node_show_data()
+    data["nodes"][0]["node"]["status"] = status
+    runner, _ = _fake_cli_runner(draft=data)
+    saved = JimengCliTransport(runner=runner).read_node(profile=_profile())
+    assert saved["node"]["status"] == status
+    assert "req-leak-me" not in saved["draft_json"]
+
+
 @pytest.mark.parametrize("mode", ["text_to_video", "multimodal"])
 @pytest.mark.parametrize("nested", [False, True])
 def test_cli_full_quote_with_confirmation_keeps_explicit_ratio(mode, nested):

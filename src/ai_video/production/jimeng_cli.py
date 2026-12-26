@@ -194,7 +194,8 @@ def _verify_frame_draft(
 ) -> None:
     """Frame mode infers ratio and slots from the saved image references."""
     if (not isinstance(node, Mapping) or node.get("type") != "video"
-            or node.get("currentResourceId")):
+            or node.get("status") != "idle" or node.get("error") is not None
+            or node.get("currentResourceId") is not None or node.get("resources", []) != []):
         raise JimengSubmitNotDispatched()
     generation = node.get("generation")
     expected = {
@@ -202,7 +203,7 @@ def _verify_frame_draft(
         "durationSeconds": profile.duration_seconds, "resolution": profile.resolution,
         "ratio": profile.aspect_ratio, "outputCount": 1,
     }
-    if (not isinstance(generation, Mapping)
+    if (not isinstance(generation, Mapping) or generation.get("error") is not None
             or any(type(generation.get(k)) is not type(v) or generation[k] != v for k, v in expected.items())):
         raise JimengSubmitNotDispatched()
     selections = generation.get("toolSelections")
@@ -217,7 +218,7 @@ def _verify_frame_draft(
     if not isinstance(refs, list) or len(refs) != len(materials):
         raise JimengSubmitNotDispatched()
     for ref, material in zip(refs, materials, strict=True):
-        if (not isinstance(ref, Mapping) or ref.get("id") != material.storage_id
+        if (not isinstance(ref, Mapping) or ref.get("error") is not None or ref.get("id") != material.storage_id
                 or ref.get("type") != "image" or ref.get("kind") not in {"res", "resource"}
                 or ref.get("role", material.image_role) != material.image_role):
             raise JimengSubmitNotDispatched()
@@ -272,7 +273,8 @@ class JimengCliTransport:
                         "Jimeng CLI account verification failed.") from None
         data = env.get("data")
         user_id = data.get("userId") if isinstance(data, Mapping) else None
-        if rc != 0 or env.get("ok") is not True or user_id in (None, ""):
+        if (rc != 0 or env.get("ok") is not True or env.get("error") is not None
+                or user_id in (None, "") or data.get("error") is not None):
             raise _fail(ErrorCode.VIDEO_PROVIDER_FAILED,
                         "Jimeng CLI account is unavailable or not logged in.")
         digest = hashlib.sha256(str(user_id).encode("utf-8")).hexdigest()
@@ -343,7 +345,12 @@ class JimengCliTransport:
             rc, create_env = self._invoke(*create_args)
             created = create_env.get("data")
             if (rc != 0 or create_env.get("ok") is not True or create_env.get("error") is not None
-                    or not isinstance(created, Mapping) or not _matches_target(created, profile)):
+                    or not isinstance(created, Mapping) or created.get("error") is not None
+                    or not _matches_target(created, profile)):
+                raise JimengSubmitNotDispatched()
+            created_node = created.get("node", {})
+            if (not isinstance(created_node, Mapping) or created_node.get("error") is not None
+                    or not _matches_target(created_node, profile)):
                 raise JimengSubmitNotDispatched()
             rc, quote_env = self._invoke(
                 "node", "quote", "--project-id", profile.project_id, "--node-id", profile.node_id,
@@ -369,8 +376,8 @@ class JimengCliTransport:
                     raise JimengSubmitNotDispatched()
                 credit_token = token
             if frames:
-                saved = self.read_node(profile=profile)
-                _verify_frame_draft(saved["node"], profile, prompt, materials)
+                saved = self._show_target(profile)
+                _verify_frame_draft(saved["nodes"][0]["node"], profile, prompt, materials)
         except JimengSubmitNotDispatched:
             raise
         except Exception:
@@ -457,31 +464,35 @@ class JimengCliTransport:
             "submission": dict(data["submission"]) if isinstance(data.get("submission"), Mapping) else None,
         }
 
-    def read_node(self, *, profile: JimengProfile) -> dict[str, object]:
+    def _show_target(self, profile: JimengProfile) -> Mapping[str, Any]:
+        """Check identity before redacting fields. Raw data stays inside the transport."""
         rc, env = self._invoke(
             "node", "show", "--project-id", profile.project_id, "--node-id", profile.node_id,
         )
         data = env.get("data")
-        if rc != 0 or env.get("ok") is not True or not isinstance(data, Mapping):
+        if (rc != 0 or env.get("ok") is not True or env.get("error") is not None
+                or not isinstance(data, Mapping) or data.get("error") is not None):
             raise _fail(ErrorCode.VIDEO_PROVIDER_FAILED, "Jimeng CLI node show failed.")
-        sanitized = sanitize_cli_node_show(data)
-        nodes = sanitized.get("nodes")
-        if sanitized.get("projectId") != profile.project_id or not isinstance(nodes, list):
+        nodes = data.get("nodes")
+        if (data.get("projectId") != profile.project_id or not _matches_target(data, profile)
+                or not isinstance(nodes, list) or len(nodes) != 1):
             raise _fail(ErrorCode.VIDEO_PROVIDER_FAILED, "Jimeng CLI node show project mismatch.")
-        matches = [
-            entry["node"] for entry in nodes
-            if isinstance(entry, Mapping) and entry.get("result") == "FOUND"
-            and isinstance(entry.get("node"), Mapping)
-            and entry["node"].get("nodeId") == profile.node_id
-            and entry["node"].get("projectId") == profile.project_id
-        ]
-        if len(matches) != 1:
+        entry = nodes[0]
+        if (not isinstance(entry, Mapping) or entry.get("result") != "FOUND"
+                or entry.get("error") is not None or not _matches_target(entry, profile)
+                or not isinstance(entry.get("node"), Mapping)
+                or entry["node"].get("nodeId") != profile.node_id
+                or entry["node"].get("projectId") != profile.project_id):
             raise _fail(ErrorCode.VIDEO_PROVIDER_FAILED, "Jimeng CLI node show did not find the node.")
+        return data
+
+    def read_node(self, *, profile: JimengProfile) -> dict[str, object]:
+        sanitized = sanitize_cli_node_show(self._show_target(profile))
         return {
             "draft_version": 0,
             "head_draft_version": 0,
             "draft_json": json.dumps(sanitized, ensure_ascii=False, sort_keys=True),
-            "node": matches[0],
+            "node": sanitized["nodes"][0]["node"],
         }
 
     def download_resource(
