@@ -194,7 +194,8 @@ def _verify_frame_draft(
 ) -> None:
     """Frame mode infers ratio and slots from the saved image references."""
     if (not isinstance(node, Mapping) or node.get("type") != "video"
-            or node.get("status") != "idle" or node.get("error") is not None
+            or node.get("status") not in ("idle", "empty") or node.get("error") is not None
+            or (node["status"] == "empty" and "resources" not in node)
             or node.get("currentResourceId") is not None or node.get("resources", []) != []):
         raise JimengSubmitNotDispatched()
     generation = node.get("generation")

@@ -252,8 +252,13 @@ def test_cli_frame_mode_uses_saved_ratio_and_ordered_slots_before_admit(mode):
 
 
 @pytest.mark.parametrize("motion", ["truck_left", "truck_right"])
-def test_cli_camera_motion_passes_only_sealed_selection(motion):
+@pytest.mark.parametrize("fresh_status", ["idle", "empty"])
+def test_cli_camera_motion_passes_only_sealed_selection(motion, fresh_status):
     profile, materials, params, draft = _frame_case("first_frame", camera_motion=motion)
+    node = draft["nodes"][0]["node"]
+    node["status"] = fresh_status
+    if fresh_status == "empty":
+        node.pop("currentResourceId")
     assert params["camera_motion"] == motion
     draft["nodes"][0]["node"]["generation"]["toolSelections"] = [
         {"kind": "camera_motion", "fields": [{"name": "key", "values": [motion]}]},
@@ -322,6 +327,10 @@ def test_cli_frame_draft_drift_stops_before_admit(field, value):
     ("show", "entry", {"error": {"code": 5006}}),
     ("show", "entry", {"nodeId": "different"}),
     ("show", "node", {"status": "running"}),
+    ("show", "node", {"status": "empty", "resources": [{"resourceId": OUT_RES_ID}]}),
+    ("show", "node", {"status": "empty", "error": {"code": 5006}}),
+    ("show", "node", {"status": "empty", "currentResourceId": OUT_RES_ID}),
+    ("show", "node", {"status": "empty", "resources": None}),
     ("show", "node", {"status": "succeeded"}),
     ("show", "node", {"status": None}),
     ("show", "node", {"error": {"code": 5006}}),

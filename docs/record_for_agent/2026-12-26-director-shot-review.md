@@ -34,3 +34,11 @@ The local two-shot measurements are engineering examples. The camera comparison 
 and prose. Neither an independent controlled trial of presets nor a reliable general action timing threshold exists.
 The next minimal test would hold the reference, text, settings and prior review criteria fixed and add one camera preset.
 Use the established preview, paid authorization, qualification and post-media workflow. Do not replay a pilot script.
+
+## Follow-up on saved frame drafts
+
+Two newly saved, unrun Flash drafts returned status `empty`, an explicit empty resource list and no selected
+output. The first showed one upstream image and the rightward truck selection. The second showed two ordered
+images and no preset. The transport now recognizes this additional fresh state with an explicit empty list.
+The same guard still rejects a selected output, residual resources, an error, or an active job. The offline tests
+cover both conventions. A saved preset alone cannot establish that the resulting camera move is correct.
