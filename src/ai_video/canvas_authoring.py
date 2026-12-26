@@ -219,6 +219,10 @@ def author_canvas_project(*, packet, direction, registry=None, asset_artifacts=(
     if (not isinstance(composition_order, list) or len(composition_order) != len(occurrences)
             or set(composition_order) != set(occurrences)):
         raise ValueError("composition_order must contain every selected occurrence exactly once")
+    from ai_video.production.asset_sequence import asset_sequence_report
+    issues = asset_sequence_report(rows, composition_order).get("gaps", ())
+    if issues:
+        raise ValueError("asset sequence conflicts: " + ", ".join(issues))
     shots = []
     for index, (unit, row) in enumerate(zip(units, rows, strict=True)):
         if set(row) - {"occurrence_id", "shot", "adaptation_reason", "source_dialogue",

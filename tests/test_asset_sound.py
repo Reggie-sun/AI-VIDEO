@@ -1,0 +1,196 @@
+"""Offline checks of authored identities. No audio evaluation or provider calls."""
+
+import json
+
+import pytest
+from pydantic import ValidationError
+
+from ai_video.production.asset_sound import AssetSound, sound_report
+from ai_video.production.reference_planning_contracts import ReferencePlanningIntent
+from ai_video.production.voice_routing_contracts import VoiceRoutingRequirement
+
+
+def _speaker(**changes):
+    return {"role_id": "pilot", "speaker_id": "lee", "voice_id": "v1", **changes}
+
+
+def _route(**changes):
+    speaker = {"speaker_id": "lee", "language": "zh", "script_text": "收到。",
+               "consistency": "cross_shot_fixed", "voice_id": "v1", **changes}
+    voice = VoiceRoutingRequirement(mode="separate_required", speakers=(speaker,))
+    return {"audio_need": voice.audio_need, "voice_routing": voice.model_dump(mode="json")}
+
+
+def test_legacy_and_undeclared_shots_do_not_invent_silence_or_an_asset():
+    assert sound_report([]) == {"gaps": [], "shots": {}}
+    report = sound_report([("z", None, "forbidden"), ("a", None, None)])
+    assert not report["gaps"]
+    assert list(report["shots"]) == ["z", "a"]
+    assert report["shots"]["z"]["silence"] is None
+    assert report["shots"]["z"]["actual_quality"] == "NOT_EVALUATED"
+    with pytest.raises(ValueError, match="duplicate"):
+        sound_report([("z", None, None), ("z", None, None)])
+
+
+def test_reference_planning_round_trip_omits_unset_sound_and_preserves_typed_intent():
+    assert "asset_sound" not in ReferencePlanningIntent().model_dump(mode="json")
+    planning = ReferencePlanningIntent(asset_sound={"speakers": [_speaker()]})
+    restored = ReferencePlanningIntent.model_validate_json(planning.model_dump_json())
+    assert restored.asset_sound == AssetSound(speakers=[_speaker()])
+
+
+def test_existing_single_shot_routes_do_not_create_an_implicit_cross_shot_lock():
+    one = _route(consistency="single_shot")
+    two = _route(consistency="single_shot", voice_id="v2")
+    assert not sound_report([("one", None, one), ("two", None, two)])["gaps"]
+    assert sound_report([("one", None, _route()), ("two", None, two)])["gaps"] == [
+        "ASSET_SOUND_VOICE_CHANGED:two:lee"
+    ]
+
+
+def test_recurring_role_and_voice_use_first_binding_across_gaps_in_composition_order():
+    start = AssetSound(speakers=[_speaker()])
+    report = sound_report([
+        ("z", start, None),
+        ("pause", AssetSound(silence=True), "forbidden"),
+        ("b", AssetSound(speakers=[_speaker(voice_id="v2")]), None),
+        ("a", AssetSound(speakers=[_speaker(speaker_id="chen")]), None),
+        ("c", AssetSound(speakers=[_speaker(role_id="doctor")]), None),
+        ("d", AssetSound(speakers=[_speaker(role_id="doctor", speaker_id="chen",
+                                          voice_id="v3")]), None),
+        ("end", start, None),
+    ])
+    assert report["gaps"] == [
+        "ASSET_SOUND_VOICE_CHANGED:b:lee", "ASSET_SOUND_SPEAKER_CHANGED:a:pilot",
+        "ASSET_SOUND_ROLE_CHANGED:c:lee",
+    ]
+
+
+def test_voice_owner_supplies_identity_without_repeating_script_or_requiring_native_audio():
+    planned = AssetSound(speakers=[_speaker(voice_id=None)])
+    report = sound_report([("one", planned, _route()),
+                           ("two", None, _route(script_text="请继续。"))])
+    assert not report["gaps"]
+    assert report["shots"]["one"]["speakers"][0]["voice_id"] == "v1"
+    assert "script_text" not in json.dumps(report)
+    assert "收到" not in json.dumps(report, ensure_ascii=False)
+
+
+def test_exact_voice_reference_includes_bytes_and_uses_canonical_identity_on_disagreement():
+    route = _route(voice_id=None, reference_asset_id="ref", reference_sha256="a" * 64)
+    changed = _route(voice_id=None, reference_asset_id="ref", reference_sha256="b" * 64)
+    plan = AssetSound(speakers=[_speaker(voice_id=None, reference_asset_id="ref",
+                                        reference_sha256="a" * 64)])
+    report = sound_report([("one", plan, route), ("two", plan, changed)])
+    assert report["gaps"] == [
+        "ASSET_SOUND_VOICE_ROUTING_MISMATCH:two:lee", "ASSET_SOUND_VOICE_CHANGED:two:lee",
+    ]
+    assert report["shots"]["two"]["speakers"][0]["reference_sha256"] == "b" * 64
+
+
+def test_conversation_joins_speakers_by_id_and_flags_unassigned_voice():
+    generation = {"generation_intent": {"dialogue_intent": {
+        "mode": "conversation", "turns": [{"speaker_id": i} for i in ("lee", "chen", "lee")]
+    }}}
+    plan = AssetSound(speakers=[_speaker(), _speaker(role_id="guest", speaker_id="unknown"),
+                                _speaker(role_id="doctor", speaker_id="chen", voice_id=None)])
+    report = sound_report([("dialogue", plan, generation)])
+    assert report["gaps"] == [
+        "ASSET_SOUND_SPEAKER_MISMATCH:dialogue:unknown",
+        "ASSET_SOUND_VOICE_MISSING:dialogue:chen",
+    ]
+    assert [s["speaker_id"] for s in report["shots"]["dialogue"]["speakers"]] == [
+        "lee", "chen",
+    ]
+
+
+def test_dialogue_uses_first_routed_speaker_and_allows_separate_narrator():
+    data = _route()
+    data["voice_routing"]["speakers"].append({
+        "speaker_id": "chen", "language": "zh", "script_text": "旁白", "voice_id": "v2",
+    })
+    def with_dialogue(speaker_id):
+        return dict(data, generation_intent={"dialogue_intent": {
+            "mode": "dialogue", "speaker_id": speaker_id,
+        }})
+    report = sound_report([("a", None, with_dialogue("lee")),
+                           ("b", None, with_dialogue("chen"))])
+    assert report["gaps"] == ["ASSET_SOUND_DIALOGUE_SPEAKER_MISMATCH:b:chen"]
+
+
+def test_no_voice_cannot_override_dialogue_and_audio_need_cannot_override_routing():
+    data = {"generation_intent": {"dialogue_intent": {"mode": "dialogue", "speaker_id": "lee"}},
+            "voice_routing": {"mode": "no_voice"}, "audio_need": "required"}
+    report = sound_report([("a", None, data)])
+    assert report["gaps"] == [
+        "ASSET_SOUND_DIALOGUE_SPEAKER_MISMATCH:a:lee",
+        "ASSET_SOUND_AUDIO_NEED_MISMATCH:a",
+    ]
+    assert report["shots"]["a"]["speakers"] == []
+
+
+def test_conversation_cannot_be_routed_as_single_speaker_or_silent():
+    data = dict(_route(), generation_intent={"dialogue_intent": {
+        "mode": "conversation", "turns": [{"speaker_id": "lee"}, {"speaker_id": "chen"}],
+    }})
+    report = sound_report([("a", None, data)])
+    assert report["gaps"] == [
+        "ASSET_SOUND_CONVERSATION_ROUTING_UNSUPPORTED:a",
+        "ASSET_SOUND_CONVERSATION_AUDIO_FORBIDDEN:a",
+    ]
+
+
+def test_ambience_and_machine_cues_are_separate_even_on_same_object():
+    wind = {"source_id": "ship", "asset_id": "air"}
+    motor = {"source_id": "ship", "asset_id": "motor"}
+    first = AssetSound(ambience=[wind], mechanical=[motor])
+    changed = AssetSound(ambience=[motor], mechanical=[wind])
+    unresolved = AssetSound(mechanical=[{"source_id": "latch"}])
+    result = sound_report([("a", first, "forbidden"), ("b", None, None),
+                           ("c", changed, None), ("d", first, None), ("e", unresolved, None)])
+    assert result["gaps"] == [
+        "ASSET_SOUND_AMBIENCE_CHANGED:c:ship", "ASSET_SOUND_MECHANICAL_CHANGED:c:ship",
+        "ASSET_SOUND_MECHANICAL_MISSING:e:latch",
+    ]
+    assert result["shots"]["a"]["ambience"] == [wind]
+
+
+def test_silence_checks_both_native_audio_and_separate_speech():
+    quiet = AssetSound(silence=True)
+    result = sound_report([
+        ("a", quiet, _route()), ("b", quiet, "required"),
+        ("c", quiet, {"audio_need": "required", "composition": {"muted": True}}),
+        ("d", quiet, None),
+    ])
+    assert result["gaps"] == ["ASSET_SOUND_SILENCE_WITH_SPEECH:a",
+                              "ASSET_SOUND_SILENCE_UNRESOLVED:b",
+                              "ASSET_SOUND_SILENCE_UNRESOLVED:d"]
+
+
+def test_native_requirement_cannot_be_satisfied_by_other_tracks_or_implicit_fallback():
+    plan = AssetSound(native_sound_required=True)
+    result = sound_report([
+        ("a", plan, "required"), ("b", plan, "optional"), ("c", plan, "forbidden"),
+        ("d", plan, {"audio_need": "required", "composition": {"muted": True}}),
+        ("e", plan, {"audio_need": "required", "composition": {"source_audio_policy": "REPLACE"}}),
+    ])
+    assert result["gaps"] == [
+        "ASSET_SOUND_NATIVE_NOT_REQUIRED:b", "ASSET_SOUND_NATIVE_NOT_REQUIRED:c",
+        "ASSET_SOUND_NATIVE_DISCARDED:d", "ASSET_SOUND_NATIVE_DISCARDED:e",
+    ]
+
+
+@pytest.mark.parametrize("bad", [
+    {"silence": "true"}, {"silence": True, "native_sound_required": True},
+    {"silence": True, "speakers": [_speaker()]}, {"speakers": [_speaker(voice_id=" ")]},
+    {"speakers": [_speaker(reference_asset_id="voice")]},
+    {"speakers": [_speaker(reference_asset_id="voice", reference_sha256="invalid")]},
+    {"speakers": [_speaker(), _speaker(speaker_id="chen")]},
+    {"speakers": [_speaker(), _speaker(role_id="other")]},
+    {"ambience": [{"source_id": "a"}, {"source_id": "a"}]},
+    {"mechanical": [{"source_id": "a", "asset_id": ""}]},
+    {"accepted": True},
+])
+def test_reject_ambiguous_or_unowned_claims(bad):
+    with pytest.raises(ValidationError):
+        AssetSound.model_validate(bad)

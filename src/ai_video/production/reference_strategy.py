@@ -1,6 +1,8 @@
 """Execution feasibility and evidence-scoped advice using canonical capabilities."""
 
 from ai_video.production._video_requirement_routing import native_binding_role
+from ai_video.production.asset_interaction import interaction_report
+from ai_video.production.asset_sequence import requirement_sound_gaps
 from ai_video.production.reference_planning import plan_shot_references, reference_plan_report
 from ai_video.production.reference_planning_contracts import ReferenceRole as Role
 from ai_video.production.video_requirement import SemanticReferenceRole
@@ -56,6 +58,8 @@ def select_reference_inputs(intent, assets, *, product_first_frame_id=None):
     if authored is None:
         return (), (), ()
     selected, gaps, bindings = [], [], []
+    if authored.asset_interaction:
+        gaps.extend(interaction_report(authored.asset_interaction)["gaps"])
     needs = {need.need_id: need for need in plan.needs}
     selections = {s.need_id: s.asset_id for s in authored.selections}
     gaps.extend(f"UNKNOWN_REFERENCE_NEED:{key}" for key in sorted(set(selections) - needs.keys()))
@@ -126,6 +130,7 @@ def reference_execution_gaps(requirement, variant=None):
     plan = plan_shot_references(intent)
     _, missing, bindings = _requirement_selection(requirement)
     gaps = list(missing)
+    gaps.extend(requirement_sound_gaps(requirement))
     bound = dict(bindings)
     gaps.extend(reference_event_timing_gaps(plan, requirement.output_need))
     for need in plan.needs:

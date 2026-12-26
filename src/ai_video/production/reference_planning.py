@@ -1,6 +1,7 @@
 """Deterministic semantic reference planning. No Provider selection or timeline."""
 
 from ai_video.production.hashing import canonical_sha256
+from ai_video.production.asset_interaction import interaction_report
 from ai_video.production.shot_camera_reference import camera_checks
 from ai_video.production.reference_planning_contracts import (
     ReferenceNeed, ReferencePlanningIntent, ReferenceRole as Role,
@@ -235,6 +236,8 @@ def plan_shot_references(intent) -> ShotReferencePlan:
 def reference_plan_report(intent, *, bound_sha=None):
     plan = plan_shot_references(intent)
     details = {}
+    if intent.reference_planning and intent.reference_planning.asset_interaction:
+        details["asset_interaction"] = interaction_report(intent.reference_planning.asset_interaction)
     if intent.reference_planning and intent.reference_planning.camera_references:
         observations, gaps = camera_checks(intent, bound_sha=bound_sha)
         selected = {s.need_id: s.asset_id for s in intent.reference_planning.selections}

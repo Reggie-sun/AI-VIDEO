@@ -55,6 +55,7 @@ def canvas_reference_preflight(*, packet, direction, registry, qa_policy=None,
     from ai_video.production.production_responsibility import production_responsibility_report
     from ai_video.production.performance_authoring import performance_authoring_report
     from ai_video.canvas_visual_style import visual_style_report
+    from ai_video.production.asset_sequence import asset_sequence_report
     from ai_video.production.reference_planning import reference_plan_report
     from ai_video.production.shot_camera_reference import camera_cut
     from ai_video.production.video_requirement import GenerationIntent
@@ -159,6 +160,7 @@ def canvas_reference_preflight(*, packet, direction, registry, qa_policy=None,
             "requested_duration_seconds": deepcopy(output_need.get("duration_seconds")),
             "provider_admission": "NOT_EVALUATED", "per_shot_acceptance": "NOT_EVALUATED"})
     order = direction.get("composition_order", list(by_occurrence))
+    asset_report = asset_sequence_report(rows, order)
     cuts = []
     if cameras:
         for a, b in zip(order, order[1:]):
@@ -172,6 +174,7 @@ def canvas_reference_preflight(*, packet, direction, registry, qa_policy=None,
                          "conflict": (status == "crossing" and policy == "forbid"
                                       if status in {"same_side", "crossing"} else None)})
     return {"schema_version": "canvas-production-preflight/1", "project_id": direction["project_id"],
+        **({"asset_sequence": asset_report} if asset_report else {}),
         **({"camera_cuts": cuts} if cameras else {}),
         "production_control": production_responsibility_report(qa_policy=qa_policy,
             qa_authority=qa_authority),

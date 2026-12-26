@@ -6,6 +6,9 @@ from typing import Annotated, Literal
 from pydantic import Field, StringConstraints, field_validator, model_validator, model_serializer
 
 from ai_video.production.artifact_contracts import StrictModel
+from ai_video.production.asset_interaction import AssetInteraction
+from ai_video.production.asset_sound import AssetSound
+from ai_video.production.asset_state import AssetState
 from ai_video.production.shot_camera_reference import ShotCameraReference
 from ai_video.production.subject_view_coverage import SubjectView
 
@@ -141,10 +144,16 @@ class ReferencePlanningIntent(StrictModel):
     director_coverage: DirectorCoverageBinding | None = None
     preview_approval: PreviewApprovalBinding | None = None
     identity_waivers: tuple[IdentityWaiver, ...] = ()
+    asset_state: AssetState | None = None
+    asset_interaction: AssetInteraction | None = None
+    asset_sound: AssetSound | None = None
 
     @model_serializer(mode="wrap")
     def _serialize(self, handler):
         payload = handler(self)
+        for key in ("asset_state", "asset_interaction", "asset_sound"):
+            if getattr(self, key) is None:
+                payload.pop(key, None)
         if not self.camera_references:
             payload.pop("camera_references", None)
         if self.motion_reference_policy == "auto":
@@ -204,6 +213,11 @@ class ReferencePlanningIntent(StrictModel):
         needs = [s.need_id for s in self.selections]
         if len(set(needs)) != len(needs):
             raise ValueError("select at most one exact asset per reference need")
+        if self.asset_state:
+            order = {event.event_id: i for i, event in enumerate(self.events)}
+            indices = [order.get(change.event_id, -1) for change in self.asset_state.changes]
+            if -1 in indices or indices != sorted(indices):
+                raise ValueError("asset state effects must follow existing shot events in order")
         self._validate_subjects()
         return self
 
@@ -218,6 +232,8 @@ class ReferencePlanningIntent(StrictModel):
             view = selection.subject_view
             if not view:
                 continue
+            if view.observation and selection.asset_id != view.observation.asset_id:
+                raise ValueError("image observation belongs to another selection")
             root = anchors.get(view.subject_anchor_id)
             anchor = anchors.get(selection.need_id)
             if (view.subject_anchor_id not in tracked or not anchor or not root

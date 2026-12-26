@@ -1,5 +1,6 @@
 """Reference rule adaptation at the existing VideoPlanner/asset readiness seam."""
 
+from ai_video.production.asset_sequence import requirement_sound_gaps
 from ai_video.production.generation_preflight.asset_readiness import asset_matches_role
 from ai_video.production.generation_preflight.models import (
     AssetRole, ContinuityMode, GenerationMode, PlanOutcome, PlanWarning,
@@ -22,6 +23,7 @@ def planned_reference_assets(request, continuity):
     eligible = tuple(a for a in request.available_assets if asset_matches_role(request, a, a.role))
     chosen, issues, _ = select_reference_inputs(intent, eligible)
     chosen, gaps = list(chosen), list(issues)
+    gaps.extend(requirement_sound_gaps(projection))
     roles = {_ASSET_ROLES[r.value] for r in projection.semantic_reference_roles if r.value in _ASSET_ROLES}
     if continuity is ContinuityMode.EXACT_TERMINAL:
         roles.add(AssetRole.PREVIOUS_SHOT_TERMINAL)

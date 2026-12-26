@@ -173,8 +173,8 @@ Director 的 `motion_reference_policy=required` 可声明确有必要的连续�
 ```
 
 1. **测量**。在已有 Blender 读取命令中加入 `--subject Car --subject-front=-X --subject-up=+Z`，按资产本地轴指定正面和顶部。读取脚本会对主体与子物体可渲染几何的包围盒取并集，额外输出 `subject_poses`。把它放到相应的 `subjects[].poses`，相机样本放入同段 `poses`。多主体分别测量，同一段进度序列必须一一相同。检查单位、层级、无关子物体和约束。每个主体的锚点使用 `identity` 或 `product_object`。
-2. **标图**。由制作者查看实际图像，在每项 `selection.subject_view` 写入主体主锚点、图片 SHA-256 与可辨认的面。可选面为 `front/rear/left/right/top/bottom`。方向相对主体，左向量为上方向叉乘前方向。半尺寸以米为单位，依次沿前、左、上。单张多视图可以覆盖多个面。绑定多图时每图使用独立锚点，保持角色和 owner 一致，指向相同的 `subject_anchor_id`。
-3. **处理缺图**。上述示例给出 `MISSING_SUBJECT_VIEW:shot:body:rear`。可增加锚点 `rear-detail` 并选择实际后视图，令它的 `subject_anchor_id` 为 `body`，标注 `rear`。编译时为产品图声明 `appearance`，人物图可用 `identity` 或 `appearance`，作用范围对应各自的锚点文字。素材、版本、预览许可与容量继续走原流程。换图后重核面标签和摘要。
+2. **自动选图**。用[资产准备脚本](asset-preparation.md)读取 Blender 渲染记录或把单张原图交给本机视觉模型。可直接传入采样文件。脚本自动填入主体、图片摘要、可见面和观察依据，补图保留锚点角色和 owner。方向相对主体，左向量为上方向叉乘前方向。半尺寸以米为单位，依次沿前、左、上。历史多视图声明仍可读取。
+3. **处理缺图**。上述示例给出 `MISSING_SUBJECT_VIEW:shot:body:rear`。向同一主体候选集加入真实后侧图后重跑。编译时为产品图声明 `appearance`，人物图可用 `identity` 或 `appearance`，作用范围对应各自的锚点文字。素材、版本、预览许可与容量继续走原流程。换图后重新识别和核对摘要。
 4. **核对报告**。`camera_reference.observations[].subject_view_coverage` 逐段给出缺面、首次与末次观测、样本数，以及法线最正对观察方向的参考进度。`image_preparation.missing_subject_views` 列出补图建议。多个缺面可由一张图满足，不能据此直接累计出图数量。进度只供参考采样定位。没有检查两个采样点之间的运动。
 
 几何检查只针对主动声明的 `subjects`。每个主体取同一世界坐标中的有向包围盒。透视相机越过对应外平面时该面可能露出，正交相机按平行视线方向判定。运动至少需要首尾采样，应尽量逐帧提供。少采样、主体在相机后或透视相机在盒内等不确定情况返回 `SUBJECT_VIEW_NOT_EVALUATED` 并阻断已声明的检查。没有主体轨迹的旧镜头保留原序列化和执行语义。

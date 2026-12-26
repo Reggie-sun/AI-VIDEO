@@ -17,6 +17,8 @@ the identity reference the planner would require) unless the Director states an
 explicit ``identity_waivers`` entry with its reason.
 """
 from ai_video.errors import AiVideoError, ErrorCode
+from ai_video.production.asset_interaction import interaction_report
+from ai_video.production.asset_sequence import requirement_sound_gaps
 from ai_video.production.shot_camera_reference import camera_checks, camera_moves as _camera_moves
 
 _ROOT = "generation_intent.reference_planning"
@@ -61,6 +63,9 @@ def reference_authoring_issues(intent, *, ecommerce: bool = False) -> tuple[str,
         # A moving camera must name the visible relation it changes; the existing
         # compiler then requires that visual_state/purpose in the native text.
         issues.append(f"{_ROOT}.events[composition]")
+    if authored.asset_interaction is not None:
+        issues.extend(f"{_ROOT}.asset_interaction[{gap}]"
+                      for gap in interaction_report(authored.asset_interaction)["gaps"])
     if any(c.subjects for c in authored.camera_references):
         issues.extend(f"{_ROOT}.camera_references[{gap}]" for gap in camera_checks(intent)[1]
                       if gap.startswith(("MISSING_SUBJECT_VIEW:", "SUBJECT_VIEW_NOT_EVALUATED:")))
@@ -190,6 +195,7 @@ def require_reference_authoring(requirement, *, project=None, commercial_binding
     ecommerce = is_ecommerce_requirement(requirement, commercial_binding)
     intent = requirement.generation_intent
     issues = list(reference_authoring_issues(intent, ecommerce=ecommerce))
+    issues.extend(requirement_sound_gaps(requirement))
     planning = intent.reference_planning
     target = getattr(requirement, "target_shot", None)
     issues.extend(i for i in shot_identity_issues(requirement) if i not in issues)
