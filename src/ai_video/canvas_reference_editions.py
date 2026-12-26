@@ -17,16 +17,22 @@ def _duty(choice):
 
 def _upgrade_targets(previous, updates):
     """Replace named duties in place. Never interpret an omitted duty as a removal."""
-    prior = Counter(map(_duty, previous))
-    requested = defaultdict(deque)
-    for item in updates:
-        requested[_duty(item)].append(item)
-    if any(len(group) < prior[key] for key, group in requested.items()):
+    slots = defaultdict(deque)
+    for index, old in enumerate(previous):
+        slots[_duty(old)].append(index)
+    requested = Counter(map(_duty, updates))
+    if any(count < len(slots.get(key, ())) for key, count in requested.items()):
         raise ValueError("specify every view when changing a multi-view duty")
-    if prior.keys() <= requested.keys():
+    if slots.keys() <= requested.keys():
         return list(updates)
-    merged = [requested[_duty(old)].popleft() if _duty(old) in requested else old for old in previous]
-    return merged + [item for group in requested.values() for item in group]
+    merged = list(previous)
+    for item in updates:
+        positions = slots[_duty(item)]
+        if positions:
+            merged[positions.popleft()] = item
+        else:
+            merged.append(item)
+    return merged
 
 
 def prepare_edition_evidence(direction, registry, previous, shots, incoming):
@@ -114,8 +120,9 @@ def compare_reference_choices(project, *, shot_id, choices):
     def pin(c):
         return c.edition_hash, c.form, c.view, c.purpose
 
+    retained = {pin(c) for c in proposed}
     for former in original:
-        if pin(former) in {pin(c) for c in proposed}:
+        if pin(former) in retained:
             continue
         children = reference_relatives(records, former.asset_id, direction="descendants")
         affected.update(children)
@@ -126,5 +133,5 @@ def compare_reference_choices(project, *, shot_id, choices):
             "proposed": [c.model_dump(mode="json") for c in proposed],
             "reference_choices": targets, "unlinked_assets": unlinked,
             "review_shots": [shot_id] if changed else [], "derived_assets": sorted(affected),
-            "downstream_shots": sorted(dependent), "unchanged_shared_shots": sorted(shared),
+            "downstream_shots": sorted(dependent), "unchanged_shared_shots": sorted(shared - dependent),
             "requires_new_preview": changed}

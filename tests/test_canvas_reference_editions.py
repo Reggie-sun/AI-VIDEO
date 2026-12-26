@@ -193,3 +193,41 @@ def test_multiview_replace_is_explicit_and_never_guesses_another_slot(tmp_path):
     unchanged = service.compare_references(shot_id="one", choices=[_select(lin), _select(lin, 1)])
     assert not unchanged["requires_new_preview"]
     assert unchanged["current"] == unchanged["proposed"]
+
+
+def test_partial_upgrade_appends_new_duties_in_director_order(tmp_path):
+    service, lin, _ = _project(tmp_path)
+    records, _ = service.reference_catalog()
+    room = next(r for r in records if r.kind == "scene")
+    additions = [_select(lin, 2, "lighting"), _select(room, purpose="composition"),
+                 _select(lin, 1, "lighting")]
+    impact = service.compare_references(shot_id="one", choices=additions)
+    original = service.direction["shots"][0]["reference_choices"]
+    assert impact["reference_choices"] == original + additions
+    service.direction["shots"][0]["reference_choices"] = impact["reference_choices"]
+    service.revise_authoring(attempt_id="select-ordered")
+    assert [c.asset_id for c in service.reference_catalog()[1] if c.shot_id == "one"][-3:] == [
+        "back", "room", "side"]
+
+
+def test_impact_prioritizes_downstream_over_direct_sharing(tmp_path):
+    from hashlib import sha256
+    from pathlib import Path
+    from ai_video.production.authoring_input import authoring_input_payload
+    from ai_video.production.state_commit import PreparedArtifact
+
+    service, lin, new = _project(tmp_path)
+    registry = service._load().registry
+    scene = _edition(registry, "composition", 1, [("evening", "wide", "suit")], kind="style")
+    edge = _derivation(registry, "suit", ("front", "identity"))
+    payload = authoring_input_payload({"step": "suit", "inputs": [["front", "identity"]]})
+    step = PreparedArtifact(Path(edge.evidence.reference), payload, sha256(payload).hexdigest())
+    service.direction["reference_editions"].extend(_json([new, scene, edge]))
+    row = service.direction["shots"][1]
+    row["reference_choices"][0] = _select(lin)
+    row["reference_choices"].append(_select(scene, purpose="lighting"))
+    service.revise_authoring(attempt_id="direct-and-derived", asset_artifacts=(step,))
+    impact = service.compare_references(shot_id="one", choices=[_select(new)])
+    assert impact["derived_assets"] == ["suit"]
+    assert impact["downstream_shots"] == ["two"]
+    assert impact["unchanged_shared_shots"] == []
