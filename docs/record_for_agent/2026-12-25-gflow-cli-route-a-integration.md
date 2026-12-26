@@ -15,7 +15,7 @@ Date: 2026-12-25
 
 ## Current Runtime Truth
 
-- 主仓 `AI-VIDEO`（`main`）代码与规范提交：`0d0e14255fef7e843c538e7caea3bbb8847a1d28`（安装加固，基线 `8bacc19d084ed6072cfa039618b1dadf1e497001`）与 `8d4fac640d23de9e826eb7a2341422382145a7f2`（`GFLOW_CLI_AGENT_CENTRIC_COMPOSER=1` 与 0 积分 CLI 端到端实测回填，基线 `53c6bcb5f8d38d804c6a31fef057950caba36953`）。
+- 主仓 `AI-VIDEO`（`main`）代码与规范提交：`0d0e14255fef7e843c538e7caea3bbb8847a1d28`（安装加固，基线 `8bacc19d084ed6072cfa039618b1dadf1e497001`）、`8d4fac640d23de9e826eb7a2341422382145a7f2`（`GFLOW_CLI_AGENT_CENTRIC_COMPOSER=1` 与 0 积分 CLI 端到端实测回填，基线 `53c6bcb5f8d38d804c6a31fef057950caba36953`）与 `8349d0b500cb93d9f311296ea5e1a5210daa9e97`（0 积分 stdio MCP 端到端验证回填，基线 `691bb9140fab20a5adede76274a06eabd6239c97`）。
 - 零修改范围：`src/ai_video/**`、`AGENTS.md`、仓库根 `.env`、Secret Service、既有媒体目录、原 `34,110` 个暂存文件与 `7` 个未追踪 `.codex/agents/*.toml` 文件均保持原样。
 - **本机用户级安装与加固配置（仓库外）**：
   - 二进制：`/home/reggie/.local/bin/gflow`（`gflow-cli==0.123.0`，经 `uv tool install gflow-cli` 安装，telemetry 已执行 `gflow telemetry off` 关闭）。
@@ -33,6 +33,11 @@ Date: 2026-12-25
   - 图片：`/home/reggie/vscode_folder/AI-VIDEO/runs/gflow-outputs/route-a-smoke-20261225/nano3-smoke-2k.jpg`（`gflow image t2i --model nano3 --aspect 16:9 --resolution 2k -n 1 --browser-visibility headed --transport ui_automation`；`route: "ui"`、`visibility: "headed"`、`retried: false`；`media_name`: `97ebb758-4c26-4988-879f-671f6c1eeeac`；JPEG `2720×1530`，`751K`，`yuvj420p`，SHA-256 `93b681c73a4cde81c090b045be878aca97599fcfdc3efdae21efc2033c441919`；高分人工视觉检查：茶壶/竹柄/双手/茶汤/雨窗自然清晰，无文字或畸变）。
   - 视频：`/home/reggie/vscode_folder/AI-VIDEO/runs/gflow-outputs/route-a-smoke-20261225/veo-lite-lp-i2v.mp4`（`gflow video i2v --initial-frame 97ebb758-4c26-4988-879f-671f6c1eeeac --model veo-lite-lp --aspect 16:9 --count 1 --max-credits 0 --browser-visibility headed`；`route: "ui"`、`visibility: "headed"`、`retried: false`、`quoted_credits: 0`；`media_id`: `1617aadf-dea1-4f88-98a5-73f16221bb2b`；H.264 High `1280×720` `24 fps` `8.000s`（`192 frames`）`2.69 Mbps` `yuv420p` + AAC-LC `48 kHz` stereo `140 kbps`，`2.8M` / `2,860,273` bytes，SHA-256 `cb18e9e25140c6e7025802a2599b4b242a24f51e3fe48b81ea2a877bd595b992`；音画检查：首帧锁定准确，茶水流与金色热气自然，末尾平稳收壶，窗外雨水与车流动态自然，倒茶水声与远雨声干净，无背景乐/无对白；细微偏差：机位基本固定，推镜不明显）。
   - 点数核验：`gflow_get_credits` 实测前后均为 `25,026`（本次 Route A 实测实扣 **`0` 点**）。未记录任何邮箱、profile 名、Cookie 或 Token。
+- **Route A 0 积分 stdio MCP 端到端实测事实（`gflow mcp run`，41 工具，直读 `~/.gemini/config/mcp_config.json` 17 项环境变量）**：
+  - 未触碰/未杀 Antigravity 宿主旧 MCP 进程（`PID 1927208`，启动于 `15:55:30`）；另起独立 `mcp.client.stdio` 客户端实测：`initialize` → `list_tools`（`41` 个工具，`gflow_generate_image`、`gflow_generate_video`、`gflow_get_credits`、`gflow_reconcile_task` 均就绪）→ `gflow_get_credits`（`25,026`）→ `gflow_generate_image` → `gflow_generate_video` → `gflow_get_credits`（`25,026`，`DELTA=0`）。
+  - 图片：`/home/reggie/vscode_folder/AI-VIDEO/runs/gflow-outputs/route-a-mcp-smoke-20261225/mcp-nano3-2k.jpg`（`nano3` `16:9` `2k` `count=1` `browser_visibility="headed"`；`status: "completed"`、`route: "ui"`、`visibility: "headed"`、`retried: false`、`flow_media_id`: `660f7fbf-3fb7-4e03-9871-d4d66cfbef7e`；JPEG `2720×1530`，`655K`，`yuvj420p`，SHA-256 `ae37c29823e778239627c358c2dd6a4d9c328307ad492195b73bf09b50e1bccf`；视觉检查：哑光黑浓缩咖啡杯、油脂、热气、核桃木台面与雨窗自然清晰，无文字或畸变）。
+  - 视频：`/home/reggie/vscode_folder/AI-VIDEO/runs/gflow-outputs/route-a-mcp-smoke-20261225/mcp-veo-lite-lp-i2v.mp4`（`mode="i2v"` `model="veo-lite-lp"` `initial_frame="660f7fbf-3fb7-4e03-9871-d4d66cfbef7e"` `aspect="16:9"` `count=1` `max_credits=0` `browser_visibility="headed"`；`status: "completed"`、`route: "ui"`、`visibility: "headed"`、`retried: false`、`flow_media_id`: `34e8e48f-6afe-4932-9adb-7996a5217a8b`；H.264 High `1280×720` `24 fps` `8.000s`（`192 frames`）`1.50 Mbps` `yuv420p` + AAC-LC `48 kHz` stereo `140 kbps`，`1.6M` / `1,671,408` bytes，SHA-256 `d7c82db1140b5819a4af053f5a9735a93e44bd666f754fa1e4141b6b242a2d9f`；音画检查：首帧全程锁定稳定，杯口细微热气缓慢上升，窗面雨珠自然，安静雨声/咖啡馆环境声干净，无背景乐/无对白）。
+  - 用户已完成 `gflow auth accept-upload-terms`（记录视频上传一次性同意标记 `flow-video-upload-consent-dismissed`）。
 - **Route A 鉴权实测期间发现并验证的 3 项 Flow/CLI 行为**：
   1. 账号采用 Flow `2026-12-15` agent-centric `direct_command`（`/` 斜杠菜单，`#2109`），`gflow` 默认 `GFLOW_CLI_AGENT_CENTRIC_COMPOSER=0` 预检拒单（`exit 11`，0 扣点）；设 `=1` 后走 `/` 命令芯片，且 `--max-credits` 仍经实时 UI 读取报价硬拦截。
   2. 新 Chrome profile 首次进入项目弹出一次性 `320×180` 引导模态框遮挡聚焦，引发 `exit 23`（`UiSelectorDriftError`，0 扣点）；关闭/按 `Escape` 后只读探针与后续生成均正常。
@@ -71,21 +76,26 @@ Date: 2026-12-25
   - 结果：`passed: true`, `fresh: true`, `closure_eligible: true`, `complete_completion_proof: true`, `verification_level: "related"`
   - 通过项：`scope_diff_check`、`docs_contract_check`、`agent_rules_check`、`policy_audit_check`（`candidate_count: 1352`）、`product_runtime_skill_boundary_tests`（2 passed）、`harness_tests`（341 passed, 2 warnings）、`agent_rule_invariants`（44 passed）、`skill_routing_tests`（45 passed）。
 - **提交前直跑离线检查（`8d4fac64`）**：`agent_rules_gate`、`docs_contract_gate check`、`agent_harness policy-audit`（`1352` 候选）与 6 组定向 `pytest`（`127 passed in 3.36s`）全过。
-- **Git 隔离核验**：`0d0e1425` 与 `8d4fac64` 提交后 `git diff --cached --name-only | wc -l` 仍为 `34110`。
+- **提交范围 Harness `related` 验证（`691bb914..8349d0b5`，stdio MCP 实测回填）**：
+  - Receipt（相对路径）：`.agent/harness/runs/gflow-cli-route-a-mcp-smoke-20261225-related/receipt.json`
+  - 结果：`passed: true`, `fresh: true`, `closure_eligible: true`, `complete_completion_proof: true`, `verification_level: "related"`
+  - 通过项：`scope_diff_check`、`docs_contract_check`、`agent_rules_check`、`policy_audit_check`（`candidate_count: 1352`）、`product_runtime_skill_boundary_tests`（2 passed）、`harness_tests`（341 passed, 2 warnings）、`agent_rule_invariants`（44 passed）、`skill_routing_tests`（45 passed）。
+- **提交前直跑离线检查（`8349d0b5`）**：`agent_rules_gate`、`docs_contract_gate check`、`agent_harness policy-audit`（`1352` 候选）与 6 组定向 `pytest`（`127 passed in 3.37s`）全过。
+- **Git 隔离核验**：`0d0e1425`、`8d4fac64` 与 `8349d0b5` 提交后 `git diff --cached --name-only | wc -l` 仍为 `34110`。
 
 ## Assessment
 
-- **已验证**：`gflow-cli==0.123.0` 本机安装与加固、三端 MCP 对齐（含 `GFLOW_CLI_AGENT_CENTRIC_COMPOSER=1`，17 项环境变量）、`mcp__gflow` 子代理隔离、Surface 6 与执行分层文档更新、**0 积分 CLI 端到端出片（`25,026 -> 25,026`，实扣 `0` 点）**、以及两次 `related` 级 Harness 收据全部通过。
-- **自动学习评估**：`no_candidate`（本次为工具链集成与单次 0 积分冒烟验证，不含多次独立媒体实验蒸馏的规律）。
+- **已验证**：`gflow-cli==0.123.0` 本机安装与加固、三端 MCP 对齐（含 `GFLOW_CLI_AGENT_CENTRIC_COMPOSER=1`，17 项环境变量）、`mcp__gflow` 子代理隔离、Surface 6 与执行分层文档更新、**0 积分 CLI 与 stdio MCP（41 工具）双通道端到端出片（均 `25,026 -> 25,026`，实扣 `0` 点）**、以及三次 `related` 级 Harness 收据全部通过。
+- **自动学习评估**：`no_candidate`（本次为工具链集成与 0 积分冒烟验证，不含多次独立媒体实验蒸馏的规律）。
 - **未评估项（`NOT_EVALUATED`）**：
-  - **重载后的 `gflow` MCP 工具端到端出片**：当前运行中的 MCP 进程须重载以加载 `GFLOW_CLI_AGENT_CENTRIC_COMPOSER=1`；
-  - **同意弹窗后的本地文件上传、经 `gflow` 的付费 `omni-1.2-flash` 与 `gflow_reconcile_task` 恢复**；
+  - **Antigravity 宿主旧内建 `gflow` MCP 进程重启后的直接调用**（配置本身已由独立 stdio JSON-RPC 客户端完整验证；Codex / Claude Code 新会话即刻生效）；
+  - **本地图片上传同意后的文件上传**（视频上传同意 `gflow auth accept-upload-terms` 已记录；本地图片首次上传如再弹权利框可经 `gflow auth open` 手动确认）、**经 `gflow` 的付费 `omni-1.2-flash` 与 `gflow_reconcile_task` 恢复**；
   - Surface 6 中 `4K 已高清重塑 · 消耗 50 个点数` 与 `/project/<id>/edit/<clipId>` 剪辑编辑器/延展定价；
-  - 中文对白口型同步与多镜头人物一致性（两批样片均为无台词单镜头）。
+  - 中文对白口型同步与多镜头人物一致性（样片均为无台词单镜头）。
 
 ## Remaining Risks Or Next Work
 
-- 重载/重连 Antigravity 的 `gflow` MCP 以使 `GFLOW_CLI_AGENT_CENTRIC_COMPOSER=1` 生效。
-- 如需经 `gflow` 上传本地图片/视频，请账号所有者执行一次 `gflow auth accept-upload-terms`（或在 Flow 网页手动上传同意一次）。
+- 下次重启 Antigravity 桌面端后，其内建 `gflow` MCP 会话即会自动加载 `GFLOW_CLI_AGENT_CENTRIC_COMPOSER=1`。
+- 如需经 `gflow` 上传本地图片，首次弹窗时通过 `gflow auth open` 在打开的 Flow 项目中手动上传任意图片点一次同意即可。
 - 如触发 `exit 10`（`WafRejectionError` / `PUBLIC_ERROR_UNUSUAL_ACTIVITY`），冷却可能长达数小时，严禁快速重试。
 - 本次记录阶段未刷新独立 Agent Memory RAG 索引。
