@@ -24,13 +24,16 @@ description: "Use only after Google Flow (flow.google.com, 20X Ultra subscriptio
 
 1. **Primary Route A — `gflow-cli` / `gflow` MCP（首选生成通道）**
    - 二进制：`/home/reggie/.local/bin/gflow`（`v0.123.0`），独立配置目录 `/home/reggie/.local/share/gflow-cli` 与 `GFLOW_CLI_ENV_FILE=/home/reggie/.local/share/gflow-cli/.env`（**隔离**仓库根 `.env`，防止误读项目凭据）。
-   - **硬锁定安全参数**：`CHROME_BINARY=/usr/bin/google-chrome`（仅进程环境变量，不进 `.env`）、`GFLOW_CLI_BROWSER_VISIBILITY=headed`、`GFLOW_CLI_TRANSPORT=ui_automation`、`GFLOW_CLI_BROWSER_PROXY=http://127.0.0.1:17987`、`GFLOW_CLI_MAX_CREDITS=30`、`GFLOW_CLI_WIRE_READS=0`、`GFLOW_CLI_TELEMETRY=0`。禁止切回 headless token-minting 或绕过 reCAPTCHA。
+   - **硬锁定安全参数**：`CHROME_BINARY=/usr/bin/google-chrome`（仅进程环境变量，不进 `.env`）、`GFLOW_CLI_BROWSER_VISIBILITY=headed`、`GFLOW_CLI_TRANSPORT=ui_automation`、`GFLOW_CLI_BROWSER_PROXY=http://127.0.0.1:17987`、`GFLOW_CLI_MAX_CREDITS=30`、`GFLOW_CLI_WIRE_READS=0`、`GFLOW_CLI_TELEMETRY=0`、`GFLOW_CLI_AGENT_CENTRIC_COMPOSER=1`（本 ULTRA 账号使用 Flow `2026-12-15` agent-centric `direct_command` `/` 菜单布局 `#2109`；`--max-credits` 仍经实时 UI 读取报价并硬拦截）。禁止切回 headless token-minting 或绕过 reCAPTCHA。
    - **关键退出码与恢复**：
      - `exit 45`（`CreditCapExceededError`）：单次估算超 `GFLOW_CLI_MAX_CREDITS` 上限，立即停止并核对是否需要显式授权；
+     - `exit 46`（`UploadConsentRequiredError`）：本地文件首次上传触发一次性素材权利同意弹窗；`gflow` 不会代点，须账号所有者执行一次 `gflow auth accept-upload-terms` 或在 Flow 网页手动上传同意（项目内已有媒体 UUID 无需上传即可绑定）；
+     - `exit 23`（`UiSelectorDriftError`）：新 Chrome profile 首次进入项目可能弹出一次性 `320×180` 引导模态框遮挡聚焦（0 扣点，关闭/按 `Escape` 后恢复）；持续出现再停止排查；
+     - `exit 11`（`ConfigurationError`）：如 `veo-lite-lp` 面板未渲染 `--duration` 控件，应省略 `--duration` 使用 Flow 默认时长；
      - `exit 10`（`WafRejectionError` / `PUBLIC_ERROR_UNUSUAL_ACTIVITY`）：风控拒绝，冷却可能长达数小时，**严禁快速重试**；
      - `exit 4`（`RateLimitError`）：触发限流，停止当前批次并报告；
      - `OUTCOME_UNKNOWN`：一律先执行 `gflow reconcile <id>`（及只读查 `所有媒体`），严禁盲目重交。
-   - **当前状态**：CLI/MCP 已安装并接入，待一次性 `gflow auth login --browser chrome` 鉴权；鉴权后的真实出片当前为 `NOT_EVALUATED`。
+   - **当前状态**：`gflow` CLI 鉴权态 **0 积分端到端实测通过**（`nano3` `2k` T2I `2720×1530` JPEG + `veo-lite-lp` I2V `--max-credits 0` `1280×720` `8s` MP4，`route: "ui"`，`visibility: "headed"`，`25,026 -> 25,026` 实扣 `0` 点）。三端 MCP 配置已同步 `GFLOW_CLI_AGENT_CENTRIC_COMPOSER=1`（须重载 MCP 进程生效）；重载后 MCP 实盘出片、同意弹窗后的本地文件上传、付费 `omni-1.2-flash`（经 `gflow`）、`gflow_reconcile_task` 仍为 `NOT_EVALUATED`。
 2. **Fallback Route B — 真实 Google Chrome 149 via `chrome-devtools` MCP**
    - 当 `gflow` 尚未鉴权或需人工接管 UI 核验时使用；必须使用真实键盘事件 **`type_text`** 输入提示词，**禁止**使用 `.fill()`。遇到弹窗遮挡先按 `Escape`。本机中文系统 Chrome 默认下载目录为 `/home/reggie/下载/`。
    - 注意：`生成动画` 入口默认视频输出数量为 **`x2`（`48 个点数`）**，提交前必须显式切回 `x1`。

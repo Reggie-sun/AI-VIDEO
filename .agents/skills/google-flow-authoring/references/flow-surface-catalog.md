@@ -21,7 +21,7 @@
 | --- | --- | --- |
 | Antigravity 内置 `browser` subagent（`Chromium 152`） | `Nano Banana 3` 生图在 13% 触发 `我们发现了一些异常活动`（0 扣点） | **仅限 0 积分只读 UI 校准**；不得用于生成提交 |
 | 真实 Google Chrome 149（`chrome-devtools` MCP + `type_text`） | **首次即过**：`2720×1530` 图（0 点）+ `8s` `1080p` 视频（24 点）+ 下载（0 点） | **Fallback Route B**（始终用真实键盘 `type_text`，禁用 `.fill()`） |
-| `gflow-cli` `v0.123.0` / `gflow` MCP（`CHROME_BINARY=/usr/bin/google-chrome`，`headed` + `ui_automation`） | 已安装并加固，待一次性 `gflow auth login --browser chrome` | **Primary Route A**（鉴权后真实出片当前 `NOT_EVALUATED`） |
+| `gflow-cli` `v0.123.0` / `gflow` MCP（`CHROME_BINARY=/usr/bin/google-chrome`，`headed` + `ui_automation` + `GFLOW_CLI_AGENT_CENTRIC_COMPOSER=1`） | **CLI 0 积分实测通过**：`nano3` `2k` 图（`2720×1530` JPEG，`0` 点）+ `veo-lite-lp` 项目内 UUID 图生视频（`1280×720` `24 fps` `8.000s` + AAC-LC `48 kHz` stereo，`--max-credits 0`，实扣 `0` 点） | **Primary Route A**（MCP 进程重载后生效；付费 `omni-1.2-flash` 与上传同意后本地上传仍为 `NOT_EVALUATED`） |
 
 ## Surface 1: Dashboard (`https://flow.google.com/?pli=1`)
 
