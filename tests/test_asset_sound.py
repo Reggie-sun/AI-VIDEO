@@ -194,3 +194,103 @@ def test_native_requirement_cannot_be_satisfied_by_other_tracks_or_implicit_fall
 def test_reject_ambiguous_or_unowned_claims(bad):
     with pytest.raises(ValidationError):
         AssetSound.model_validate(bad)
+
+
+def _canvas_sound(registry, sound, route=None, *, preceding=None):
+    from ai_video.canvas_preflight import canvas_reference_preflight
+    from test_canvas_authoring import direction, packet
+    from tests.test_reference_planning import intent
+
+    data = direction()
+    first = data["shots"][0]
+    first["generation"] = {
+        "audio_need": "required",
+        "generation_intent": intent(asset_sound=sound).model_dump(mode="json"),
+    }
+    if route:
+        first["shot"]["voice_routing"] = route
+    if preceding:
+        data["composition_order"] = ["b", "a"]
+        data["shots"][1]["generation"] = {
+            "generation_intent": intent(asset_sound=preceding).model_dump(mode="json"),
+        }
+    report = canvas_reference_preflight(packet=packet(), direction=data, registry=registry)
+    sequence = report["asset_sequence"]
+    assert sequence["gaps"] == sequence["sound"]["gaps"]
+    assert sequence["sound"]["shots"]["a"]["actual_quality"] == "NOT_EVALUATED"
+    assert sequence["output_match"] == "NOT_EVALUATED"
+    assert report["shots"][0]["references"] == []
+    return sequence["gaps"]
+
+
+def test_canvas_sound_checks_exact_registry_entries_without_binding_tracks(tmp_path):
+    from production_project_factory import make_p4_composition_fixture
+
+    loaded, _ = make_p4_composition_fixture(tmp_path)
+    registry = loaded.registry
+    assets = {asset.asset_id: asset for asset in registry.assets}
+    sound = {
+        "speakers": [_speaker(voice_id=None, reference_asset_id="voice-dialogue",
+                              reference_sha256=assets["voice-dialogue"].sha256)],
+        "ambience": [{"source_id": "room", "asset_id": "ambience-room"}],
+        "mechanical": [{"source_id": "door", "asset_id": "sfx-hit"}],
+    }
+    assert not _canvas_sound(registry, sound)
+    sound["speakers"][0]["reference_sha256"] = "f" * 64
+    sound["ambience"][0]["asset_id"] = "sfx-hit"
+    sound["mechanical"][0]["asset_id"] = "ambience-room"
+    assert _canvas_sound(registry, sound) == [
+        "ASSET_SOUND_REFERENCE_SHA256_MISMATCH:a:speakers:lee:voice-dialogue",
+        "ASSET_SOUND_KIND_MISMATCH:a:ambience:room:sfx-hit",
+        "ASSET_SOUND_KIND_MISMATCH:a:mechanical:door:ambience-room",
+    ]
+    sound["speakers"][0].update(reference_asset_id="bgm-theme",
+                                 reference_sha256=assets["bgm-theme"].sha256)
+    sound["ambience"][0]["asset_id"] = "unknown"
+    sound["mechanical"][0]["asset_id"] = "voice-dialogue"
+    assert _canvas_sound(registry, sound) == [
+        "ASSET_SOUND_KIND_MISMATCH:a:speakers:lee:bgm-theme",
+        "ASSET_SOUND_UNREGISTERED:a:ambience:room:unknown",
+        "ASSET_SOUND_KIND_MISMATCH:a:mechanical:door:voice-dialogue",
+    ]
+
+
+def test_canvas_sound_uses_routed_reference_and_does_not_require_an_asset_for_native(tmp_path):
+    from production_project_factory import make_p4_composition_fixture
+
+    loaded, _ = make_p4_composition_fixture(tmp_path)
+    registry = loaded.registry
+    narration = next(a for a in registry.assets if a.asset_id == "voice-narration")
+    route = _route(voice_id=None, reference_asset_id=narration.asset_id,
+                   reference_sha256=narration.sha256)["voice_routing"]
+    route["mode"] = "native_required"
+    sound = {"speakers": [_speaker(voice_id=None)]}
+    assert not _canvas_sound(registry, sound, route)
+    route["speakers"][0]["reference_asset_id"] = "unregistered"
+    assert _canvas_sound(registry, sound, route) == [
+        "ASSET_SOUND_UNREGISTERED:a:speakers:lee:unregistered",
+    ]
+    assert not _canvas_sound(registry, {"native_sound_required": True})
+    assert not _canvas_sound(registry, {"speakers": [_speaker()]})
+
+
+def test_canvas_sound_legacy_registry_checks_available_identity_without_metadata():
+    from ai_video.production.models import AssetRegistrySnapshot
+    from test_production_models import make_asset_record
+
+    voice = make_asset_record()
+    registry = AssetRegistrySnapshot(revision_id="0" * 64, content_hash="0" * 64,
+                                     assets=(voice,))
+    sound = {"speakers": [_speaker(voice_id=None, reference_asset_id=voice.asset_id,
+                                   reference_sha256=voice.sha256)]}
+    assert not _canvas_sound(registry, sound)
+    image = voice.model_copy(update={"mime_type": "image/png"})
+    assert _canvas_sound(registry.model_copy(update={"assets": (image,)}), sound) == [
+        "ASSET_SOUND_KIND_MISMATCH:a:speakers:lee:asset-1"
+    ]
+    sound["speakers"][0]["reference_asset_id"] = "ghost"
+    preceding = {"mechanical": [{"source_id": "motor", "asset_id": "missing"}]}
+    assert _canvas_sound(registry, sound, preceding=preceding) == [
+        "ASSET_SOUND_UNREGISTERED:b:mechanical:motor:missing",
+        "ASSET_SOUND_UNREGISTERED:a:speakers:lee:ghost",
+    ]

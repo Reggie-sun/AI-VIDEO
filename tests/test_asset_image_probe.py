@@ -182,6 +182,9 @@ def _plane_result(image, http, view, check):
         {"surface": "bottom"},
         {"evidence": ""},
         {"evidence": "未知"},
+        {"evidence": "未知。"},
+        {"evidence": " (Unknown) "},
+        {"evidence": "…"},
     ],
 )
 def test_disputed_top_drops_only_that_face_and_its_evidence(image, http, changes):
@@ -233,6 +236,74 @@ def test_disputed_plane_cannot_leak_unpaired_evidence(image, http):
     assert not AssetObservation.model_validate(result).usable
 
 
+def test_only_independent_plane_evidence_survives_unpaired_details(image, http):
+    view = {**_VIEW, "faces": ["top", "left"], "details": ["左侧贴花"]}
+    http[1].read.side_effect = [_reply(json.dumps(view)), _reply(json.dumps(_TOP))]
+    result = probe.probe_image(image, **_ARGS, verify_side=True)
+    assert result["faces"] == ["top"]
+    assert result["details"] == [_TOP["evidence"]]
+    assert AssetObservation.model_validate(result).usable
+    assert http[0].call_count == 2
+
+
+@pytest.mark.parametrize(
+    "heading, faces, details",
+    [
+        ("unclear", ["top", "rear"], [_TOP["evidence"], "后门编号 007-A"]),
+        (
+            "screen_left",
+            ["top", "left", "rear"],
+            [_TOP["evidence"], "左侧贴花", "后门编号 007-A"],
+        ),
+    ],
+)
+def test_paired_evidence_preserves_order_after_both_checks(
+    image, http, heading, faces, details
+):
+    view = {
+        **_VIEW,
+        "faces": ["top", "left", "rear"],
+        "details": ["未知", "左侧贴花", "后门编号 007-A"],
+    }
+    http[1].read.side_effect = [
+        _reply(json.dumps(view)),
+        _reply(json.dumps(_TOP)),
+        _reply(json.dumps({"heading": heading})),
+    ]
+    result = probe.probe_image(image, **_ARGS, verify_side=True)
+    assert result["faces"] == faces
+    assert result["details"] == details
+    assert AssetObservation.model_validate(result).usable
+    assert http[0].call_count == 3
+
+
+@pytest.mark.parametrize("details", [["后门编号 007-A"], ["后门", "侧门", "车牌"]])
+def test_unpaired_details_do_not_establish_any_face(image, http, details):
+    http[1].read.return_value = _reply(json.dumps({**_VIEW, "details": details}))
+    result = probe.probe_image(image, **_ARGS)
+    assert result["details"] == []
+    assert not AssetObservation.model_validate(result).usable
+
+
+@pytest.mark.parametrize("placeholder", ["未知。", "无", "N/A", "UNKNOWN", "---"])
+def test_placeholder_does_not_discard_other_direct_evidence(image, http, placeholder):
+    view = {**_VIEW, "details": ["后门编号 007-A", placeholder]}
+    http[1].read.return_value = _reply(json.dumps(view))
+    result = probe.probe_image(image, **_ARGS, verify_side=True)
+    assert result["faces"] == ["rear"]
+    assert result["details"] == ["后门编号 007-A"]
+    assert AssetObservation.model_validate(result).usable
+    assert http[0].call_count == 1
+
+
+def test_no_placeholder_alone_can_establish_coverage(image, http):
+    view = {**_VIEW, "faces": ["front"], "details": ["无法判断"]}
+    http[1].read.return_value = _reply(json.dumps(view))
+    result = probe.probe_image(image, **_ARGS)
+    assert result["faces"] == result["details"] == []
+    assert not AssetObservation.model_validate(result).usable
+
+
 def test_low_confidence_top_never_triggers_another_call(image, http):
     view = {**_VIEW, "faces": ["top"], "details": ["首轮观察"], "confidence": 0.1}
     http[1].read.return_value = _reply(json.dumps(view))
@@ -276,6 +347,7 @@ def test_absent_target_retains_no_evidence(image, http):
         {"target_visible": 1},
         {"subject": " "},
         {"subject": "unknown"},
+        {"subject": "未知。"},
         {"details": []},
         {"details": ["a", "b", "c", "d"]},
         {"details": ["\n"]},

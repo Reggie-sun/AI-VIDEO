@@ -42,6 +42,8 @@ def _matches(need, asset, product_first_frame_id=None):
         return False
     if need.role is Role.IDENTITY:
         return asset.role.value in {"identity", "character_reference"}
+    if need.role is Role.SCENE:
+        return asset.role.value in {"scene", "scene_reference"}
     if need.role is Role.PRODUCT and asset.asset_id == product_first_frame_id:
         return role == "first_frame"
     return role == "reference"

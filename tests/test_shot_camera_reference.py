@@ -149,6 +149,75 @@ def test_sampled_pan_and_translation_checked_against_independent_locks():
         assert result.reference_plan["camera_reference"]["conflicts"] == [f"CAMERA_{expected}_LOCK_CONFLICT:shot"]
 
 
+def truck_intent(direction, samples):
+    from tests.test_reference_authoring import MOVING
+
+    return GenerationIntent.model_validate({
+        "primary_camera_motion": {**MOVING, "movement_kind": f"truck_{direction}", "direction": direction},
+        "reference_planning": {
+            "events": [{"event_id": "reveal", "kind": "composition", "phase": "end",
+                        "visual_state": "前景移开露出车尾", "purpose": "看清后轮位置"}],
+            "camera_references": [camera(poses=samples)],
+        },
+    })
+
+
+@pytest.mark.parametrize(("direction", "end"), [
+    ("right", pose(1)),  # The foreground reveal alone does not move the camera.
+    ("right", pose(1, forward=[1, 0, 0])),
+    ("right", pose(1, y=-1)),
+    ("right", pose(1, position_m=[0, -3, 1])),
+    ("left", pose(1, position_m=[2, -3, 1])),
+    ("left", pose(1, position_m=[1 - 1e-6, -3, 1])),
+])
+def test_structured_truck_blocks_contradictory_camera_samples(direction, end):
+    directed = truck_intent(direction, [pose(0), end])
+    conflict = "CAMERA_TRUCK_DIRECTION_CONFLICT:shot"
+    assert select_reference_inputs(directed, ())[1] == (conflict,)
+    assert reference_plan_report(directed)["camera_reference"]["conflicts"] == [conflict]
+
+
+@pytest.mark.parametrize(("direction", "middle_y"), [("right", -4), ("left", -2)])
+def test_truck_uses_the_initial_camera_right_axis_and_all_samples(direction, middle_y):
+    # Looking along +X, local right is -Y. The middle pose also pans before returning home.
+    directed = truck_intent(direction, [
+        pose(0, forward=[1, 0, 0]), pose(.5, y=middle_y), pose(1, forward=[1, 0, 0]),
+    ])
+    assert not select_reference_inputs(directed, ())[1]
+    report = reference_plan_report(directed)["camera_reference"]
+    assert report["observations"][0]["sampled_motion"]["lateral_sides"] == [direction]
+    assert report["output_camera_match"] == "NOT_EVALUATED"
+
+
+@pytest.mark.parametrize("samples", [[], [pose(0)], [pose(.2), pose(1)], [pose(0), pose(.8)]])
+def test_truck_without_full_reference_interval_is_not_evaluated(samples):
+    directed = truck_intent("right", samples)
+    assert not select_reference_inputs(directed, ())[1]
+    measured = reference_plan_report(directed)["camera_reference"]["observations"][0]["sampled_motion"]
+    assert measured == "NOT_EVALUATED" or measured["lateral_sides"] == "NOT_EVALUATED"
+
+
+def test_bound_path_video_cannot_clear_a_fixed_reference_camera_conflict():
+    data = truck_intent("right", [pose(0), pose(1)]).model_dump(mode="json")
+    planning = data["reference_planning"]
+    planning["camera_references"][0]["path"] = {"purpose": "向右横移", "control": "required"}
+    planning["selections"] = [selected(PATH_ID, "track")]
+    directed = GenerationIntent.model_validate(data)
+    _, gaps, bindings = select_reference_inputs(directed, assets())
+    assert bindings == ((PATH_ID, "track"),)
+    assert gaps == ("CAMERA_TRUCK_DIRECTION_CONFLICT:shot",)
+
+
+def test_legacy_camera_text_does_not_impose_a_structured_truck_constraint():
+    directed = GenerationIntent.model_validate({
+        "camera_intent": {"movement": "truck_right"},
+        "reference_planning": {"camera_references": [camera(poses=[pose(0), pose(1)])]},
+    })
+    assert not select_reference_inputs(directed, ())[1]
+    report = reference_plan_report(directed)["camera_reference"]
+    assert "lateral_sides" not in report["observations"][0]["sampled_motion"]
+
+
 def test_axis_crossing_through_middle_is_visible_and_forbid_blocks():
     directed = intent(camera_references=[camera(axis=AXIS, poses=[pose(0), pose(.5, 2), pose(1)])])
     row = reference_plan_report(directed)["camera_reference"]["observations"][0]

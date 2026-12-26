@@ -3,7 +3,7 @@
 Samples describe a reference, never the output timeline or a provider camera API.
 Only the existing planner resolves media, and only the Director writes final prose.
 """
-from math import dist, hypot
+from math import dist, hypot, isfinite
 from typing import Annotated, Literal
 
 from pydantic import Field, StringConstraints, model_serializer, model_validator
@@ -121,6 +121,24 @@ class ShotCameraReference(StrictModel):
             "lens_change": any(first.lens != p.lens for p in self.poses),
         }
 
+    def sampled_lateral_sides(self) -> list[str] | None:
+        """Sides reached from the opening camera, including excursions that return home."""
+        if not self.poses or self.poses[0].progress != 0 or self.poses[-1].progress != 1:
+            return None
+        first = self.poses[0]
+        fx, fy, fz = first.forward
+        ux, uy, uz = first.up
+        right = (fy * uz - fz * uy, fz * ux - fx * uz, fx * uy - fy * ux)
+        sides = set()
+        for pose in self.poses[1:]:
+            offset = sum((p - start) * axis for p, start, axis in
+                         zip(pose.position_m, first.position_m, right, strict=True))
+            if not isfinite(offset):
+                return None
+            if abs(offset) > _EPS:
+                sides.add("right" if offset > 0 else "left")
+        return sorted(sides)
+
     def axis_observation(self):
         if not self.axis or not self.poses:
             return "NOT_EVALUATED"
@@ -183,6 +201,11 @@ def camera_checks(intent, *, bound_sha=None):
                 gaps.append(f"CAMERA_POSITION_LOCK_CONFLICT:{key}")
             if (locked or endpoint.orientation_lock) and measured["rotation"]:
                 gaps.append(f"CAMERA_ORIENTATION_LOCK_CONFLICT:{key}")
+            if motion and motion.movement_kind.value in {"truck_left", "truck_right"}:
+                sides = camera.sampled_lateral_sides()
+                measured["lateral_sides"] = sides if sides is not None else "NOT_EVALUATED"
+                if sides is not None and motion.direction not in sides:
+                    gaps.append(f"CAMERA_TRUCK_DIRECTION_CONFLICT:{key}")
         if ("crossing" in (axis, cut) and intent.axis_continuity.crossing_policy == "forbid"):
             gaps.append(f"CAMERA_AXIS_CROSSING_FORBIDDEN:{key}")
         coverage, issues = view_coverage(camera, intent.reference_planning, bound_sha,

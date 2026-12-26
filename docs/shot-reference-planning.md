@@ -132,7 +132,7 @@ Director 的 `motion_reference_policy=required` 可声明确有必要的连续�
 - `view` 描述机位和画面关系，`path` 可省略。默认 `review_only` 只要求在导演文字表达，禁止把这项作为送模选材。`preferred` 可以不选，`required` 缺指定媒体时阻断。机位图不占时间关键帧，运镜视频不能用静帧代替。路径需要同段 `composition` 事件说明运动揭示什么。
 - `camera_endpoint`、`primary_camera_motion`、`axis_continuity` 仍表达镜头要求。机位素材在 `GenerationInputControl.references` 使用 `purpose=camera`，`scope_text` 与相应 `purpose` 一致，并在最终文字中保留。编译检查实际素材 ID、SHA、语义角色和作用范围。只给 `auto:camera:path` 选片不能满足单独要求的 `auto:motion`。两者有意共用时分别选择同一 ID 并分别声明摄影和动作职责，物理输入只保留一次。
 - `poses` 可空。它记录参考本身的采样，`progress` 为从 0 到 1 严格递增的相对进度，不绑定输出秒数。坐标为米，Z 向上，`forward` 和 `up` 是正交单位向量。透视镜头填写毫米焦距，正交镜头用 `{"projection":"orthographic","scale_m":10.25}`。不得从一张图猜出整段轨迹。
-- `reference_plan_report` 的 `camera_reference` 展示相机平移、旋转、光学参数变化、轴侧与冲突。锁位置、锁朝向与明确的 `locked` 会核对采样。轴侧取有向动作线与相机位置的二维叉积，同镜出现两侧且 `crossing_policy=forbid` 时阻断。左、右指世界中动作线的两侧。落在轴上单列 `on_axis`。缺坐标时保留 `NOT_EVALUATED`。
+- `reference_plan_report` 的 `camera_reference` 展示相机平移、旋转、光学参数变化、轴侧与冲突。锁位置、锁朝向与明确的 `locked` 会核对采样。对明确的 `truck_left` 或 `truck_right`，若包含起止采样，则在初始机位右轴上检查是否实际到达声明方向。往返轨迹可在中途到达。无横向位移或仅反向时给出 `CAMERA_TRUCK_DIRECTION_CONFLICT`。不完整采样不据此判断成片横移。轴侧取有向动作线与相机位置的二维叉积，同镜出现两侧且 `crossing_policy=forbid` 时阻断。左、右指世界中动作线的两侧。落在轴上单列 `on_axis`。缺坐标时保留 `NOT_EVALUATED`。
 - Canvas 只读预检的 `camera_cuts` 按剪辑顺序比较相邻镜头，必须有同一 `space_id`、共线的动作轴、前镜末采样和后镜首采样。切点冲突供审看，不能据此签发成片连续性结论。三维采样不会作为模型原生相机矩阵发送。
 - 从旧 Blender 工程读取可用 `blender -b --factory-startup --disable-autoexec input.blend -S Scene --python-exit-code 1 -P scripts/blender_camera_samples.py -- --frames 1 12 24 --subject Car`。脚本只向标准输出写 `CAMERA_SAMPLES=` 开头的测量值，不渲染、不保存工程。主体原点单独返回。无单位场景标注 `scale_assumed`，须先确认比例。稀疏采样只说明采样点，轴线检查宜读取完整帧段。
 

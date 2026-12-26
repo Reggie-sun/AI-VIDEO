@@ -298,3 +298,41 @@ def test_preselected_supplement_can_bind_an_empty_primary_at_zero_cost():
         "tail",
     }
     assert {s.asset_id for s in proposal.reference_planning.selections} == {"extra"}
+
+
+@pytest.mark.parametrize("role", ["identity", "product_object"])
+def test_untracked_owner_pin_cannot_supply_other_tracked_owner(role):
+    anchors = [
+        dict(BODY, role=role, owner_id="alice"),
+        dict(TAIL, role=role, owner_id="bob"),
+    ]
+    shot = study(orbit(3), anchors=anchors, selections=[selected("tail", "locked")])
+    evidence = image("locked", "front", "right")
+    fallback = image("for-alice", "front", "right")
+    proposal, result = select_views(shot, {"body": [evidence, fallback]}, max_images=2)
+    assert not result["gaps"]
+    assert [s.asset_id for s in proposal.reference_planning.selections] == [
+        "locked",
+        "for-alice",
+    ]
+    _, capped = select_views(shot, {"body": [evidence, fallback]}, max_images=1)
+    assert capped["gaps"] and not capped["selected"]
+    if role == "identity":
+        alias = evidence.model_copy(update={"asset_id": "alias"})
+        _, result = select_views(shot, {"body": [alias, evidence]})
+        assert result["gaps"] and not result["selected"]
+
+
+def test_one_registry_asset_cannot_have_competing_product_owners():
+    cam = orbit(3)
+    cam["subjects"].append({"anchor_id": "other", "poses": [box(0)]})
+    anchors = [dict(BODY, anchor_id=k, owner_id=k) for k in ("body", "other")]
+    shot = study(cam, anchors=anchors, selections=[])
+    options = {
+        k: [image("shared", "front", "right"), image(k, "front", "right")]
+        for k in ("body", "other")
+    }
+    _, report = select_views(shot, options)
+    assert not report["gaps"]
+    assert {row["asset_id"] for row in report["selected"]} == {"body", "other"}
+    assert "CONFLICTING_ASSET_OWNER:shared" in report["rejected"]

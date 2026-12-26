@@ -160,7 +160,7 @@ def canvas_reference_preflight(*, packet, direction, registry, qa_policy=None,
             "requested_duration_seconds": deepcopy(output_need.get("duration_seconds")),
             "provider_admission": "NOT_EVALUATED", "per_shot_acceptance": "NOT_EVALUATED"})
     order = direction.get("composition_order", list(by_occurrence))
-    asset_report = asset_sequence_report(rows, order)
+    asset_report = asset_sequence_report(rows, order, assets=assets)
     cuts = []
     if cameras:
         for a, b in zip(order, order[1:]):

@@ -1,6 +1,7 @@
 """Sequence checks are canonical Shot extensions, not a separate edit order."""
 
 from copy import deepcopy
+from itertools import pairwise
 
 import pytest
 from pydantic import ValidationError
@@ -13,6 +14,8 @@ from tests.test_reference_planning import request_for, intent, event
 from test_canvas_authoring import packet, direction
 
 EFFECT = dict(event_id="light", asset_id="jar", field="glow", before="off", after="on")
+HANDOFF = dict(actor_id="B", object_id="jar", giver_id="A", grip_lead_seconds=0.1)
+HANDOFF_GAP = "ASSET_HANDOFF_STATE_MISMATCH:B:jar:A:b"
 CONTACT = dict(
     actor_id="pilot",
     object_id="jar",
@@ -77,6 +80,76 @@ def test_three_checks_are_combined():
     assert info["interactions"]["a"]["contact"] == "separated"
 
 
+def handoff_direction(*holders):
+    data = direction()
+    first, second = data["shots"]
+    first["generation"] = row(
+        asset_state=dict(initial={"jar": {"held_by": holders[0]}})
+    )
+    changes = [
+        dict(event_id=f"pass{i}", asset_id="jar", field="held_by", before=a, after=b)
+        for i, (a, b) in enumerate(pairwise(holders))
+    ]
+    second["generation"] = row(
+        events=[event(change["event_id"]) for change in changes],
+        asset_interaction=HANDOFF,
+        **({"asset_state": dict(changes=changes)} if changes else {}),
+    )
+    return data
+
+
+@pytest.mark.parametrize("holders", [("A",), ("A", "C"), ("C", "B"), ("A", "C", "B")])
+def test_tracked_handoff_requires_the_declared_transfer_in_this_shot(holders):
+    data = handoff_direction(*holders)
+    report = asset_sequence_report(data["shots"], ["a", "b"])
+    assert report["interactions"]["b"]["handoff"] == "grip_before_release"
+    assert report["gaps"] == [HANDOFF_GAP]
+    with pytest.raises(ValueError, match=HANDOFF_GAP):
+        author_canvas_project(packet=packet(), direction=data)
+
+
+@pytest.mark.parametrize("holders", [("A", "B"), ("C", "A", "B", "C")])
+def test_tracked_handoff_can_match_an_intermediate_transfer(holders):
+    data = handoff_direction(*holders)
+    assert asset_sequence_report(data["shots"], ["a", "b"])["gaps"] == []
+
+
+def test_rejected_event_cannot_prove_a_handoff():
+    data = handoff_direction("A", "B")
+    plan = data["shots"][1]["generation"]["generation_intent"]["reference_planning"]
+    plan["asset_state"]["changes"].append(dict(EFFECT, event_id="pass0"))
+    report = asset_sequence_report(data["shots"], ["a", "b"])
+    assert report["state"]["shots"]["b"]["applied_event_ids"] == []
+    assert HANDOFF_GAP in report["gaps"]
+
+
+@pytest.mark.parametrize("asset,field", [("cup", "held_by"), ("jar", "owner")])
+def test_other_state_changes_cannot_prove_a_handoff(asset, field):
+    shots = handoff_direction("A", "B")["shots"]
+    shots[0]["generation"] = row(
+        asset_state=dict(
+            initial={"jar": {"held_by": "A", "owner": "A"}, "cup": {"held_by": "A"}}
+        )
+    )
+    plan = shots[1]["generation"]["generation_intent"]["reference_planning"]
+    plan["asset_state"]["changes"][0].update(asset_id=asset, field=field)
+    assert asset_sequence_report(shots, ["a", "b"])["gaps"] == [HANDOFF_GAP]
+
+
+def test_handoff_check_needs_both_participants_and_tracking_for_the_same_object():
+    shots = direction()["shots"]
+    shots[1]["generation"] = row(asset_interaction=HANDOFF)
+    assert not asset_sequence_report(shots, ["a", "b"])["gaps"]
+    shots[0]["generation"] = row(
+        asset_state=dict(initial={"jar": {"glow": "on"}, "cup": {"held_by": "A"}})
+    )
+    assert not asset_sequence_report(shots, ["a", "b"])["gaps"]
+    shots[1]["generation"] = row(
+        asset_interaction=dict(CONTACT, object_id="cup", hand_xyz_m=[0.1, 0, 0])
+    )
+    assert not asset_sequence_report(shots, ["a", "b"])["gaps"]
+
+
 @pytest.mark.parametrize(
     "plan,prefix",
     [
@@ -116,3 +189,14 @@ def test_canvas_projects_state_across_undeclared_shot():
         report["asset_sequence"]["state"]["shots"]["b"]["start"]["jar"]["glow"] == "on"
     )
     assert report["asset_sequence"]["gaps"] == []
+
+
+def test_authoring_refuses_undeclared_sound_asset_even_without_preflight():
+    data = direction()
+    data["shots"][0]["generation"] = row(
+        asset_sound=dict(mechanical=[dict(source_id="motor", asset_id="ghost")])
+    )
+    with pytest.raises(
+        ValueError, match="ASSET_SOUND_UNREGISTERED:a:mechanical:motor:ghost"
+    ):
+        author_canvas_project(packet=packet(), direction=data)

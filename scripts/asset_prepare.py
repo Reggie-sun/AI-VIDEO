@@ -7,6 +7,7 @@ No Registry writes, provider calls, approvals, or inferred identity bindings.
 import argparse
 import hashlib
 import json
+import math
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -16,11 +17,12 @@ from pydantic import Field, ValidationError, model_validator
 from ai_video.errors import AiVideoError
 from ai_video.production.artifact_contracts import StrictModel
 from ai_video.production.asset_observation import AssetObservation
-from ai_video.production.asset_view_selection import select_views
+from ai_video.production.asset_view_selection import pin_edition_views, select_views
 from ai_video.production.reference_planning import reference_plan_report
 from ai_video.production.shot_camera_reference import CameraPose
 from ai_video.production.subject_view_coverage import SubjectPose, exposed_faces
 from ai_video.production.video_requirement import GenerationIntent
+from scripts.asset_edition_candidates import edition_candidates
 from scripts.asset_image_probe import image_pixels, probe_image
 from scripts.asset_preparation_board import render_board
 
@@ -50,9 +52,18 @@ class Track(StrictModel):
     segment_id: str | None = None
 
 
+class EditionSource(StrictModel):
+    project: str
+    shot_id: str
+    revision: int = Field(strict=True, ge=1)
+    subjects: dict[str, str] = Field(min_length=1)
+
+
 class Request(StrictModel):
     intent: GenerationIntent
-    images: list[Image]
+    images: list[Image] = Field(default_factory=list)
+    library: str | None = None
+    edition: EditionSource | None = None
     tracks: list[Track] = Field(default_factory=list)
     max_images: int | None = Field(default=None, strict=True, ge=0)
 
@@ -119,6 +130,37 @@ def _measurement(root, image, path):
     )
 
 
+def _sample_context(sample):
+    """Compare Blender export context across subjects in one camera segment."""
+    fields = ("scene", "frames", "fps", "meters_per_unit")
+    if not any(k in sample for k in fields):
+        return None  # Compatibility with one unannotated camera track.
+    scene, frames, fps, unit = (sample.get(k) for k in fields)
+    if (
+        not isinstance(scene, str)
+        or not scene.strip()
+        or not isinstance(frames, list)
+        or not frames
+        or not all(type(f) is int for f in frames)
+        or frames != sorted(set(frames))
+        or len(frames) != len(sample["poses"])
+        or any(
+            type(n) not in (int, float) or not math.isfinite(n) or n <= 0
+            for n in (fps, unit)
+        )
+    ):
+        raise ValueError("invalid camera sampling context")
+    span = max(1, frames[-1] - frames[0])
+    for frame, pose in zip(frames, sample["poses"], strict=True):
+        if not math.isclose(
+            CameraPose.model_validate(pose).progress,
+            (frame - frames[0]) / span,
+            abs_tol=1e-6,
+        ):
+            raise ValueError("sampling context does not match frame progress")
+    return scene, tuple(frames), fps, unit
+
+
 def _tracked(root, req):
     data = req.intent.model_dump(mode="json")
     plan = data["reference_planning"]
@@ -126,6 +168,7 @@ def _tracked(root, req):
         raise ValueError("missing reference plan")
     plan["preview_approval"] = None
     cameras = {c.get("segment_id"): c for c in plan.get("camera_references", [])}
+    contexts = {}
     for track in req.tracks:
         cam = cameras.get(track.segment_id)
         if cam is None:
@@ -133,6 +176,12 @@ def _tracked(root, req):
         sample = _load(_file(root, track.samples))
         if sample.get("scale_assumed") is not False or not sample.get("subject_poses"):
             raise ValueError("missing calibrated subject samples")
+        context = _sample_context(sample)
+        if track.segment_id in contexts and (
+            context is None or contexts[track.segment_id] != context
+        ):
+            raise ValueError("incompatible camera sampling context")
+        contexts[track.segment_id] = context
         poses = sample["poses"]
         if not poses or (
             cam.get("poses")
@@ -145,6 +194,120 @@ def _tracked(root, req):
             {"anchor_id": track.anchor_id, "poses": sample["subject_poses"]}
         )
     return GenerationIntent.model_validate(data)
+
+
+def _render_key(root, item):
+    """Only reuse renders of the same subject in the exact same art file."""
+    record = _load(_file(root, item.render))
+    return (
+        item.anchor_id,
+        record["blend_sha256"],
+        record["subject_name"],
+        record.get("scene"),
+        record.get("subject_front"),
+        record.get("subject_up"),
+    )
+
+
+def _sources(req, root, intent, tracked):
+    images = list(req.images)
+    added, expected, pins = [], {}, defaultdict(list)
+    if req.edition:
+        src = req.edition
+        if not src.subjects.keys() <= tracked:
+            raise ValueError("edition supply requires tracked character anchors")
+        if any(i.anchor_id in src.subjects for i in images):
+            raise ValueError("cannot mix loose images with the selected edition")
+        rows = edition_candidates(
+            root=root,
+            project_path=_file(root, src.project),
+            intent=intent,
+            shot_id=src.shot_id,
+            revision=src.revision,
+            subjects=src.subjects,
+        )
+        for r in rows:
+            item = Image(
+                **{key: r[key] for key in ("anchor_id", "asset_id", "file", "subject")}
+            )
+            expected[item.anchor_id, item.asset_id] = r["sha256"]
+            if r["pinned"]:
+                pins[item.anchor_id].append(item.asset_id)
+            images.append(item)
+            added.append(dict(r, source="edition"))
+    if req.library:
+        library = _load(_file(root, req.library))
+        if not isinstance(library.get("images"), list):
+            raise ValueError("library needs an images list")
+        keys = {_render_key(root, i) for i in req.images if i.render is not None}
+        known = {(i.anchor_id, i.asset_id): i for i in images}
+        for row in library["images"]:
+            item = Image.model_validate(row)
+            if item.render is None or item.anchor_id not in tracked:
+                continue
+            identity = _render_key(root, item)
+            if identity not in keys:
+                continue
+            key = item.anchor_id, item.asset_id
+            if key in known:
+                if known[key] != item:
+                    raise ValueError("conflicting library image")
+                continue
+            known[key] = item
+            images.append(item)
+            added.append(
+                dict(
+                    source="blender",
+                    anchor_id=item.anchor_id,
+                    asset_id=item.asset_id,
+                    file=item.file,
+                    blend_sha256=identity[1],
+                )
+            )
+    return images, added, expected, pins
+
+
+def _handoff(proposal, plan, report, image_ids):
+    """Expose declared inputs separately from downstream Registry/adapter checks."""
+    selections = {s.need_id: s.asset_id for s in proposal.reference_planning.selections}
+    duties = [
+        {**need, "asset_id": selections.get(need["need_id"])} for need in plan["needs"]
+    ]
+    report["gaps"].extend(plan.get("asset_interaction", {}).get("gaps", ()))
+    stills = set(image_ids) | {
+        n["asset_id"]
+        for n in duties
+        if n["mechanism"] in ("reference", "first_frame", "last_frame", "exact_time")
+        and n["asset_id"] is not None
+    }
+    for duty in duties:
+        if duty["mechanism"] == "reference_video":
+            if duty["asset_id"] in stills:
+                report["gaps"].append(
+                    "REFERENCE_MEDIA_TYPE_CONFLICT:" + duty["asset_id"]
+                )
+            if (
+                duty["need_id"] == "auto:motion"
+                and duty["priority"] == "required"
+                and not duty["asset_id"]
+            ):
+                report["gaps"].append("MISSING_REQUIRED_MOTION_GUIDE:auto:motion")
+    for guide in plan["camera_reference"]["guides"]:
+        if guide["control"] == "required" and not guide["declared_asset_id"]:
+            report["gaps"].append("MISSING_REQUIRED_CAMERA_GUIDE:" + guide["need_id"])
+    report["gaps"] = sorted(set(report["gaps"]))
+    return {
+        "duties": duties,
+        "pending_bindings": [
+            n["need_id"]
+            for n in duties
+            if n["priority"] == "required"
+            and n["asset_id"] is None
+            and n["mechanism"] not in ("review_only", "composition", "previsualization")
+        ],
+        "provider_inputs": "NOT_EVALUATED",
+        "output_match": "NOT_EVALUATED",
+    }
 
 
 def prepare(data, *, root: Path, endpoint=None, model=None):
@@ -160,10 +323,11 @@ def prepare(data, *, root: Path, endpoint=None, model=None):
         raise ValueError(
             "require synchronized camera and subject tracks for candidate images"
         )
+    images, added, expected, pins = _sources(req, root, intent, tracked)
     seen = set()
     catalog = defaultdict(list)
     versions = {}
-    for item in req.images:
+    for item in images:
         key = item.anchor_id, item.asset_id
         if key in seen:
             raise ValueError("duplicate candidate")
@@ -192,17 +356,25 @@ def prepare(data, *, root: Path, endpoint=None, model=None):
                 or obs.asset_sha256 != _digest(path)
             ):
                 raise ValueError("unbound vision measurement")
+        if key in expected and obs.asset_sha256 != expected[key]:
+            raise ValueError("observed bytes differ from pinned edition")
         if versions.setdefault(item.asset_id, obs.asset_sha256) != obs.asset_sha256:
             raise ValueError("conflicting asset bytes")
         catalog[item.anchor_id].append(obs)
+    intent, pin_gaps = pin_edition_views(intent, catalog, pins)
     proposal, report = select_views(intent, catalog, max_images=req.max_images)
     bound = {r["need_id"]: r["asset_sha256"] for r in report["selected"]}
-    coverage = reference_plan_report(proposal, bound_sha=bound)["camera_reference"]
+    report["gaps"].extend(pin_gaps)
+    plan = reference_plan_report(proposal, bound_sha=bound)
+    handoff = _handoff(proposal, plan, report, versions)
+    coverage = plan["camera_reference"]
     return {
         "schema": "asset-preparation/1",
         "status": "blocked" if report["gaps"] else "draft",
         "intent": None if report["gaps"] else proposal.model_dump(mode="json"),
         "selection": report,
+        "supply": {"added": added},
+        "handoff": handoff,
         "coverage": coverage,
         "observations": {
             k: [{**obs.model_dump(mode="json"), "usable": obs.usable} for obs in rows]
@@ -213,7 +385,10 @@ def prepare(data, *, root: Path, endpoint=None, model=None):
 
 def preparation_board(data, result, *, root):
     """Preview the same local pixels. Never grant production approval."""
-    files = {(r["anchor_id"], r["asset_id"]): r["file"] for r in data["images"]}
+    files = {
+        (r["anchor_id"], r["asset_id"]): r["file"]
+        for r in [*data.get("images", []), *result["supply"]["added"]]
+    }
     selected = {
         (r["anchor_id"], r["asset_id"]) for r in result["selection"]["selected"]
     }
@@ -283,6 +458,9 @@ def main(argv=None):
         KeyError,
         AiVideoError,
     ) as exc:
+        print(f"asset preparation failed ({type(exc).__name__})", file=sys.stderr)
+        return 2
+    except (TypeError, OverflowError, RecursionError) as exc:
         print(f"asset preparation failed ({type(exc).__name__})", file=sys.stderr)
         return 2
     except ValueError as exc:

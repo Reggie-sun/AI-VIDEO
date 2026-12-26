@@ -220,7 +220,8 @@ def author_canvas_project(*, packet, direction, registry=None, asset_artifacts=(
             or set(composition_order) != set(occurrences)):
         raise ValueError("composition_order must contain every selected occurrence exactly once")
     from ai_video.production.asset_sequence import asset_sequence_report
-    issues = asset_sequence_report(rows, composition_order).get("gaps", ())
+    registered = {a.asset_id: a for a in registry.assets} if registry is not None else {}
+    issues = asset_sequence_report(rows, composition_order, assets=registered).get("gaps", ())
     if issues:
         raise ValueError("asset sequence conflicts: " + ", ".join(issues))
     shots = []

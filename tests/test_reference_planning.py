@@ -1,16 +1,16 @@
 """Semantic decisions and their actual Planner/Router/compiler consequences."""
-from copy import deepcopy
 
 import pytest
 from pydantic import ValidationError
 
+from ai_video.errors import AiVideoError
 from ai_video.planning import AssetRole, VideoPlanner, PlanOutcome, require_current_video_plan
 from ai_video.production.hashing import canonical_sha256
 from ai_video.production.models import VisualStrategy
 from ai_video.production.reference_planning import plan_shot_references
 from ai_video.production.reference_planning_contracts import ReferencePlanningIntent, ReferenceRole
 from ai_video.production.reference_strategy import (
-    select_reference_inputs, reference_execution_gaps, reference_prompt_issues,
+    select_reference_inputs, reference_prompt_issues,
     reference_revision_advice,
 )
 from ai_video.production.video_requirement import (
@@ -180,6 +180,83 @@ def test_motion_selection_requires_video_and_exact_duty_not_extra_stills():
     assert result.outcome is PlanOutcome.PROPOSED
     assert result.generation_mode.value == "reference_to_video"
     assert result.generation_requirement.asset_evidence[0].role is SemanticReferenceRole.VIDEO_REFERENCE
+
+
+def test_scene_anchor_needs_a_current_scene_even_when_a_portrait_is_available():
+    scene, hero = make_scene(), make_character(character_id="hero")
+    shot = make_shot(visual_strategy=VisualStrategy.GENERATED_VIDEO, character_ids=("hero",))
+    portrait = make_available_asset(role=AssetRole.CHARACTER_REFERENCE, asset_id="portrait",
+        canonical_owner_id=hero.character_id, canonical_owner_content_hash=hero.content_hash)
+    room = make_available_asset(role=AssetRole.SCENE_REFERENCE, asset_id="room", asset_sha256="2" * 64,
+        canonical_owner_id=scene.scene_id, canonical_owner_content_hash=scene.content_hash)
+    anchor = dict(anchor_id="place", role="scene_environment", purpose="保持房间布局")
+    directed = intent(anchors=[anchor])
+    request = request_for(directed, assets=(portrait, room), shot=shot)
+    plan = VideoPlanner().plan(request)
+    assert plan.outcome is PlanOutcome.PROPOSED
+    verified = require_current_video_plan(current_request=request, plan=plan)
+    assert [(a.role, a.asset_id) for a in verified.requirement.asset_evidence] == [
+        (SemanticReferenceRole.SCENE, "room")]
+    shared = intent(anchors=[anchor, dict(anchor_id="face", role="identity", purpose="脸型", owner_id="hero"),
+                             dict(anchor_id="light", role="style_lighting", purpose="柔光")],
+                    selections=[dict(need_id="light", asset_id="portrait")])
+    reuse = VideoPlanner().plan(request_for(shared, assets=(portrait, room), shot=shot))
+    assert reuse.outcome is PlanOutcome.PROPOSED
+    assert {item["asset_id"]: item["need_ids"] for item in reuse.reference_plan["planned_model_inputs"]} == {
+        "room": ["place"], "portrait": ["face", "light"]}
+    for other in ((), (room.model_copy(update={"canonical_owner_content_hash": "0" * 64}),)):
+        bad = request_for(directed, assets=(portrait, *other), shot=shot)
+        rejected = VideoPlanner().plan(bad)
+        assert rejected.outcome is PlanOutcome.BLOCKED
+        assert "MISSING_REFERENCE:place" in rejected.reference_plan["execution_gaps"]
+        assert not rejected.generation_requirement.asset_evidence
+    wrong = intent(anchors=[anchor], selections=[dict(need_id="place", asset_id="portrait")])
+    assert VideoPlanner().plan(request_for(wrong, assets=(portrait, room), shot=shot)).outcome is PlanOutcome.BLOCKED
+
+
+def _video_candidates(*ids):
+    return tuple(make_available_asset(role=AssetRole.EXISTING_VIDEO, asset_id=name,
+        mime_type="video/mp4", asset_sha256=str(i) * 64)
+        for i, name in enumerate(ids, 1))
+
+
+@pytest.mark.parametrize("camera_id", [None, "action", "camera"])
+def test_selected_video_duties_survive_other_candidates_and_readiness(camera_id):
+    videos = _video_candidates("other", "camera", "action")
+    selections = [dict(need_id="auto:motion", asset_id="action")]
+    cameras = []
+    if camera_id:
+        cameras.append(dict(view=dict(purpose="低角度"), path=dict(control="required", purpose="沿轨道后移")))
+        selections.append(dict(need_id="auto:camera:path", asset_id=camera_id))
+    directed = intent(motion_reference_policy="required", selections=selections, camera_references=cameras)
+    request = request_for(directed, assets=videos)
+    plan = VideoPlanner().plan(request)
+    assert plan.outcome is PlanOutcome.PROPOSED
+    verified = require_current_video_plan(current_request=request, plan=plan)
+    assert [a.asset_id for a in verified.requirement.asset_evidence] == sorted({s["asset_id"] for s in selections})
+
+
+@pytest.mark.parametrize("choice", [None, "missing", "duplicate"])
+def test_unresolved_motion_video_does_not_pick_an_available_alternative(choice):
+    ids = ("duplicate", "duplicate") if choice == "duplicate" else ("first", "second")
+    selections = [dict(need_id="auto:motion", asset_id=choice)] if choice else []
+    directed = intent(motion_reference_policy="required", selections=selections)
+    request = request_for(directed, assets=_video_candidates(*ids))
+    plan = VideoPlanner().plan(request)
+    assert plan.outcome is PlanOutcome.BLOCKED
+    assert not plan.generation_requirement.asset_evidence
+    with pytest.raises(AiVideoError):
+        require_current_video_plan(current_request=request, plan=plan)
+
+
+@pytest.mark.parametrize("planned", [False, True])
+def test_declared_video_role_alone_cannot_resolve_ambiguous_sources(planned):
+    directed = intent() if planned else GenerationIntent(subject_action=SubjectAction(progression="走过房间"))
+    request = request_for(directed, assets=_video_candidates("first", "second"),
+                          roles=(SemanticReferenceRole.VIDEO_REFERENCE,))
+    plan = VideoPlanner().plan(request)
+    assert plan.outcome is PlanOutcome.BLOCKED
+    assert not plan.generation_requirement.asset_evidence
 
 
 @pytest.mark.parametrize("strategy", [VisualStrategy.GENERATED_VIDEO, VisualStrategy.HYBRID])

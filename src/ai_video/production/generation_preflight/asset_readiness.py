@@ -259,6 +259,14 @@ def available_role(request: VideoPlanningRequest, role: AssetRole) -> bool:
         and request.generation_intent.media_reference_asset_ids
     ):
         return bool(matches)
+    if role is AssetRole.EXISTING_VIDEO and len(matches) > 1 and request.generation_intent is not None:
+        intent = request.generation_intent.generation_intent
+        if intent.reference_planning is not None and intent.reference_planning.selections:
+            from ai_video.production.reference_strategy import select_reference_inputs
+
+            # Only count exact video duties. The planner checks gaps across all roles.
+            selected, _, _ = select_reference_inputs(intent, matches)
+            return bool(selected)
     return len(matches) == 1
 
 

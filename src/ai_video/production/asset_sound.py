@@ -199,3 +199,38 @@ def sound_report(rows: list[tuple[str, AssetSound | None, dict | str | None]]) -
             "actual_quality": "NOT_EVALUATED",
         }
     return {"gaps": gaps, "shots": shots}
+
+
+def sound_registry_gaps(shots: dict, assets: dict) -> list[str]:
+    """Check explicit IDs in composition order using the canonical speaker projection.
+
+    Registry 2.0 has asset types but no audio subtypes. No lookup here binds a
+    track, chooses a voice or establishes that the resulting sound was heard.
+    """
+    from ai_video.production.models import AUDIO_KIND_TO_ASSET_TYPE, AudioKind
+
+    groups = (
+        ("speakers", "speaker_id", "reference_asset_id", (AudioKind.DIALOGUE, AudioKind.NARRATION)),
+        ("ambience", "source_id", "asset_id", (AudioKind.AMBIENCE,)),
+        ("mechanical", "source_id", "asset_id", (AudioKind.SFX,)),
+    )
+    gaps = []
+    for occurrence, shot in shots.items():
+        for group, owner_key, asset_key, kinds in groups:
+            for source in shot[group]:
+                asset_id = source[asset_key]
+                if asset_id is None:
+                    continue
+                label = f"{occurrence}:{group}:{source[owner_key]}:{asset_id}"
+                asset = assets.get(asset_id)
+                if asset is None:
+                    gaps.append(f"ASSET_SOUND_UNREGISTERED:{label}")
+                    continue
+                metadata = asset.audio_metadata
+                if (asset.asset_type != AUDIO_KIND_TO_ASSET_TYPE[kinds[0]]
+                        or not asset.mime_type.startswith("audio/")
+                        or (metadata is not None and metadata.audio_kind not in kinds)):
+                    gaps.append(f"ASSET_SOUND_KIND_MISMATCH:{label}")
+                if group == "speakers" and source["reference_sha256"] != asset.sha256:
+                    gaps.append(f"ASSET_SOUND_REFERENCE_SHA256_MISMATCH:{label}")
+    return gaps

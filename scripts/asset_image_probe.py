@@ -40,6 +40,29 @@ _Text = Annotated[str, Field(min_length=1, max_length=160)]
 _Result = TypeVar("_Result", bound=StrictModel)
 
 
+def _has_content(text: str) -> bool:
+    # Ignore surrounding punctuation only for the check. Keep identifiers verbatim.
+    label = re.sub(r"^[\W_]+|[\W_]+$", "", text.casefold())
+    return text.isprintable() and label not in {
+        "",
+        "无",
+        "未知",
+        "不明",
+        "不确定",
+        "无法判断",
+        "无法确认",
+        "看不清",
+        "无证据",
+        "none",
+        "unknown",
+        "unclear",
+        "null",
+        "n/a",
+        "no evidence",
+        "not visible",
+    }
+
+
 class _Observation(StrictModel):
     target_visible: bool
     subject: _Text
@@ -62,7 +85,7 @@ class _Observation(StrictModel):
         if faces and (
             not self.target_visible
             or not self.details
-            or self.subject.casefold().strip() in {"unknown", "未知"}
+            or not _has_content(self.subject)
         ):
             raise ValueError("unsubstantiated view")
         return self
@@ -91,9 +114,7 @@ class _PlaneCheck(StrictModel):
             self.surface == face
             and self.camera == {"top": "above_top", "bottom": "below_base"}[face]
             and self.coverage == "broad_main_plane"
-            and self.evidence.isprintable()
-            and self.evidence.strip().casefold()
-            not in {"", "无", "未知", "none", "unknown"}
+            and _has_content(self.evidence)
         )
 
 
@@ -286,35 +307,32 @@ def probe_image(
     fields = result.model_dump(exclude={"target_visible"})
     if not result.target_visible:
         fields.update(subject="unknown", faces=[], details=[], confidence=0.0)
+    # Bind once, before any axis checks. An incomplete list has no reliable order.
+    paired = len(result.details) == len(result.faces)
+    evidence = dict(zip(result.faces, result.details, strict=True)) if paired else {}
     # Opposite faces were rejected above, so at most one blind check is possible.
     plane = next((f for f in result.faces if f in {"top", "bottom"}), None)
     if plane and result.confidence >= MIN_VISION_CONFIDENCE:
         check = ask(_PLANE_PROMPT, _PlaneCheck)
-        i = result.faces.index(plane)
         if check.confirms(plane):
-            if len(result.details) == len(result.faces):
-                fields["details"][i] = check.evidence
-            else:
-                fields["details"].append(check.evidence)
+            evidence[plane] = check.evidence
         else:
-            fields["faces"].pop(i)
-            # Never leave a rejected plane's evidence attached to a different face.
-            if len(result.details) == len(result.faces):
-                fields["details"].pop(i)
-            else:
-                fields["details"] = []
-            if not fields["faces"]:
-                fields["confidence"] = 0.0
-    side = next((f for f in fields["faces"] if f in ("left", "right")), None)
-    if verify_side and side and fields["confidence"] >= MIN_VISION_CONFIDENCE:
-        heading = ask(_DIRECTION_PROMPT, _Direction).heading
-        if heading != "screen_" + side:
-            i = fields["faces"].index(side)
-            if len(fields["details"]) == len(fields["faces"]):
-                fields["details"].pop(i)
-            else:
-                fields["details"] = []
-            fields["faces"].pop(i)
-            if not fields["faces"]:
-                fields["confidence"] = 0.0
+            fields["faces"].remove(plane)
+    if paired or evidence:
+        faces = [
+            face for face in fields["faces"] if _has_content(evidence.get(face, ""))
+        ]
+        # A heading check can disprove a side, but cannot supply its missing details.
+        side = next((face for face in faces if face in ("left", "right")), None)
+        if verify_side and side and fields["confidence"] >= MIN_VISION_CONFIDENCE:
+            heading = ask(_DIRECTION_PROMPT, _Direction).heading
+            if heading != "screen_" + side:
+                faces.remove(side)
+        fields["faces"] = faces
+        fields["details"] = [evidence[face] for face in faces]
+    else:
+        # Retain unpaired face guesses for diagnostics only.
+        fields["details"] = []
+    if not fields["details"]:
+        fields["confidence"] = 0.0
     return {"asset_id": asset_id, "asset_sha256": digest, "source": "vision", **fields}

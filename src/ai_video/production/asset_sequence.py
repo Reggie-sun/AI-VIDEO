@@ -1,12 +1,36 @@
 """Read existing Canvas composition order. Never create a second timeline or mutate assets."""
 
 from ai_video.production.asset_interaction import interaction_report
-from ai_video.production.asset_sound import sound_report
+from ai_video.production.asset_sound import sound_registry_gaps, sound_report
 from ai_video.production.asset_state import state_report
 from ai_video.production.reference_planning_contracts import ReferencePlanningIntent
 
 
-def asset_sequence_report(rows, order):
+def _handoff_state_gaps(states, shots, contacts):
+    """Match an interaction to one applied transfer, even in a longer chain."""
+    for key, state in states:
+        contact = contacts.get(key)
+        if contact is None or contact["giver_id"] is None:
+            continue
+        obj = contact["object_id"]
+        shot = shots[key]
+        if "held_by" not in shot["start"].get(obj, {}):
+            continue
+        giver, receiver = contact["giver_id"], contact["actor_id"]
+        applied = set(shot["applied_event_ids"])
+        changes = state.changes if state is not None else ()
+        if not any(
+            change.event_id in applied
+            and change.asset_id == obj
+            and change.field == "held_by"
+            and change.before == giver
+            and change.after == receiver
+            for change in changes
+        ):
+            yield f"ASSET_HANDOFF_STATE_MISMATCH:{receiver}:{obj}:{giver}:{key}"
+
+
+def asset_sequence_report(rows, order, *, assets=None):
     """Check declared continuity across a whole edit. Legacy inputs remain unchanged."""
     by_id = {row["occurrence_id"]: row for row in rows}
     if len(by_id) != len(rows) or len(order) != len(rows) or set(order) != set(by_id):
@@ -44,8 +68,12 @@ def asset_sequence_report(rows, order):
     if any(state is not None for _, state in states):
         result["state"] = state_report(states)
         gaps.extend(result["state"]["gaps"])
+        gaps.extend(_handoff_state_gaps(states, result["state"]["shots"], contacts))
     if any(sound is not None for _, sound, _ in sounds):
         result["sound"] = sound_report(sounds)
+        if assets is not None:
+            sound = result["sound"]
+            sound["gaps"].extend(sound_registry_gaps(sound["shots"], assets))
         gaps.extend(result["sound"]["gaps"])
     if contacts:
         result["interactions"] = contacts

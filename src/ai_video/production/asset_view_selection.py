@@ -17,14 +17,22 @@ from ai_video.production.subject_view_coverage import SubjectView
 from ai_video.production.video_requirement import GenerationIntent
 
 
-def _catalog(roots, candidates, selections):
+def _catalog(roots, candidates, selections, needs):
     """Reject ambiguous versions, contradictory labels and shared character bytes."""
     versions, descriptions, owners = (
         defaultdict(set),
         defaultdict(set),
         defaultdict(set),
     )
+    # A pin may belong to an actor outside the camera track. A missing view
+    # observation does not make that image available to a different owner.
+    asset_owners, identity_pins = defaultdict(set), defaultdict(set)
     for selected in selections:
+        need = needs.get(selected.need_id)
+        if need and need.owner_id:
+            asset_owners[selected.asset_id].add(need.owner_id)
+            if need.role is ReferenceRole.IDENTITY:
+                identity_pins[selected.asset_id].add(need.owner_id)
         if view := selected.subject_view:
             versions[selected.asset_id].add(view.asset_sha256)
             anchor = roots[view.subject_anchor_id]
@@ -34,8 +42,11 @@ def _catalog(roots, candidates, selections):
     for subject, anchor in roots.items():
         for obs in candidates.get(subject, ()):
             versions[obs.asset_id].add(obs.asset_sha256)
+            owners[obs.asset_sha256].update(identity_pins[obs.asset_id])
             if not obs.usable:
                 continue
+            if anchor.owner_id:
+                asset_owners[obs.asset_id].add(anchor.owner_id)
             rows.append((subject, obs))
             descriptions[subject, obs.asset_sha256].add(frozenset(obs.faces))
             if anchor.role is ReferenceRole.IDENTITY:
@@ -51,6 +62,8 @@ def _catalog(roots, candidates, selections):
             rejected.add(f"CONFLICTING_SUBJECT_VIEWS:{subject}:{digest}")
         elif roots[subject].role is ReferenceRole.IDENTITY and len(owners[digest]) > 1:
             rejected.add("INDEPENDENT_IDENTITY_BYTES_CONFLICT")
+        elif len(asset_owners[obs.asset_id]) > 1:
+            rejected.add(f"CONFLICTING_ASSET_OWNER:{obs.asset_id}")
         else:
             items = by_subject[subject]
             previous = items.get(obs.asset_id)
@@ -236,6 +249,41 @@ def _updated(intent, anchors, selections):
     return intent.model_copy(update={"reference_planning": planning})
 
 
+def pin_edition_views(intent, candidates, pins):
+    """Reinstate existing Shot choices before allocating any optional views."""
+    plan = intent.reference_planning
+    anchors = {a.anchor_id: a for a in plan.anchors}
+    selections = {s.need_id: s for s in plan.selections}
+    reserved = set(anchors) | set(selections) | {e.event_id for e in plan.events}
+    gaps = []
+    for subject, ids in pins.items():
+        current = {
+            s.asset_id
+            for s in plan.selections
+            if s.need_id == subject
+            or (s.subject_view and s.subject_view.subject_anchor_id == subject)
+        }
+        observations = {obs.asset_id: obs for obs in candidates[subject]}
+        if not current <= observations.keys():
+            raise ValueError(
+                "selected subject image outside the pinned edition and form"
+            )
+        for asset_id in ids:
+            if asset_id in current:
+                continue
+            obs = observations.get(asset_id)
+            if not obs or not obs.usable:
+                gaps.append(f"UNVERIFIED_EDITION_VIEW:{subject}:{asset_id}")
+                continue
+            key = subject
+            if key in selections:
+                extra = _extra_anchor(anchors[subject], obs, reserved)
+                key = extra.anchor_id
+                anchors[key] = extra
+            selections[key] = _selection(key, subject, obs)
+    return _updated(intent, anchors.values(), selections), gaps
+
+
 def select_views(
     intent: GenerationIntent,
     candidates: dict[str, list[AssetObservation]],
@@ -257,10 +305,13 @@ def select_views(
         else set()
     )
     selections = {s.need_id: s for s in plan.selections} if plan else {}
+    needs = (
+        {n.need_id: n for n in plan_shot_references(intent).needs} if selections else {}
+    )
     existing = (
         {
             selections[need.need_id].asset_id
-            for need in plan_shot_references(intent).needs
+            for need in needs.values()
             if need.need_id in selections
             and need.mechanism
             in {"reference", "first_frame", "last_frame", "exact_time"}
@@ -287,7 +338,7 @@ def select_views(
         | {e.event_id for e in plan.events}
         | selections.keys()
     )
-    catalog, rejected = _catalog(roots, candidates, plan.selections)
+    catalog, rejected = _catalog(roots, candidates, plan.selections, needs)
     verified, gaps = _refresh(selections, catalog)
     suggestions, _ = _coverage(_updated(intent, anchors, selections), verified)
     missing = defaultdict(set)
