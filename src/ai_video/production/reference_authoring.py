@@ -72,7 +72,9 @@ def reference_authoring_issues(intent, *, ecommerce: bool = False) -> tuple[str,
             # Silently dropping a performer from identity continuity is how a Shot dodged
             # the identity reference; prepare it (identity/required anchor) or waive it explicitly.
             issues.append(f"generation_intent.identity_continuity.character_ids[{character_id}]")
-    if _camera_moves(intent) and not any(event.kind == "composition" for event in authored.events):
+    composition_segments = {e.segment_id for e in authored.events if e.kind == "composition"}
+    if (_camera_moves(intent) and not composition_segments
+            or any(c.path and c.segment_id not in composition_segments for c in authored.camera_references)):
         # A moving camera must name the visible relation it changes; the existing
         # compiler then requires that visual_state/purpose in the native text.
         issues.append(f"{_ROOT}.events[composition]")

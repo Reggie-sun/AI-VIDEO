@@ -103,7 +103,7 @@ fallback_check_ids:
 
 checks:
   reference_planning_tests:
-    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_reference_planning.py, tests/test_reference_planning_integration.py, tests/test_reference_editions.py, tests/test_reference_authoring.py, -q]
+    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_reference_planning.py, tests/test_shot_camera_reference.py, tests/test_reference_planning_integration.py, tests/test_reference_editions.py, tests/test_reference_authoring.py, -q]
     cwd: .
     description: Verify semantic reference planning, canonical Canvas handoff, capability constraints and evidence-scoped feedback without Provider effects.
   assembly_review_tests:
@@ -604,6 +604,9 @@ checks:
 categories:
   shot_reference_planning:
     patterns:
+      - src/ai_video/production/shot_camera_reference.py
+      - tests/test_shot_camera_reference.py
+      - scripts/blender_camera_samples.py
       - src/ai_video/production/reference_planning.py
       - src/ai_video/production/reference_planning_contracts.py
       - src/ai_video/production/reference_strategy.py

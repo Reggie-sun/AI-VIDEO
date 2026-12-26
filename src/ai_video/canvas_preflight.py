@@ -56,6 +56,7 @@ def canvas_reference_preflight(*, packet, direction, registry, qa_policy=None,
     from ai_video.production.performance_authoring import performance_authoring_report
     from ai_video.canvas_visual_style import visual_style_report
     from ai_video.production.reference_planning import reference_plan_report
+    from ai_video.production.shot_camera_reference import camera_cut
     from ai_video.production.video_requirement import GenerationIntent
 
     authored = {shot.shot_id: shot for shot in authored_shots}
@@ -63,7 +64,7 @@ def canvas_reference_preflight(*, packet, direction, registry, qa_policy=None,
     rows = direction["shots"]
     units = {unit["occurrence_id"]: unit for unit in packet["units"]}
     by_occurrence = {row["occurrence_id"]: row["shot"]["shot_id"] for row in rows}
-    shots = []
+    shots, cameras = [], {}
     for row in rows:
         unit = units[row["occurrence_id"]]
         plan = row.get("state_reference")
@@ -121,9 +122,12 @@ def canvas_reference_preflight(*, packet, direction, registry, qa_policy=None,
         output_need = generation.get("output_need", {})
         candidate_video_asset_ids = [reference["asset_id"] for reference in generation_references
             if reference.get("role") == "existing_video"]
+        intent = (GenerationIntent.model_validate(generation["generation_intent"])
+                  if generation.get("generation_intent") is not None else None)
+        if intent and intent.reference_planning and intent.reference_planning.camera_references:
+            cameras[row["occurrence_id"]] = intent
         shots.append({"occurrence_id": row["occurrence_id"], "shot_id": shot["shot_id"],
-            "reference_planning": (reference_plan_report(GenerationIntent.model_validate(generation["generation_intent"]))
-                if generation.get("generation_intent") is not None else "NOT_EVALUATED"),
+            "reference_planning": reference_plan_report(intent) if intent else "NOT_EVALUATED",
             "visual_style_control": visual_style_report(row, registry),
             "performance_control": performance_authoring_report(
                 intent=generation.get("generation_intent"),
@@ -148,14 +152,27 @@ def canvas_reference_preflight(*, packet, direction, registry, qa_policy=None,
             "state_reference": state, "composition": deepcopy(row.get("composition")),
             "requested_duration_seconds": deepcopy(output_need.get("duration_seconds")),
             "provider_admission": "NOT_EVALUATED", "per_shot_acceptance": "NOT_EVALUATED"})
+    order = direction.get("composition_order", list(by_occurrence))
+    cuts = []
+    if cameras:
+        for a, b in zip(order, order[1:]):
+            status = "NOT_EVALUATED"
+            if a in cameras and b in cameras:
+                status = camera_cut(cameras[a].reference_planning.camera_references[-1],
+                                    cameras[b].reference_planning.camera_references[0])
+            policy = cameras[b].axis_continuity.crossing_policy if b in cameras else "unspecified"
+            cuts.append({"from_shot": by_occurrence[a], "to_shot": by_occurrence[b],
+                         "sampled_axis": status, "incoming_policy": policy,
+                         "conflict": (status == "crossing" and policy == "forbid"
+                                      if status in {"same_side", "crossing"} else None)})
     return {"schema_version": "canvas-production-preflight/1", "project_id": direction["project_id"],
+        **({"camera_cuts": cuts} if cameras else {}),
         "production_control": production_responsibility_report(qa_policy=qa_policy,
             qa_authority=qa_authority),
         "source_snapshot_sha256": packet["source_snapshot_sha256"],
         "director_content_hash": direction_reference(packet, direction).content_hash,
         "generation_order": [row["shot"]["shot_id"] for row in rows],
-        "composition_order": [by_occurrence[occurrence] for occurrence in
-            direction.get("composition_order", list(by_occurrence))],
+        "composition_order": [by_occurrence[occurrence] for occurrence in order],
         "shots": shots, "cut_requirements": deepcopy(direction.get("cut_requirements", {})),
         "required_before_paid_submit": ["review_all_shot_reference_roles_and_sources",
             "verify_downstream_input_route_not_just_first_shot_capability",

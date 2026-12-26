@@ -1,6 +1,7 @@
 """Deterministic semantic reference planning. No Provider selection or timeline."""
 
 from ai_video.production.hashing import canonical_sha256
+from ai_video.production.shot_camera_reference import camera_checks
 from ai_video.production.reference_planning_contracts import (
     ReferenceNeed, ReferencePlanningIntent, ReferenceRole as Role,
     ShotFacet as Facet, ShotReferencePlan,
@@ -91,6 +92,16 @@ def plan_shot_references(intent) -> ShotReferencePlan:
     if facets & {Facet.PRODUCT_ROTATION, Facet.SPATIAL}:
         alternatives.append("Prepare a 3D object/blocking reference when unseen surfaces or exact geometry matter.")
 
+    for reference in authored.camera_references:
+        for key, kind, guide in reference.guides():
+            view = kind == "view"
+            mechanism = "reference" if view else "reference_video"
+            add(key, Role.CAMERA_VIEW if view else Role.CAMERA_PATH,
+                "shot_view" if view else "continuous_motion", guide.purpose,
+                "review_only" if guide.control == "review_only" else mechanism,
+                "required" if guide.control == "required" else "preferred",
+                segment_id=reference.segment_id)
+
     # Preserve authored event order, including recurrence of the same state.
     # Only adjacent equivalent review states can be coalesced; causal events cannot.
     previous = None
@@ -161,7 +172,13 @@ def plan_shot_references(intent) -> ShotReferencePlan:
            for facet, kinds in spatial_coverage.items()):
         risks.append("SPATIAL_EVENT_STATES_REQUIRED")
 
-    motion_level, motion_reasons = _motion_decision(facets, authored)
+    # When camera control is explicit, auto:motion is reserved for subject action.
+    # A camera path cannot satisfy an independently required physical trajectory.
+    has_path = any(c.path for c in authored.camera_references)
+    motion_facets = facets - {Facet.COMPLEX_CAMERA} if has_path else facets
+    motion_level, motion_reasons = _motion_decision(motion_facets, authored)
+    if any(c.path and c.path.control != "review_only" for c in authored.camera_references):
+        risks.append("CAMERA_PATH_IS_GUIDANCE_NOT_POSE_CONTROL")
     if motion_level != "none":
         add("auto:motion", Role.MOTION, "continuous_motion",
             motion_reasons[0], "reference_video",
@@ -169,7 +186,12 @@ def plan_shot_references(intent) -> ShotReferencePlan:
         risks.append("MOTION_REFERENCE_IS_GUIDANCE_NOT_PHYSICS_PROOF")
         alternatives.extend(("Use an authorized motion video or rendered physical/camera previsualization.",
                              "Consider the existing video-edit or controlled animation path; retain continuous Shot intent."))
-    if motion_level in {"previs_priority", "required"}:
+    camera_previs = has_path and Facet.COMPLEX_CAMERA in facets and facets & _SPATIAL
+    if camera_previs and motion_level not in {"previs_priority", "required"}:
+        whitebox, whitebox_reasons = "reuse_motion_first", (
+            "Check the camera path against subject blocking and occlusion before preparing a new guide.",)
+        add("auto:previs", Role.BLOCKING, "preparation", whitebox_reasons[0], "previsualization")
+    elif motion_level in {"previs_priority", "required"}:
         whitebox, whitebox_reasons = "reuse_motion_first", (
             "First review existing footage for the same action, axis, contact, camera and accepted source timing; availability or selection alone does not qualify it.",
             "If no suitable guide survives review, build only the editable proxy geometry and continuous playblast needed to expose the coupled constraint; retain separate identity references.")
@@ -212,7 +234,36 @@ def plan_shot_references(intent) -> ShotReferencePlan:
 
 def reference_plan_report(intent):
     plan = plan_shot_references(intent)
-    return {**plan.model_dump(mode="json"), "keyframe_count": len(plan.keyframes),
+    details = {}
+    if intent.reference_planning and intent.reference_planning.camera_references:
+        observations, gaps = camera_checks(intent)
+        selected = {s.need_id: s.asset_id for s in intent.reference_planning.selections}
+        details["camera_reference"] = {
+            "status": "declared",
+            "guides": [{"need_id": key, "segment_id": camera.segment_id, "kind": kind,
+                        "control": guide.control, "purpose": guide.purpose,
+                        "declared_asset_id": selected.get(key)}
+                       for camera in intent.reference_planning.camera_references
+                       for key, kind, guide in camera.guides()],
+            "observations": observations, "conflicts": gaps,
+            "crossing_policy": intent.axis_continuity.crossing_policy,
+            "camera_endpoint": intent.camera_endpoint.model_dump(mode="json"),
+            "primary_motion": (intent.primary_camera_motion.model_dump(mode="json")
+                               if intent.primary_camera_motion else None),
+            "output_camera_match": "NOT_EVALUATED",
+        }
+    elif (intent.primary_camera_motion or intent.axis_continuity.camera_axis != "unspecified"
+          or set(plan.facets) & (_SPATIAL | {Facet.SLOW_CAMERA, Facet.COMPLEX_CAMERA})):
+        # Advisory only: do not create a media duty or change a legacy intent hash.
+        moving = (intent.primary_camera_motion.movement_kind.value != "locked"
+                  if intent.primary_camera_motion else
+                  bool(set(plan.facets) & {Facet.SLOW_CAMERA, Facet.COMPLEX_CAMERA}))
+        details["camera_reference"] = {
+            "status": "not_declared",
+            "review": ["view", "path"] if moving else ["view"],
+            "output_camera_match": "NOT_EVALUATED",
+        }
+    return {**plan.model_dump(mode="json"), **details, "keyframe_count": len(plan.keyframes),
             "image_reference_needed": plan.image_reference_needed,
             "minimum_viable_plan": {"need_ids": [n.need_id for n in plan.needs if n.priority == "required"
                 and n.scope not in {"preparation", "postproduction"}],

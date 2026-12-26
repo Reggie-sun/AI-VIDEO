@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from pydantic import Field, StringConstraints, field_validator, model_validator, model_serializer
 
 from ai_video.production.artifact_contracts import StrictModel
+from ai_video.production.shot_camera_reference import ShotCameraReference
 
 Identifier = Annotated[str, Field(pattern=r"^[A-Za-z0-9._:/-]{1,256}$")]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
@@ -20,6 +21,8 @@ class ReferenceRole(str, Enum):
     KEYFRAME = "temporal_keyframe"
     POSE = "action_pose"
     MOTION = "motion_camera_video"
+    CAMERA_VIEW = "camera_view"
+    CAMERA_PATH = "camera_path"
     BLOCKING = "physical_previsualization"
     GRAPHICS = "postproduction_graphics"
 
@@ -123,6 +126,7 @@ class ReferencePlanningIntent(StrictModel):
     events: tuple[ReferenceEvent, ...] = ()
     anchors: tuple[ReferenceAnchor, ...] = ()
     selections: tuple[ReferenceSelection, ...] = ()
+    camera_references: tuple[ShotCameraReference, ...] = ()
     natural_generation: tuple[Text, ...] = ()
     motion_reference_policy: Literal["auto", "required"] = "auto"
     director_coverage: DirectorCoverageBinding | None = None
@@ -132,6 +136,8 @@ class ReferencePlanningIntent(StrictModel):
     @model_serializer(mode="wrap")
     def _serialize(self, handler):
         payload = handler(self)
+        if not self.camera_references:
+            payload.pop("camera_references", None)
         if self.motion_reference_policy == "auto":
             payload.pop("motion_reference_policy", None)
         if self.director_coverage is None:
@@ -158,6 +164,10 @@ class ReferencePlanningIntent(StrictModel):
             raise ValueError("continuous Shot cannot declare cut segments")
         if self.structure == "multi_shot" and len(self.segment_ids) < 2:
             raise ValueError("multi-shot generation requires explicit ordered segments")
+        if self.camera_references:
+            expected = self.segment_ids or (None,)
+            if tuple(c.segment_id for c in self.camera_references) != expected:
+                raise ValueError("camera references must cover the Shot or each segment exactly once in order")
         seen, last_time, last_segment = set(), -1.0, -1
         phases = {}
         for event in self.events:
@@ -191,7 +201,7 @@ class ReferencePlanningIntent(StrictModel):
 class ReferenceNeed(StrictModel):
     need_id: Identifier
     role: ReferenceRole
-    scope: Literal["persistent", "shot_state", "continuous_motion", "postproduction", "preparation"]
+    scope: Literal["persistent", "shot_view", "shot_state", "continuous_motion", "postproduction", "preparation"]
     purpose: Text
     priority: Literal["required", "preferred"]
     mechanism: Literal["review_only", "reference", "first_frame", "last_frame",
@@ -226,5 +236,5 @@ class ShotReferencePlan(StrictModel):
 
     @property
     def image_reference_needed(self):
-        return any(n.scope in {"persistent", "shot_state"}
+        return any(n.scope in {"persistent", "shot_view", "shot_state"}
                    and n.mechanism != "review_only" for n in self.needs)

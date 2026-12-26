@@ -4,6 +4,7 @@ from ai_video.production._video_requirement_routing import native_binding_role
 from ai_video.production.reference_planning import plan_shot_references, reference_plan_report
 from ai_video.production.reference_planning_contracts import ReferenceRole as Role
 from ai_video.production.video_requirement import SemanticReferenceRole
+from ai_video.production.shot_camera_reference import camera_checks
 
 
 # The planner also supplies AssetRole values. Only translate its aliases here.
@@ -55,6 +56,8 @@ def select_reference_inputs(intent, assets, *, product_first_frame_id=None):
     if authored is None:
         return (), (), ()
     selected, gaps, bindings = [], [], []
+    if authored.camera_references:
+        gaps.extend(camera_checks(intent)[1])
     needs = {need.need_id: need for need in plan.needs}
     selections = {s.need_id: s.asset_id for s in authored.selections}
     gaps.extend(f"UNKNOWN_REFERENCE_NEED:{key}" for key in sorted(set(selections) - needs.keys()))
@@ -149,7 +152,7 @@ def reference_strategy_report(requirement, variant=None):
     _, missing, bindings = _requirement_selection(requirement)
     bound = dict(bindings)
     needs = plan_shot_references(requirement.generation_intent).needs
-    images = [n for n in needs if n.scope in {"persistent", "shot_state"}
+    images = [n for n in needs if n.scope in {"persistent", "shot_view", "shot_state"}
               and n.mechanism in {"reference", "first_frame", "last_frame", "exact_time"}]
     unbound = [n for n in images if n.need_id not in bound]
     report.update(selected_inputs=[{"need_id": need, "asset_id": asset} for need, asset in bindings],
@@ -158,7 +161,7 @@ def reference_strategy_report(requirement, variant=None):
             "need_ids": [n for n, asset_id in bindings if asset_id == a.asset_id]}
             for a in requirement.asset_evidence],
         actual_model_inputs="NOT_EVALUATED",
-        image_preparation={"review_only_state_ids": [n.need_id for n in needs if n.mechanism == "review_only"],
+        image_preparation={"review_only_state_ids": [n.need_id for n in needs if n.scope == "shot_state" and n.mechanism == "review_only"],
             "model_image_need_ids": [n.need_id for n in images],
             "unbound_model_image_need_ids": [n.need_id for n in unbound],
             "new_image_count_if_no_reuse": len(unbound),
@@ -196,10 +199,47 @@ def reference_prompt_issues(requirement, prompt):
     for i, event in enumerate(authored.events):
         if any(text not in prompt for text in (event.visual_state, event.purpose)):
             issues.append(f"generation_intent.reference_planning.events.{i}")
+    for i, camera in enumerate(authored.camera_references):
+        for _, kind, guide in camera.guides():
+            if guide.purpose not in prompt:
+                issues.append(f"generation_intent.reference_planning.camera_references.{i}.{kind}.purpose")
     for i, text in enumerate(authored.natural_generation):
         if text not in prompt:
             issues.append(f"generation_intent.reference_planning.natural_generation.{i}")
     return tuple(issues)
+
+
+def camera_binding_issues(requirement, recipe):
+    """Refuse a camera binding relabelled as subject motion or tied to other bytes."""
+    authored = requirement.generation_intent.reference_planning
+    if not authored or not authored.camera_references:
+        return ()
+    bound = dict(_requirement_selection(requirement)[2])
+    duties = [duty for item in (recipe.expressions if recipe else ())
+              if item.stage == "raw_generation" and item.level != "diagnostic" and item.input_control
+              for duty in item.input_control.references]
+    issues = []
+    for i, camera in enumerate(authored.camera_references):
+        for key, kind, guide in camera.guides():
+            if key not in bound:
+                continue
+            asset = next(a for a in requirement.asset_evidence if a.asset_id == bound[key])
+            if not any(d.purpose == "camera" and d.asset_id == asset.asset_id and d.asset_sha256 == asset.asset_sha256
+                       and d.role == asset.role.value and d.scope_text == guide.purpose for d in duties):
+                issues.append(f"generation_intent.reference_planning.camera_references.{i}.{kind}.binding")
+    if "auto:motion" in bound and any(c.path for c in authored.camera_references):
+        asset = next(a for a in requirement.asset_evidence if a.asset_id == bound["auto:motion"])
+        if not any(d.purpose in {"motion", "whitebox"} and d.asset_id == asset.asset_id
+                   and d.asset_sha256 == asset.asset_sha256 and d.role == asset.role.value for d in duties):
+            issues.append("generation_intent.reference_planning.selections.auto:motion")
+    return tuple(issues)
+
+
+def compiled_reference_issues(requirement, variant, prompt, recipe):
+    """Check selected media, final text and the duties attached to those exact bytes."""
+    gaps = reference_execution_gaps(requirement, variant)
+    paths = reference_prompt_issues(requirement, prompt) + camera_binding_issues(requirement, recipe)
+    return paths or (("generation_intent.reference_planning",) if gaps else ())
 
 
 def reference_revision_advice(diagnosis, expressions, intent):

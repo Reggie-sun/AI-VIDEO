@@ -87,13 +87,54 @@ Director 的 `motion_reference_policy=required` 可声明确有必要的连续�
 | `composition` | 构图、摄影角度、主体布局 | 显式 scoped image reference |
 | `temporal_keyframe` | Shot 内视觉状态 | review、reference 或 first/last frame |
 | `action_pose` | 动作姿态与关键接触状态 | 静态姿态只辅助视觉锚定，不能取代 motion |
-| `motion_camera_video` | 连续动作/运镜轨迹 | 原有 `video_reference`，必须明确分配用途 |
+| `camera_view` | 单镜的角度、景别、透视和主体布局 | `auto:camera:view`，仅审看或显式选取参考图 |
+| `camera_path` | 相机位置与朝向随镜头的变化 | `auto:camera:path`，仅审看或显式选取参考视频 |
+| `motion_camera_video` | 连续运动。另有摄影路径时专管主体动作 | `auto:motion` 沿用 `video_reference`，必须明确分配用途 |
 | `physical_previsualization` | 3D/白模/物理预演准备需求 | preparation 建议；制作后仍经既有视频导入与 reference 链 |
 | `postproduction_graphics` | 精确文字、Logo、图形动画 | 交现有 CompositionSpec/HyperFrames owner |
 
 逻辑职责不扩充 Registry 的资产类型或 Provider 原生角色。`anchors` 明确持久参考的 `anchor_id/role/purpose/owner_id/priority`；`selections` 将 `need_id` 映射到 `asset_id`，实际 SHA/owner/revision/bytes 从既有来源校验。
 
 身份和场景若只有一个匹配 canonical owner 的候选可自动选择；同 owner 有多个候选时要求明确选择。额外可用图片不会自动填满 Provider 容量。Video 素材存在本身不证明适合控制当前动作，motion duty 需要显式选择。静态图 MIME、角色不可能满足 motion need；不同独立角色复用同一图片字节会报告冲突。普通 semantic roles/media selection 仍受到原验证限制，explicit media IDs 不被静默丢弃。
+
+## Shot Camera References
+
+先确定相机站在哪里、构图中哪些关系要保持，再确定相机和主体各自怎么动。比如邮车的正交侧视图能核对轮距，贴地透视要检查前后轮大小和接地线，跟拍轨迹还要观察相机相对车身的位移。三项可以来自不同素材。
+
+在 `generation_intent.reference_planning.camera_references` 中，每个连续 Shot 放一项。单次多段规划按 `segment_ids` 顺序逐段填写 `segment_id`，职责 ID 追加 `:<segment_id>`。漏段、重复和错序会拒绝。现有多镜原生控制限制继续生效。未填写此字段的旧意图保持原序列化和哈希。已声明相机运动、摄影轴线或空间风险但没有机位参考时，报告会提示检查视角或路径，不追加上传。
+
+以下是单镜的 `generation_intent` 片段。素材 ID 用于演示。实际媒体沿用当前 Registry、版本选择、预览许可和路由限制。
+
+```json
+{
+  "axis_continuity": {"crossing_policy": "forbid"},
+  "reference_planning": {
+    "camera_references": [{
+      "view": {"purpose": "从车身近侧低机位同时看见三轮和接地线", "control": "required"},
+      "path": {"purpose": "相机向车侧后方落下，露出车尾", "control": "preferred"},
+      "axis": {"space_id": "road-a", "start_m": [0, 0], "end_m": [-1, 0]},
+      "poses": [{
+        "progress": 0,
+        "position_m": [1, -6, 1],
+        "forward": [0, 1, 0],
+        "up": [0, 0, 1],
+        "lens": {"projection": "perspective", "focal_length_mm": 35, "sensor_width_mm": 36}
+      }]
+    }],
+    "events": [{"event_id": "rear-visible", "kind": "composition", "phase": "end",
+                "visual_state": "车尾与车顶同框", "purpose": "看清尾门上的编号"}],
+    "selections": [{"need_id": "auto:camera:view", "asset_id": "low-angle"},
+                   {"need_id": "auto:camera:path", "asset_id": "tracking-guide"}]
+  }
+}
+```
+
+- `view` 描述机位和画面关系，`path` 可省略。默认 `review_only` 只要求在导演文字表达，禁止把这项作为送模选材。`preferred` 可以不选，`required` 缺指定媒体时阻断。机位图不占时间关键帧，运镜视频不能用静帧代替。路径需要同段 `composition` 事件说明运动揭示什么。
+- `camera_endpoint`、`primary_camera_motion`、`axis_continuity` 仍表达镜头要求。机位素材在 `GenerationInputControl.references` 使用 `purpose=camera`，`scope_text` 与相应 `purpose` 一致，并在最终文字中保留。编译检查实际素材 ID、SHA、语义角色和作用范围。只给 `auto:camera:path` 选片不能满足单独要求的 `auto:motion`。两者有意共用时分别选择同一 ID 并分别声明摄影和动作职责，物理输入只保留一次。
+- `poses` 可空。它记录参考本身的采样，`progress` 为从 0 到 1 严格递增的相对进度，不绑定输出秒数。坐标为米，Z 向上，`forward` 和 `up` 是正交单位向量。透视镜头填写毫米焦距，正交镜头用 `{"projection":"orthographic","scale_m":10.25}`。不得从一张图猜出整段轨迹。
+- `reference_plan_report` 的 `camera_reference` 展示相机平移、旋转、光学参数变化、轴侧与冲突。锁位置、锁朝向与明确的 `locked` 会核对采样。轴侧取有向动作线与相机位置的二维叉积，同镜出现两侧且 `crossing_policy=forbid` 时阻断。左、右指世界中动作线的两侧。落在轴上单列 `on_axis`。缺坐标时保留 `NOT_EVALUATED`。
+- Canvas 只读预检的 `camera_cuts` 按剪辑顺序比较相邻镜头，必须有同一 `space_id`、共线的动作轴、前镜末采样和后镜首采样。切点冲突供审看，不能据此签发成片连续性结论。三维采样不会作为模型原生相机矩阵发送。
+- 从旧 Blender 工程读取可用 `blender -b --factory-startup --disable-autoexec input.blend -S Scene --python-exit-code 1 -P scripts/blender_camera_samples.py -- --frames 1 12 24 --subject Car`。脚本只向标准输出写 `CAMERA_SAMPLES=` 开头的测量值，不渲染、不保存工程。主体原点单独返回。无单位场景标注 `scale_assumed`，须先确认比例。稀疏采样只说明采样点，轴线检查宜读取完整帧段。
 
 ## Director Example
 
