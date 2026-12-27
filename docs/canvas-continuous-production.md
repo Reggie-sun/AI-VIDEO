@@ -80,6 +80,8 @@ GMI 的输出至少包含 `verdict`、`blocking_findings`、`time_ranges` 和 `a
 
 Agent 也可以通过 `PYTHONPATH=src:. .venv/bin/python scripts/auto_production_gate.py <input.json>` 运行同一判定。CLI 只读取输入并输出决策，不触发提交、取回、渲染或激活。
 
+GMI 结果通过 `scripts/ingest_gmi_blind_review.py <exact-video> <gmi-review.json>` 绑定。适配器会重新计算视频 SHA、拒绝错媒体、拒绝带上下文的审查，并只输出可交给控制平面的盲审字段。
+
 连续生产队列使用 `ai_video.production.continuous_production_orchestrator.plan_continuation()` 选择下一条工作。失败候选进入修复、补证或确定性编排；通过候选进入用户审片，并在用户审片节点之后排入下一方向。队列不会把一个候选的失败当成项目结束，也不会在同类状态失败后无限重试同一模型路径。
 
 正常候选只能进入 `user_review`。GMI 或状态账本失败先进入 `agent_repair`；证据缺失进入 `evidence_repair`；同一状态链连续两次失败自动进入 `deterministic_pipeline`，禁止继续重复同类 prompt。这样 Agent 负责完整编排，模型只是一个可替换的生成步骤，失败时系统仍然有明确的修复和降级路径。
