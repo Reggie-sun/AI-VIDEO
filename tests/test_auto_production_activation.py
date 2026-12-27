@@ -1,5 +1,5 @@
 from ai_video.production.auto_production_activation import validate_and_activate_with_auto_gate
-from ai_video.production.auto_production_control_plane import AutoProductionInput, GmiBlindReview, StateTransitionEvidence
+from ai_video.production.auto_production_control_plane import AutoProductionInput, GmiBlindReview, MotionEvidence, StateTransitionEvidence
 
 SHA = "d" * 64
 
@@ -21,6 +21,7 @@ def candidate(verdict="PASS"):
             artifact_sha256=SHA, verdict=verdict,
             blocking_findings=("blocking",) if verdict == "FAIL" else (),
         ),
+        motion_evidence=MotionEvidence(source_kind="dynamic_media", verdict="PASS"),
         technical_media_pass=True,
     )
 

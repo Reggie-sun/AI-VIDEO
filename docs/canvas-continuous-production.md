@@ -94,6 +94,8 @@ assembled 整片可用 `scripts/run_assembled_gmi_gate.py <assembled-video> <sta
 
 动态源还要绑定 `MotionEvidence`。当任务要求动作证据时，缺失、FAIL 或 `NOT_EVALUATED` 的 motion evidence 会阻断候选。该证据记录来源类型、动作/接触/物理问题和时间段，不能用 prompt 描述或技术播放通过替代。
 
+生成候选默认要求 motion evidence。只有明确标记为无动作的输出才能关闭该要求；任何包含人物、物体移动、接触、承重或运镜的成片不能绕过 MotionEvidence。
+
 连续生产队列使用 `ai_video.production.continuous_production_orchestrator.plan_continuation()` 选择下一条工作。失败候选进入修复、补证或确定性编排；通过候选进入用户审片，并在用户审片节点之后排入下一方向。队列不会把一个候选的失败当成项目结束，也不会在同类状态失败后无限重试同一模型路径。
 
 现有 `VideoGenerationService.validate_once()` / `activate_once()` 通过 `ai_video.production.auto_production_activation.validate_and_activate_with_auto_gate()` 接入控制平面。GMI 或状态账本失败时，候选保持 inactive，队列继续路由修复；只有完整通过的 exact candidate 才释放现有验证和激活动作。

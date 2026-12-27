@@ -71,7 +71,7 @@ class AutoProductionInput(BaseModel):
     state_transitions: tuple[StateTransitionEvidence, ...] = Field(min_length=1)
     gmi_review: GmiBlindReview
     motion_evidence: MotionEvidence | None = None
-    require_motion_evidence: bool = False
+    require_motion_evidence: bool = True
     technical_media_pass: bool
     repeated_failure_count: int = Field(default=0, ge=0)
 

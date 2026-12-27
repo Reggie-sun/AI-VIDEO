@@ -1,6 +1,7 @@
 from ai_video.production.auto_production_control_plane import (
     AutoProductionInput,
     GmiBlindReview,
+    MotionEvidence,
     StateTransitionEvidence,
 )
 from ai_video.production.continuous_production_orchestrator import (
@@ -24,6 +25,7 @@ def candidate(*, state="PASS", gmi="PASS", repeats=0):
             verdict=gmi,
             blocking_findings=("regression",) if gmi == "FAIL" else (),
         ),
+        motion_evidence=MotionEvidence(source_kind="dynamic_media", verdict="PASS"),
         technical_media_pass=True,
         repeated_failure_count=repeats,
     )
