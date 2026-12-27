@@ -91,6 +91,15 @@ runtime 为准；上游 capability snapshot、extension 偏好和 timestamp 示�
 横移另从原片首帧核对静物的相对位移。剧本和排演只能说明预期。
 缺证据的项标 `NOT_EVALUATED`。排演和复核不授予提交权限，不代替下列逐镜验收。
 
+## Read the storyboard before shooting
+
+先沿[分镜制图流程](../scenario-seedance-storyboard/SKILL.md#reference-preparation-before-video-authoring)
+把镜头意图交给制图者。对以动作或揭示为关键的段落，先按播放顺序看不带镜头说明的图。
+请独立审片员复述谁做了什么、何时知道什么、最后作了什么选择，再对照导演稿。
+允许剧情故意留下疑问，也允许信息由对白或声音提供，先指出缺的是哪种证据。
+若观众只能从说明读出必要的动作，回到对应的构图、入出状态或动作参考，保留其他有效画格。
+若图上动作都读得懂但因果仍断裂，交剧情作者核对，不用多画同一动作来填补剧情。
+
 ## Agent-led editorial review
 
 - 用户已把创作选择委托给 Agent 时，导演在委托范围内决定选材、入出点、表演取舍和返修顺序。

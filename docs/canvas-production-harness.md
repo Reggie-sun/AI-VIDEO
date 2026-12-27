@@ -526,6 +526,10 @@ compiler 输出。为切点预留的提前落定时间属于生成余量，必�
 4. **Review actual media before integration.** 输出以 exact copy 保存进工作目录，实测 SHA、尺寸、通道；逐项检查目标姿态/手脚、身份、道具、空间、机位、非目标人物和额外文字。正常坐姿等语义成功与蒙版外像素零变化分开报告；尺寸变化不能经隐式resize/crop伪装匹配。所选合同需要精确保护区或mask时，必须另有匹配的已验证合成/执行证据，内置生图成功不能代签；缺项/FAIL仍阻断相应使用。
 5. **Import through existing owners.** 仅在实际结果满足相应用途后，沿上文 [Entry And Data](#entry-and-data) 的 `generated_source` exact record/copy入口与 `revise_authoring`，保留完整旧Registry记录和原始 provenance。不能把内置生成图标成human/web import、Qwen输出或已qualified Provider；登记不等于素材验收/activation。原Shot视频、project-local逐镜MCP、声音/字幕、`ResolvedTimeline`和HyperFrames及human1.0x验收继续由原owner执行。
 
+制作剧情参考图时，在上述第 1 步核对[实际选片出点与首次揭示](../.agents/skills/open-video/references/reference-continuity.md#check-the-selected-cut-and-the-reveal)，
+第 4 步按[分镜逐格检查](../.agents/skills/scenario-seedance-storyboard/SKILL.md#review-the-actual-frames)复查真正选中的画格。
+图像工具不决定叙事顺序。制图候选、审看页面和送给模型的文件分别列明用途，导入时仍核对真实文件。
+
 ### Bounded Repair Practices
 
 这些是已有入口内的Agent作图步骤，不是新的Provider或节点执行链。当前实证范围见[原S01修复记录](record_for_agent/2026-10-13-jieshi-original-s01-s02-candidate.md#original-first-frame-static-admission-and-canonical-import--2026-10-16)；单条渐进链不能证明通用成功率。
