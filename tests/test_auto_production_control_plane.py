@@ -38,6 +38,7 @@ def candidate(*, state="PASS", gmi="PASS", technical=True, repeats=0, **kwargs):
         artifact_sha256=SHA,
         state_transitions=(transition(state),),
         gmi_review=review(gmi, **kwargs),
+        motion_evidence=MotionEvidence(source_kind="dynamic_media", verdict="PASS"),
         technical_media_pass=technical,
         repeated_failure_count=repeats,
     )
@@ -94,7 +95,7 @@ def test_gmi_fail_requires_finding():
 
 
 def test_motion_evidence_is_required_for_dynamic_route():
-    missing = candidate().model_copy(update={"require_motion_evidence": True})
+    missing = candidate().model_copy(update={"motion_evidence": None})
     result = evaluate_auto_production(missing)
     assert result.decision == "repair_required"
     assert "motion_evidence_missing" in result.blockers
