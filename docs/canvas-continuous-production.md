@@ -86,6 +86,8 @@ GMI 结果通过 `scripts/ingest_gmi_blind_review.py <exact-video> <gmi-review.j
 
 assembled 整片可用 `scripts/run_assembled_gmi_gate.py <assembled-video> <state.json> --output <decision.json>` 一键执行。它会调用隔离 GMI、绑定状态账本和技术结果，再输出下一条持续生产路径。
 
+当路由为 `deterministic_pipeline` 时，使用 `ai_video.production.deterministic_pipeline.build_deterministic_pipeline_plan()` 或 `scripts/deterministic_pipeline_plan.py` 生成 exact 素材、帧范围和状态交接计划。该计划不调用 Provider，仍要求用户审片，且拒绝任何状态交接不一致或总帧数不一致的计划。
+
 连续生产队列使用 `ai_video.production.continuous_production_orchestrator.plan_continuation()` 选择下一条工作。失败候选进入修复、补证或确定性编排；通过候选进入用户审片，并在用户审片节点之后排入下一方向。队列不会把一个候选的失败当成项目结束，也不会在同类状态失败后无限重试同一模型路径。
 
 现有 `VideoGenerationService.validate_once()` / `activate_once()` 通过 `ai_video.production.auto_production_activation.validate_and_activate_with_auto_gate()` 接入控制平面。GMI 或状态账本失败时，候选保持 inactive，队列继续路由修复；只有完整通过的 exact candidate 才释放现有验证和激活动作。
