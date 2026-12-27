@@ -8,6 +8,8 @@ direction. It is pure and provider-free.
 from __future__ import annotations
 
 from typing import Literal
+from pathlib import Path
+import json
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -46,6 +48,39 @@ class ContinuousProductionPlan(BaseModel):
     next_job_id: str
     next_direction: str
     rationale: str
+
+
+class ContinuousQueueState(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    active_job_id: str | None = None
+    jobs: tuple[dict, ...] = ()
+
+
+def load_queue(path: str | Path) -> ContinuousQueueState:
+    queue_path = Path(path)
+    if not queue_path.exists():
+        return ContinuousQueueState()
+    return ContinuousQueueState.model_validate(json.loads(queue_path.read_text(encoding="utf-8")))
+
+
+def append_continuation(path: str | Path, plan: ContinuousProductionPlan) -> ContinuousQueueState:
+    queue_path = Path(path)
+    state = load_queue(queue_path)
+    jobs = list(state.jobs)
+    jobs.append({
+        "job_id": plan.next_job_id,
+        "direction": plan.next_direction,
+        "action": plan.action,
+        "parent_job_id": plan.job_id,
+        "status": "queued",
+    })
+    updated = ContinuousQueueState(active_job_id=plan.next_job_id, jobs=tuple(jobs))
+    queue_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = queue_path.with_name(queue_path.name + ".tmp")
+    temporary.write_text(json.dumps(updated.model_dump(mode="json"), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    temporary.replace(queue_path)
+    return updated
 
 
 def plan_continuation(item: ProductionQueueItem) -> ContinuousProductionPlan:

@@ -102,6 +102,8 @@ assembled 整片可用 `scripts/run_assembled_gmi_gate.py <assembled-video> <sta
 
 连续生产队列使用 `ai_video.production.continuous_production_orchestrator.plan_continuation()` 选择下一条工作。失败候选进入修复、补证或确定性编排；通过候选进入用户审片，并在用户审片节点之后排入下一方向。队列不会把一个候选的失败当成项目结束，也不会在同类状态失败后无限重试同一模型路径。
 
+队列状态可以通过 `load_queue()` / `append_continuation()` 持久化到项目 JSON 文件。写入采用临时文件替换，Codex 会话中断后可以从 `active_job_id` 和 `jobs` 恢复下一项工作。
+
 现有 `VideoGenerationService.validate_once()` / `activate_once()` 通过 `ai_video.production.auto_production_activation.validate_and_activate_with_auto_gate()` 接入控制平面。GMI 或状态账本失败时，候选保持 inactive，队列继续路由修复；只有完整通过的 exact candidate 才释放现有验证和激活动作。
 
 自动激活默认要求 GMI 的 `review_scope` 为 `assembled`。单镜 GMI 只用于逐 Shot 诊断，不能替代整片时间线盲审；只有 assembled exact video 的 GMI PASS 才能进入用户审片路径。
