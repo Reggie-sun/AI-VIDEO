@@ -39,6 +39,12 @@ def arguments(argv):
     previs.add_argument("--parent", help="Previous rehearsal key for a single camera change")
     previs.add_argument("--shot", type=int)
     previs.add_argument("--zoom", type=float)
+    publish = actions.add_parser("review-board", help="Append a verified MP4 review to its own canvas")
+    for flag in ("--unit", "--key", "--expect", "--packet-sha256"):
+        publish.add_argument(flag, required=True)
+    publish.add_argument("--folder", type=Path, required=True)
+    publish.add_argument("--source", type=Path, required=True)
+    publish.add_argument("--resume", action="store_true", help="Reconcile a confirmed partial local review board")
     watch = actions.add_parser("watch", help="Refresh a dedicated page periodically. No automatic writes.")
     watch.add_argument("--interval", type=int, default=30)
     watch.add_argument("--cycles", type=int, default=0, help="0 for continuous observation")
@@ -69,6 +75,9 @@ def perform(args):
             bridge = Bridge(client, args.home, args.workspace, args.canvas, directory)
             if args.action in ("inspect", "watch"):
                 return bridge.inspect()
+            if args.action == "review-board":
+                from scripts.toonflow_delivery import review_board
+                return review_board(bridge, args)
             if args.action == "previs":
                 from scripts.toonflow_previs import run_previs
                 return run_previs(bridge, args)

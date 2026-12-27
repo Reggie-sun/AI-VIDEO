@@ -496,3 +496,92 @@ def test_materialized_existing_source_position_stops_on_unknown_and_blocks_unqua
     monkeypatch.setattr(service, "_load", without_current_policy)
     position = service.position()
     assert position.next_action == "prepare_production"
+
+
+def test_toonflow_director_revision_stale_base_and_wrong_content(tmp_path):
+    from ai_video.canvas_authoring import direction_reference
+    from scripts.toonflow_production import guarded_revision
+
+    service, provider, _, _ = runtime(tmp_path)
+    previous = service._load()
+    changed = deepcopy(service.direction)
+    changed["shots"][0]["shot"]["intent"] = "Show the arrival from behind the door"
+    declare_intent_revision(previous, changed, "one")
+    revised = CanvasProductionService(committer=service.committer, packet=service.packet, direction=changed)
+    sha = direction_reference(revised.packet, revised.direction).content_hash
+    rev = previous.manifest.manifest_revision
+    for bad_revision, bad_hash in [(rev+1, sha), (rev, "0"*64), (rev, None)]:
+        with pytest.raises(Exception, match="version changed|requires both"):
+            revised.revise_authoring(attempt_id="guard-base", expected_manifest_revision=bad_revision,
+                                     expected_direction_hash=bad_hash)
+        assert service._load().manifest == previous.manifest
+    guarded_revision(revised, base_revision=rev, director_digest=sha, attempt_id="adopt-copy")
+    current = revised._load()
+    assert current.shots[1] == previous.shots[1] and current.shots[0] != previous.shots[0]
+    with pytest.raises(Exception, match="version changed"):
+        guarded_revision(revised, base_revision=rev, director_digest=sha, attempt_id="old-replay")
+    assert provider.call_counts.submit == 0
+
+
+def test_toonflow_operator_runs_real_two_shot_owners_without_live_provider(tmp_path, monkeypatch):
+    from dataclasses import replace
+    import subprocess
+    from production_e2e_support import DeterministicHyperFramesRunner, require_audio_toolchain
+    from ai_video.production.hyperframes import RendererCommandResult
+    import ai_video.production.hyperframes as hyperframes
+    from scripts.toonflow_production import produce
+    from test_canvas_render import _executable
+
+    service, provider, limits, auth = runtime(tmp_path)
+    tools = require_audio_toolchain()
+    session = Session()
+    order = []
+
+    def video(target, seconds):
+        subprocess.run([str(tools.ffmpeg_path), "-nostdin", "-loglevel", "error", "-y", "-f", "lavfi",
+            "-i", f"color=c=orange:s=64x64:r=24:d={seconds}", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            "-threads", "1", str(target)], capture_output=True, check=True)
+
+    class Runner(DeterministicHyperFramesRunner):
+        def run(self, command, args, **kwargs):
+            if command != "render":
+                return super().run(command, args, **kwargs)
+            video(args[args.index("-o") + 1], 2)
+            return RendererCommandResult(returncode=0, stdout="", stderr="")
+
+    def submission(position):
+        order.append("submit-" + position.shot_id)
+        if position.shot_id == "two":
+            second = tmp_path / "second.mp4"
+            video(second, 1)
+            provider._artifact_bytes = second.read_bytes()
+        provider._scenario = replace(provider._scenario, external_effect_id="bridge-effect-" + position.shot_id)
+        _, state = service._service(position.attempt_id)._state(position.attempt_id)
+        request = service.committer._reopen_video_request(state.request)
+        preview = _paid_preview(request, attempt_id=position.attempt_id, video_preview=provider.preview(request))
+        auth[preview.preview_fingerprint] = _paid_authorization(preview)
+        return {"paid_preview": preview, "reservation_id": "reservation-" + position.attempt_id}
+
+    def review(review):
+        order.append("review-" + service.position().shot_id)
+        return pass_evaluation(review)
+
+    def settle(position):
+        service.committer.settle_paid_provider_reservation(attempt_id=position.attempt_id,
+                                                          actual_cost_microunits=1_000_000)
+
+    runner = Runner(tools.ffmpeg_path)
+    monkeypatch.setattr(hyperframes, "_NetworkIsolatedHyperFramesRunner", lambda **kwargs: runner)
+    fake_tools = tmp_path / "tools"
+    toolchain = {"binary_path": fake_tools / "node_modules/.bin/hyperframes",
+        **{name + "_path": _executable(fake_tools / name) for name in ("browser", "unshare", "ip", "bash")},
+        "ffmpeg_path": tools.ffmpeg_path, "ffprobe_path": tools.ffprobe_path}
+    options = dict(session=session, adjudicate=review, limits_for=lambda p: limits,
+                   submission_for=submission, after_poll=settle, guard=lambda p: True,
+                   max_submissions=2, understand_audio=False, poll_seconds=0,
+                   render_options=lambda: {"attempt_id": "bridge-render", "toolchain": toolchain})
+    path, sha = asyncio.run(produce(service, **options))
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == sha
+    assert order == ["submit-one", "review-one", "submit-two", "review-two"]
+    assert asyncio.run(produce(service, **options)) == (path, sha)
+    assert session.calls == 2 and provider.call_counts.submit == 2

@@ -106,18 +106,31 @@ class CanvasProductionService:
             expected_manifest_revision=manifest.manifest_revision)
 
     @_input_errors
-    def revise_authoring(self, *, attempt_id, registry=None, asset_artifacts=()):
+    def revise_authoring(self, *, attempt_id, registry=None, asset_artifacts=(),
+                         expected_manifest_revision=None, expected_direction_hash=None):
         """Approve new director input; preserve history and let the P5 owner rebase."""
         from dataclasses import replace
         from ai_video.production.state_commit import prepare_project_registry_commit
         from ai_video.production.production_strategy_dependency import prepare_strategy_dependency_transition
         from ai_video.production.models import ProductionBrief, Story, Character, Scene, Storyboard, Shot
         previous = load_production_project(self.committer.project_root / "project.yaml")
+        if (expected_manifest_revision is None) != (expected_direction_hash is None):
+            raise _blocked("A guarded revision requires both base and director identity.")
+        if expected_manifest_revision is not None:
+            if (type(expected_manifest_revision) is not int
+                    or previous.manifest.manifest_revision != expected_manifest_revision
+                    or direction_reference(self.packet, self.direction).content_hash != expected_direction_hash):
+                raise _blocked("Approved project or director version changed; review the proposal again.")
         if (direction_reference(self.packet, self.direction) in previous.project.source_provenance
                 and (registry is None or registry == previous.registry)):
             return previous.manifest
         bundle = author_canvas_project(packet=self.packet, direction=self.direction, previous=previous,
             registry=registry, asset_artifacts=asset_artifacts)
+        if expected_direction_hash is not None:
+            selected_direction = direction_reference(self.packet, self.direction)
+            if (selected_direction.content_hash != expected_direction_hash
+                    or selected_direction not in bundle.project.source_provenance):
+                raise _blocked("Approved director version changed while preparing the revision.")
         request = prepare_project_registry_commit(manifest=previous.manifest, project=bundle.project,
             registry=bundle.registry, attempt_id=attempt_id)
         request = replace(request, artifacts=tuple(sorted((*request.artifacts, *bundle.artifacts),

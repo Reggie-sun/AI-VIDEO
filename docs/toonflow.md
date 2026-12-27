@@ -1,6 +1,6 @@
 # Toonflow 本地工作站
 
-Codex 可从仓库根目录运行 `python -m scripts.toonflow`。这个命令读取指定工作画布，在独立画布追加文本或三维排演候选。它不写用户原节点，不调用内置 Agent、模型生成或正式制作状态。
+Codex 可从仓库根目录运行 `python -m scripts.toonflow`。这个命令读取指定工作画布，在独立画布追加文本、三维排演或审片候选。它不写用户原节点，不调用内置 Agent、模型生成或正式制作状态。
 
 ## 本机连接
 
@@ -52,7 +52,7 @@ printf '%s' '接稳后松手，先保持望向舷窗。' | "${site[@]}" propose 
 
 两轮一致读取不保证跨窗口原子性。仅处理已保存的工作区内容。分页不完整、详情被截断、工作区变化或原节点被替换时停止。当前候选初始化是建节点和写正文两个操作，Toonflow 未提供跨操作事务。请在接管后再编辑候选，避免同时编辑。
 
-尚未实现正式采用、自动合并用户改动、依赖重建或模型调度。后续采用必须以项目版本和已认可的候选字节共同约束既有提交路径。详见[接入验证记录](record_for_agent/2026-12-26-toonflow-bridge.md)。
+画布写入没有正式采用权限。已批准的导演修订、依赖重建与模型调度通过下文的制作接口执行。发生同时编辑时保留两份，不自动合并。详见[接入验证记录](record_for_agent/2026-12-26-toonflow-bridge.md)。
 
 ## P2 单场三维排演
 
@@ -86,3 +86,34 @@ printf '%s' '接稳后松手，先保持望向舷窗。' | "${site[@]}" propose 
 ### 接入已有素材检查
 
 在项目 Python 环境调用 `scripts.toonflow_previs.prepare_video_reference`。传入已检查的 `packet`、已声明的 `asset_id`、`node_id`、`resource_id`、`usage_license`、绝对 `ffprobe_executable`、排演返回的 `folder` 和 `manifest_sha256`。省略 `shot` 选择整场，提供镜号选择逐镜参考。它调用[原视频导入方法](canvas-production-harness.md#entry-and-data)，返回 Registry 候选及待提交资产。原有 2–15 秒、整数帧率、50 MiB 等限制不变。短镜可以用来审看，不会被伪造为满足时长的参考。未写入正式项目，也未自动授权付费生成。
+
+## 取回、审片与回传
+
+已知原片走 `python -m scripts.toonflow_production`。用 AI-VIDEO 的 Python 运行，显式指定装有 Playwright 的本机 Python。先按前文 inspect 核对目标，回传只创建审片候选。任务文件由本机操作者提供，不读取画布中的命令、运行器配置、地址或授权。
+
+```bash
+PYTHONPATH=src:. .venv/bin/python -m scripts.toonflow_production \
+  --browser-python "$(command -v python)" --job "$JOB" \
+  --workspace "$WORKSPACE" --canvas "$CANVAS" --expect "$REV" \
+  --unit scene07 --key review-v1
+```
+
+任务 JSON 的最小字段为 `source`（本地 MP4 路径）、`sha256`（已核实的原件摘要）、`folder`（新的专用目录）。可选参数如下。
+
+- 取回已成功的即梦任务时显式加 `--recover-jimeng`，提供 `recovery` 对象，含原有 `profile`、`submit_id` 和 `resource_id`。只读核对账号、任务结果、项目、节点与资源，下载后复核长度和摘要。原文件存在且一致时直接复用，此入口绝不重新提交。
+- `cue` 指定从原片确认的可见接触时刻（秒）。可选 `correction` 包含 `room_start`、`foley`（本地 WAV）、`foley_sha256`、`foley_cue`、`gain`（0.1 至 1）及 `level_db`（−12 至 12）。时刻和选区来自逐帧审看。只在窗口内检出重复瞬态时修订，已有一次合格碰响则复用原片；无可靠触点或拟音不匹配时停止。检测值只说明瞬态数量，不能判断声音是否自然。
+- 在 `cue` 前 0.25 秒至后 0.58 秒，使用同片底声和单个拟音，交叉淡化边缘。保留压缩视频包与时间戳，AAC 重新编码，整体增益作用于全片。复核窗口外音频相关性、峰值、精确字节及本地 video-analysis MCP 结果。修订仅为审看副本，禁止用它覆盖正式渲染状态或更改原镜头失败记录。
+- 当前审片入口接受 120 秒以内、零起点的 H.264 MP4，有一路 44.1 或 48 kHz 单声道或双声道音频。Toonflow 单个视频节点不超过 100 MiB。
+- `review.mp4` 与 `review.json` 分别是审看媒体与核对清单。文件只在已验证的安装目录下写入新节点专属路径；目录逐层拒绝符号链接，同名文件只核对、不覆盖。通过 `node:setVideo` 设置输出，在独立画布回读原件及说明。相同请求重放不会创建重复节点。用户更换素材、改名或接管时停止。
+- 若已有节点 ID 但初始化中断，先检查专属画布、内容与原始回执，确认后用原 `scripts.toonflow ... review-board --source ... --folder ... --packet-sha256 ... --expect ... --unit ... --key ... --resume`。缺少新增回执、未核实的同名对象或被修改的节点不得覆盖。不要删除记录或用新编号逃避核对。
+
+## 已批准的制作工程
+
+可信宿主调用 `scripts.toonflow_production.produce_and_return`。输入为已配置的 CanvasProductionService、由 `local_board` 生成的回传函数、独立审片目录和 `production` 运行参数。二进制路径、模型供应商和审核权限均由操作者配置。画布内容不能提供 Python 代码。
+
+- `guard(position)` 每步检查工作区版本与接管状态；`limits_for(position)` 提供当前镜头限制；`submission_for(position)` 按真实预览和授权返回原服务需要的提交参数。明确指定本轮 `max_submissions`。正式授权、许可、预算、请求恢复均归已有制作运行时。
+- `session`、`adjudicate` 用于逐镜 MCP 和语义裁决。原声默认要求音频理解。按需提供 `after_poll` 核对结算，`validate_for` 提供既有验证参数。只有完整通过，才可激活、进入下一镜。提交结果未知时停止全部新提交。若已查明失败且需要新修订，另行传入绑定 `predecessor`、`shot`、`interventions` 的修复方案。每轮最多启动一次指定修复。
+- 已批准的人工改动通过 `guarded_revision` 传入基准 Manifest 版本、已批准的导演输入摘要和尝试 ID。带新 Registry 时必须核对已批准的素材摘要。版本发生变化即停，依赖重建范围由原解析器计算。不会把 Toonflow 自动保存解释成批准。
+- 所有镜头可合成后，`render_options()` 提供既有 HyperFrames 参数，经 `render` 和 `deliver` 重开当前输出。回传的是经过检查的候选，用户最终验收仍保持独立。原件已取回而回传失败时，只核对和恢复回传。
+
+验证范围与限制见[联调记录](record_for_agent/2026-12-26-toonflow-delivery.md)。

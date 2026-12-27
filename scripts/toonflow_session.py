@@ -136,6 +136,8 @@ class PageClient:
         self.connection = page_id()
         self.created = set()
         self.previs_nodes = set()
+        self.review_boards = set()
+        self.video_nodes = set()
 
     def state(self, *, opening=False, write_canvas=None):
         require(self.connection and self.connection == self.page_id(), "专用页面已断开或重载")
@@ -205,6 +207,31 @@ class PageClient:
             require(args.get("to") == "files", "只允许导出到工作区")
         return self._send(canvas, "nodeTools", {"nodeId": node, "name": "node:" + operation,
                                                "args": args}, write=True)
+
+    def new_review(self, canvas):
+        require(re.fullmatch(r"AI候选-审片-[0-9a-f]{16}\.json", canvas), "审片画布标识无效")
+        state = self.state()
+        made = self._send(state["canvasId"], "addCanvas", {"name": canvas[:-5]})
+        require(made["canvasId"] == canvas and made["nodeCount"] == 0, "审片画布创建结果未确认")
+        self.review_boards.add(canvas)
+
+    def add_review_node(self, canvas, label, x, *, video):
+        require(canvas in self.review_boards, "无法修改已有审片画布")
+        kind = "remote-videoNode" if video else "remote-textNode"
+        node = self._send(canvas, "addNode", dict(type=kind, label=label,
+                          position={"x": x, "y": 120}), write=True)["node"]
+        require(node["label"] == label and node["type"] == kind
+                and re.fullmatch(r"[0-9a-f-]{36}", node["id"]), "审片节点身份无效")
+        (self.video_nodes if video else self.created).add((canvas, node["id"]))
+        return node["id"]
+
+    def initialize_video(self, canvas, node_id, sha256):
+        require((canvas, node_id) in self.video_nodes and re.fullmatch(r"[0-9a-f]{64}", sha256),
+                "只允许初始化已核对的审片素材")
+        self.video_nodes.remove((canvas, node_id))
+        path = f"assets/{node_id}/{sha256}.mp4"
+        self._send(canvas, "nodeTools", {"nodeId": node_id, "name": "node:setVideo",
+                   "args": {"path": path, "mimeType": "video/mp4"}}, write=True)
 
     def initialize_text(self, canvas, node_id, text):
         require((canvas, node_id) in self.created, "不能编辑既有节点")

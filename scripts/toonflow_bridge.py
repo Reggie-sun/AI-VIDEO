@@ -202,6 +202,7 @@ class Bridge:
         return dict(snapshot=recent, delta=delta, candidate=self.candidate,
                     held=sorted(self.state.get("held", {})),
                     proposals=statuses,
+                    reviews={k: v["phase"] for k, v in self.state.get("reviews", {}).items()},
                     rehearsals={key: record["phase"]
                                 for key, record in self.state.get("previs", {}).items()})
 
