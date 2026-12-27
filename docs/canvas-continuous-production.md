@@ -86,6 +86,8 @@ GMI 结果通过 `scripts/ingest_gmi_blind_review.py <exact-video> <gmi-review.j
 
 assembled 整片可用 `scripts/run_assembled_gmi_gate.py <assembled-video> <state.json> --output <decision.json>` 一键执行。它会调用隔离 GMI、绑定状态账本和技术结果，再输出下一条持续生产路径。
 
+如果输入没有提供 MotionEvidence，assembled 闸门会从 exact 视频自动提取帧差和活动窗口，再和 GMI、状态账本一起判定。
+
 当路由为 `deterministic_pipeline` 时，使用 `ai_video.production.deterministic_pipeline.build_deterministic_pipeline_plan()` 或 `scripts/deterministic_pipeline_plan.py` 生成 exact 素材、帧范围和状态交接计划。该计划不调用 Provider，仍要求用户审片，且拒绝任何状态交接不一致或总帧数不一致的计划。
 
 计划通过后使用 `scripts/execute_deterministic_pipeline.py <plan.json> --output <exact.mp4>` 执行精确帧范围裁切和确定性连片。执行器会重新计算每个源素材 SHA，拒绝源漂移，统一帧率和音频参数，输出文件再进入 assembled GMI 闸门。

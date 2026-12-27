@@ -19,6 +19,12 @@ def test_assembled_gate_routes_exact_fail_candidate(tmp_path):
             "verdict": "FAIL",
         }],
         "technical_media_pass": True,
+        "motion_evidence": {
+            "source_kind": "dynamic_media",
+            "verdict": "PASS",
+            "blocking_findings": [],
+            "time_ranges": [],
+        },
         "repeated_failure_count": 2,
     }), encoding="utf-8")
     review = tmp_path / "review.json"

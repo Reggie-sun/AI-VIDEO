@@ -18,6 +18,7 @@ from ai_video.production.auto_production_control_plane import (
     AutoProductionInput,
     evaluate_auto_production,
 )
+from ai_video.production.motion_evidence import extract_motion_evidence
 
 
 def _sha256(path: Path) -> str:
@@ -51,6 +52,9 @@ def main() -> int:
     payload["artifact_sha256"] = _sha256(args.video)
     payload["gmi_review"] = json.loads(review_path.read_text(encoding="utf-8"))
     payload["required_review_scope"] = "assembled"
+    if payload.get("motion_evidence") is None:
+        payload["motion_evidence"] = extract_motion_evidence(args.video).evidence.model_dump(mode="json")
+    payload["require_motion_evidence"] = True
     decision = evaluate_auto_production(AutoProductionInput.model_validate(payload))
     args.output.write_text(json.dumps(decision.model_dump(mode="json"), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return 0
