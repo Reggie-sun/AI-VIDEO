@@ -54,8 +54,17 @@ def main() -> int:
     payload["required_review_scope"] = "assembled"
     # MotionEvidence is derived from the exact candidate every run. Caller-supplied
     # motion receipts have no artifact identity or freshness and cannot bypass
-    # the technical motion check.
-    payload["motion_evidence"] = extract_motion_evidence(args.video).evidence.model_dump(mode="json")
+    # the technical motion check. If the local extractor is unavailable, keep a
+    # structured NOT_EVALUATED receipt instead of crashing or trusting stale data.
+    try:
+        payload["motion_evidence"] = extract_motion_evidence(args.video).evidence.model_dump(mode="json")
+    except Exception as exc:
+        payload["motion_evidence"] = {
+            "source_kind": "dynamic_media",
+            "verdict": "NOT_EVALUATED",
+            "blocking_findings": [f"motion_evidence_unavailable:{type(exc).__name__}"],
+            "time_ranges": [],
+        }
     payload["require_motion_evidence"] = True
     decision = evaluate_auto_production(AutoProductionInput.model_validate(payload))
     args.output.write_text(json.dumps(decision.model_dump(mode="json"), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

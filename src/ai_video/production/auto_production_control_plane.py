@@ -137,15 +137,20 @@ def evaluate_auto_production(candidate: AutoProductionInput) -> AutoProductionDe
         blockers.append("gmi_not_evaluated")
 
     if blockers:
-        evidence_gap = any(
-            item.startswith((
-                "gmi_not_evaluated",
-                "gmi_artifact_identity_mismatch",
-                "gmi_review_scope_mismatch",
-                "motion_evidence_missing",
-                "motion:NOT_EVALUATED",
-            ))
-            for item in blockers
+        evidence_gap = (
+            candidate.gmi_review.verdict == "NOT_EVALUATED"
+            or candidate.motion_evidence is None
+            or candidate.motion_evidence.verdict == "NOT_EVALUATED"
+            or any(
+                item.startswith((
+                    "gmi_not_evaluated",
+                    "gmi_artifact_identity_mismatch",
+                    "gmi_review_scope_mismatch",
+                    "motion_evidence_missing",
+                    "motion:NOT_EVALUATED",
+                ))
+                for item in blockers
+            )
         )
         if evidence_gap:
             return AutoProductionDecision(

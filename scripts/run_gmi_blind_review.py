@@ -82,7 +82,10 @@ def _bind_review(payload: object, artifact_sha256: str) -> dict:
 
 
 def run_review(video: Path, *, model: str = "gemini-4-neon-high", timeout: int = 240) -> dict:
-    source_sha_before = _sha256(video)
+    try:
+        source_sha_before = _sha256(video)
+    except OSError:
+        return _not_evaluated("0" * 64, "source_unreadable")
     with tempfile.TemporaryDirectory(prefix="gmi-blind-") as isolated:
         isolated_root = Path(isolated)
         isolated_video = isolated_root / "candidate.mp4"
