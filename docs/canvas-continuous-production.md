@@ -102,7 +102,9 @@ assembled 整片可用 `scripts/run_assembled_gmi_gate.py <assembled-video> <sta
 
 连续生产队列使用 `ai_video.production.continuous_production_orchestrator.plan_continuation()` 选择下一条工作。失败候选进入修复、补证或确定性编排；通过候选进入用户审片，并在用户审片节点之后排入下一方向。队列不会把一个候选的失败当成项目结束，也不会在同类状态失败后无限重试同一模型路径。
 
-队列状态可以通过 `load_queue()` / `append_continuation()` 持久化到项目 JSON 文件。写入采用临时文件替换，Codex 会话中断后可以从 `active_job_id` 和 `jobs` 恢复下一项工作。
+队列状态可以通过 `load_queue()` / `append_continuation()` 持久化到项目 JSON 文件。写入采用临时文件替换。`claim_next_job()` 以原子替换把任务从 `queued` 改为 `running`，`record_job_result()` 记录 `completed`、`awaiting_user_review` 或 `failed`，所以会话中断后不会把一个任务静默当成已完成。重复领取同一个 job 会被拒绝，重复追加同一 job id 会保持幂等。确认进程已经退出后，恢复会话显式使用 `requeue_running_jobs()` 或 worker 的 `--recover-running`，恢复次数会留在 job 记录中。
+
+确定性任务由 `scripts/run_next_production_job.py --queue <queue.json> --job-input <job.json> --output <worker-result.json>` 消费。job 输入必须绑定精确的 plan、state ledger、输出 MP4 和 decision 文件。工人只执行确定性帧范围编排，然后重新运行隔离的 assembled GMI、MotionEvidence 和控制平面判定。FAIL 会保留视频、盲审和决策文件并追加下一项工作，PASS 只停在 `awaiting_user_review`，不会自动激活或跳过人工审片。`run_agent_repair` 和 Provider 生成仍须由明确的生成 owner 接入，缺少 handler 时任务会记录 `failed`，不会伪造媒体结果。
 
 现有 `VideoGenerationService.validate_once()` / `activate_once()` 通过 `ai_video.production.auto_production_activation.validate_and_activate_with_auto_gate()` 接入控制平面。GMI 或状态账本失败时，候选保持 inactive，队列继续路由修复；只有完整通过的 exact candidate 才释放现有验证和激活动作。
 

@@ -28,6 +28,14 @@ QueueAction = Literal[
     "start_next_direction",
 ]
 
+QueueStatus = Literal[
+    "queued",
+    "running",
+    "completed",
+    "awaiting_user_review",
+    "failed",
+]
+
 
 class ProductionQueueItem(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -64,23 +72,146 @@ def load_queue(path: str | Path) -> ContinuousQueueState:
     return ContinuousQueueState.model_validate(json.loads(queue_path.read_text(encoding="utf-8")))
 
 
+def _write_queue(path: str | Path, state: ContinuousQueueState) -> ContinuousQueueState:
+    """Persist queue state with a same-directory atomic replacement."""
+
+    queue_path = Path(path)
+    queue_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = queue_path.with_name(queue_path.name + ".tmp")
+    temporary.write_text(
+        json.dumps(state.model_dump(mode="json"), ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    temporary.replace(queue_path)
+    return state
+
+
+def _first_queued_job(state: ContinuousQueueState) -> dict | None:
+    for job in state.jobs:
+        if job.get("status") == "queued":
+            return job
+    return None
+
+
+def claim_next_job(
+    path: str | Path,
+    *,
+    job_id: str | None = None,
+) -> tuple[ContinuousQueueState, dict | None]:
+    """Atomically claim one queued job for a worker.
+
+    A claimed job is changed to ``running`` before any media command starts.
+    Re-running the worker with the same job id therefore cannot execute the
+    same queued job twice.
+    """
+
+    state = load_queue(path)
+    candidate = next(
+        (job for job in state.jobs if job.get("job_id") == job_id),
+        None,
+    ) if job_id else _first_queued_job(state)
+    if candidate is None:
+        return state, None
+    if candidate.get("status") != "queued":
+        raise ValueError(
+            f"job {candidate.get('job_id', job_id)!r} is not queued "
+            f"(status={candidate.get('status')!r})"
+        )
+    jobs = []
+    claimed: dict | None = None
+    for job in state.jobs:
+        if job.get("job_id") == candidate.get("job_id"):
+            claimed = dict(job)
+            claimed["status"] = "running"
+            jobs.append(claimed)
+        else:
+            jobs.append(job)
+    updated = ContinuousQueueState(
+        active_job_id=str(candidate.get("job_id")),
+        jobs=tuple(jobs),
+    )
+    return _write_queue(path, updated), claimed
+
+
+def requeue_running_jobs(
+    path: str | Path,
+    *,
+    job_id: str | None = None,
+) -> ContinuousQueueState:
+    """Explicitly recover jobs left running by an interrupted worker.
+
+    Recovery is opt-in because an active process must never be duplicated
+    automatically. The recovery marker remains in the job record for audit.
+    """
+
+    state = load_queue(path)
+    jobs = []
+    for job in state.jobs:
+        if job.get("status") == "running" and (job_id is None or job.get("job_id") == job_id):
+            recovered = dict(job)
+            recovered["status"] = "queued"
+            recovered["recovered_from_running"] = int(recovered.get("recovered_from_running", 0)) + 1
+            jobs.append(recovered)
+        else:
+            jobs.append(job)
+    active = next((job.get("job_id") for job in jobs if job.get("status") == "queued"), None)
+    return _write_queue(path, ContinuousQueueState(active_job_id=active, jobs=tuple(jobs)))
+
+
+def record_job_result(
+    path: str | Path,
+    job_id: str,
+    *,
+    status: QueueStatus,
+    result: dict | None = None,
+    error: str | None = None,
+) -> ContinuousQueueState:
+    """Atomically persist a terminal or user-review state for a job."""
+
+    if status not in {"completed", "awaiting_user_review", "failed"}:
+        raise ValueError(f"record_job_result requires a terminal status, got {status!r}")
+    state = load_queue(path)
+    jobs = []
+    found = False
+    for job in state.jobs:
+        if job.get("job_id") == job_id:
+            found = True
+            updated = dict(job)
+            updated["status"] = status
+            if result is not None:
+                updated["result"] = result
+            if error is not None:
+                updated["error"] = error
+            jobs.append(updated)
+        else:
+            jobs.append(job)
+    if not found:
+        raise KeyError(f"unknown queue job {job_id!r}")
+    next_queued = next(
+        (job.get("job_id") for job in jobs if job.get("status") == "queued"),
+        None,
+    )
+    active = job_id if status == "awaiting_user_review" else next_queued
+    return _write_queue(path, ContinuousQueueState(active_job_id=active, jobs=tuple(jobs)))
+
+
 def append_continuation(path: str | Path, plan: ContinuousProductionPlan) -> ContinuousQueueState:
     queue_path = Path(path)
     state = load_queue(queue_path)
+    if any(job.get("job_id") == plan.next_job_id for job in state.jobs):
+        return state
     jobs = list(state.jobs)
+    next_attempt = plan.next_job_id.rsplit(":", 1)[-1]
     jobs.append({
         "job_id": plan.next_job_id,
         "direction": plan.next_direction,
         "action": plan.action,
         "parent_job_id": plan.job_id,
+        "attempt": int(next_attempt) if next_attempt.isdigit() else 1,
         "status": "queued",
     })
     updated = ContinuousQueueState(active_job_id=plan.next_job_id, jobs=tuple(jobs))
-    queue_path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = queue_path.with_name(queue_path.name + ".tmp")
-    temporary.write_text(json.dumps(updated.model_dump(mode="json"), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    temporary.replace(queue_path)
-    return updated
+    return _write_queue(path, updated)
 
 
 def plan_continuation(item: ProductionQueueItem) -> ContinuousProductionPlan:
