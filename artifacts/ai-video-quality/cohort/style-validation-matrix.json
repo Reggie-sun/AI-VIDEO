@@ -1,0 +1,61 @@
+{
+  "schema_version": "style-validation-matrix/1",
+  "gate": "GMI blind assembled review required before automation baseline",
+  "candidates": [
+    {
+      "style": "写实",
+      "path": "/home/reggie/文档/ChatGPT/AI-VIDEO/靠窗一座/靠窗一座-连续性重拍48秒-手机修复版.mp4",
+      "sha256": "f46de2e7f536a4b423c8fc780869eadb9b5d1c937dd458e5063166b07f427969",
+      "duration_seconds": 48.022,
+      "resolution": "854x480",
+      "fps": "24/1",
+      "has_audio": true,
+      "gmi_verdict": "NOT_EVALUATED",
+      "reason": "GMI headless runner blocked by command permission and external eligibility error"
+    },
+    {
+      "style": "动画",
+      "path": "/home/reggie/文档/ChatGPT/AI-VIDEO/四路优化/实测/anime/film.mp4",
+      "sha256": "187d458ab1248c56592c77b8c4ac12a60dec1742575040060df5e604fb18948e",
+      "duration_seconds": 16.065,
+      "resolution": "854x480",
+      "fps": "23100/961",
+      "has_audio": true,
+      "gmi_verdict": "NOT_EVALUATED",
+      "reason": "GMI headless runner blocked by command permission and external eligibility error"
+    },
+    {
+      "style": "都市",
+      "path": "/home/reggie/文档/ChatGPT/AI-VIDEO/四路优化/实测/city/view.mp4",
+      "sha256": "36d5bd37b8d8dfcedb3635e9a85b84e03ce48ae5ea12228f17c8fb47e7937803",
+      "duration_seconds": 16.065,
+      "resolution": "854x480",
+      "fps": "23100/961",
+      "has_audio": true,
+      "gmi_verdict": "NOT_EVALUATED",
+      "reason": "GMI headless runner blocked by command permission and external eligibility error"
+    },
+    {
+      "style": "神话",
+      "path": "/home/reggie/文档/ChatGPT/AI-VIDEO/四路优化/实测/myth/view.mp4",
+      "sha256": "14c5c0cc58f488cda0a1c02a70bfd7847496aebe409fcf6143df5f74058aefa4",
+      "duration_seconds": 16.065,
+      "resolution": "854x480",
+      "fps": "23100/961",
+      "has_audio": true,
+      "gmi_verdict": "NOT_EVALUATED",
+      "reason": "GMI headless runner blocked by command permission and external eligibility error"
+    },
+    {
+      "style": "武侠",
+      "path": "/home/reggie/文档/ChatGPT/AI-VIDEO/四路优化/实测/wuxia/film.mp4",
+      "sha256": "57bc31ef9260d455a2bca9b709ae3cf8b00ef60f296ad1311041e774c1f71680",
+      "duration_seconds": 16.065,
+      "resolution": "854x480",
+      "fps": "23100/961",
+      "has_audio": true,
+      "gmi_verdict": "NOT_EVALUATED",
+      "reason": "GMI headless runner blocked by command permission and external eligibility error"
+    }
+  ]
+}

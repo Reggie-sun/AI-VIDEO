@@ -1,0 +1,20 @@
+{
+  "account": "agy07",
+  "home": "/home/reggie/.local/share/agy-profiles/agy07",
+  "login_status": "signed_in",
+  "email": "sunruijie42@gmail.com",
+  "gemini_weekly_remaining_fraction": 0.517082929611206,
+  "gemini_five_hour_remaining_fraction": 1.0,
+  "gmi_run": {
+    "model": "gemini-4-neon-high",
+    "seat_fixed": true,
+    "auto_switch": false,
+    "generation_called": false,
+    "review_verdict": "NOT_EVALUATED",
+    "reason": "headless tool required Bash command permission and auto-denied it",
+    "allowlist_attempt": ["command(ffmpeg)", "command(ffprobe)"],
+    "result": "still_denied"
+  },
+  "conclusion": "account_and_quota_available_but_gmi_headless_permission_blocked",
+  "recorded_at": "2026-12-28T00:00:00Z"
+}

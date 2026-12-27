@@ -1,0 +1,289 @@
+{
+  "schema_version": "quality-cohort-receipts/1",
+  "status": "template_only",
+  "automation_baseline": "frozen",
+  "candidates": [
+    {
+      "style": "写实",
+      "artifact_path": "/home/reggie/文档/ChatGPT/AI-VIDEO/靠窗一座/靠窗一座-连续性重拍48秒-手机修复版.mp4",
+      "artifact_sha256": "f46de2e7f536a4b423c8fc780869eadb9b5d1c937dd458e5063166b07f427969",
+      "gmi": {
+        "review_path": null,
+        "artifact_sha256": null,
+        "review_scope": "assembled",
+        "context_provided": false,
+        "verdict": "NOT_EVALUATED",
+        "blocking_findings": null,
+        "time_ranges": null
+      },
+      "state": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "verdict": "NOT_EVALUATED",
+        "transition_count": null,
+        "frame_time_refs_complete": false
+      },
+      "motion": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "verdict": "NOT_EVALUATED"
+      },
+      "audio": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "verdict": "NOT_EVALUATED",
+        "audio_reviewed": false
+      },
+      "technical": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "pass": false
+      },
+      "human_review": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "full_av_1x": false,
+        "audio_reviewed": false,
+        "decision": "NOT_EVALUATED",
+        "reviewer": null,
+        "viewed_at": null
+      },
+      "admission": "NOT_EVALUATED"
+    },
+    {
+      "style": "动画",
+      "artifact_path": "/home/reggie/文档/ChatGPT/AI-VIDEO/四路优化/实测/anime/film.mp4",
+      "artifact_sha256": "187d458ab1248c56592c77b8c4ac12a60dec1742575040060df5e604fb18948e",
+      "gmi": {
+        "review_path": null,
+        "artifact_sha256": null,
+        "review_scope": "assembled",
+        "context_provided": false,
+        "verdict": "NOT_EVALUATED",
+        "blocking_findings": null,
+        "time_ranges": null
+      },
+      "state": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "verdict": "NOT_EVALUATED",
+        "transition_count": null,
+        "frame_time_refs_complete": false
+      },
+      "motion": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "verdict": "NOT_EVALUATED"
+      },
+      "audio": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "verdict": "NOT_EVALUATED",
+        "audio_reviewed": false
+      },
+      "technical": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "pass": false
+      },
+      "human_review": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "full_av_1x": false,
+        "audio_reviewed": false,
+        "decision": "NOT_EVALUATED",
+        "reviewer": null,
+        "viewed_at": null
+      },
+      "admission": "NOT_EVALUATED"
+    },
+    {
+      "style": "都市",
+      "artifact_path": "/home/reggie/文档/ChatGPT/AI-VIDEO/四路优化/实测/city/view.mp4",
+      "artifact_sha256": "36d5bd37b8d8dfcedb3635e9a85b84e03ce48ae5ea12228f17c8fb47e7937803",
+      "gmi": {
+        "review_path": null,
+        "artifact_sha256": null,
+        "review_scope": "assembled",
+        "context_provided": false,
+        "verdict": "NOT_EVALUATED",
+        "blocking_findings": null,
+        "time_ranges": null
+      },
+      "state": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "verdict": "NOT_EVALUATED",
+        "transition_count": null,
+        "frame_time_refs_complete": false
+      },
+      "motion": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "verdict": "NOT_EVALUATED"
+      },
+      "audio": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "verdict": "NOT_EVALUATED",
+        "audio_reviewed": false
+      },
+      "technical": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "pass": false
+      },
+      "human_review": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "full_av_1x": false,
+        "audio_reviewed": false,
+        "decision": "NOT_EVALUATED",
+        "reviewer": null,
+        "viewed_at": null
+      },
+      "admission": "NOT_EVALUATED"
+    },
+    {
+      "style": "神话",
+      "artifact_path": "/home/reggie/文档/ChatGPT/AI-VIDEO/四路优化/实测/myth/view.mp4",
+      "artifact_sha256": "14c5c0cc58f488cda0a1c02a70bfd7847496aebe409fcf6143df5f74058aefa4",
+      "gmi": {
+        "review_path": null,
+        "artifact_sha256": null,
+        "review_scope": "assembled",
+        "context_provided": false,
+        "verdict": "NOT_EVALUATED",
+        "blocking_findings": null,
+        "time_ranges": null
+      },
+      "state": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "verdict": "NOT_EVALUATED",
+        "transition_count": null,
+        "frame_time_refs_complete": false
+      },
+      "motion": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "verdict": "NOT_EVALUATED"
+      },
+      "audio": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "verdict": "NOT_EVALUATED",
+        "audio_reviewed": false
+      },
+      "technical": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "pass": false
+      },
+      "human_review": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "full_av_1x": false,
+        "audio_reviewed": false,
+        "decision": "NOT_EVALUATED",
+        "reviewer": null,
+        "viewed_at": null
+      },
+      "admission": "NOT_EVALUATED"
+    },
+    {
+      "style": "武侠",
+      "artifact_path": "/home/reggie/文档/ChatGPT/AI-VIDEO/四路优化/实测/wuxia/film.mp4",
+      "artifact_sha256": "57bc31ef9260d455a2bca9b709ae3cf8b00ef60f296ad1311041e774c1f71680",
+      "gmi": {
+        "review_path": null,
+        "artifact_sha256": null,
+        "review_scope": "assembled",
+        "context_provided": false,
+        "verdict": "NOT_EVALUATED",
+        "blocking_findings": null,
+        "time_ranges": null
+      },
+      "state": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "verdict": "NOT_EVALUATED",
+        "transition_count": null,
+        "frame_time_refs_complete": false
+      },
+      "motion": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "verdict": "NOT_EVALUATED"
+      },
+      "audio": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "verdict": "NOT_EVALUATED",
+        "audio_reviewed": false
+      },
+      "technical": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "pass": false
+      },
+      "human_review": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "full_av_1x": false,
+        "audio_reviewed": false,
+        "decision": "NOT_EVALUATED",
+        "reviewer": null,
+        "viewed_at": null
+      },
+      "admission": "NOT_EVALUATED"
+    },
+    {
+      "style": "都市-单镜候选",
+      "artifact_path": "/home/reggie/文档/ChatGPT/AI-VIDEO/风格验证总览/city-clean-single/production/scene1/film.mp4",
+      "artifact_sha256": "20d2fbd5b774dd733c8dd541aad1a3dca0095493dd2db3fed79e672ed3d2b294",
+      "gmi": {
+        "review_path": null,
+        "artifact_sha256": null,
+        "review_scope": "assembled",
+        "context_provided": false,
+        "verdict": "NOT_EVALUATED",
+        "blocking_findings": null,
+        "time_ranges": null
+      },
+      "state": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "verdict": "NOT_EVALUATED",
+        "transition_count": null,
+        "frame_time_refs_complete": false
+      },
+      "motion": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "verdict": "NOT_EVALUATED"
+      },
+      "audio": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "verdict": "NOT_EVALUATED",
+        "audio_reviewed": false
+      },
+      "technical": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "pass": false
+      },
+      "human_review": {
+        "receipt_path": null,
+        "artifact_sha256": null,
+        "full_av_1x": false,
+        "audio_reviewed": false,
+        "decision": "NOT_EVALUATED",
+        "reviewer": null,
+        "viewed_at": null
+      },
+      "admission": "NOT_EVALUATED"
+    }
+  ]
+}

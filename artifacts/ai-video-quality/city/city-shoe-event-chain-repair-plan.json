@@ -1,0 +1,86 @@
+{
+  "schema_version": "city-shoe-event-chain-repair/1",
+  "status": "offline_repair_scope_only",
+  "source_video": {
+    "path": "/home/reggie/文档/ChatGPT/AI-VIDEO/风格验证总览/city-pilot2/鞋子穿上修复/production/scene1/film.mp4",
+    "sha256": "e2f281c427f177f1392ddada113f62afd4c84d229784bb6da31e228cb11766a3",
+    "do_not_promote": true
+  },
+  "reason": [
+    "现有候选可读但换鞋左右脚错位",
+    "跳切省略可达动作",
+    "袜子与鞋状态矛盾",
+    "末态未被完整证明"
+  ],
+  "units": [
+    {
+      "unit_id": "shoe-rack-to-floor",
+      "duration_seconds_target": [
+        5,
+        8
+      ],
+      "open_state": "same_yellow_pair_on_fixed_rack; white_canvas_shoes_on; threshold_visible",
+      "action": "visible_hand_removes_same_pair_and_places_both_shoes_on_dry_inside_floor",
+      "close_state": "same_yellow_pair_on_dry_inside_floor; white_canvas_shoes_on",
+      "must_show": [
+        "hand_contact",
+        "same_pair_both_visible",
+        "no_jump_cut",
+        "stable_pattern_and_left_right"
+      ]
+    },
+    {
+      "unit_id": "floor-to-worn",
+      "duration_seconds_target": [
+        5,
+        8
+      ],
+      "open_state": "same_pair_on_dry_inside_floor; both_white_canvas_shoes_still_worn; luggage_and_floor_visible",
+      "action": "daughter_explicitly_removes_white_shoes_one_at_a_time_and_places_them_by_luggage; left_foot_enters_same_yellow_shoe_while_right_foot_remains_visible; right_foot_enters_second_yellow_shoe; she_stands_only_after_both_contacts_are_visible",
+      "close_state": "both_yellow_shoes_worn; white_shoes_left_by_luggage",
+      "must_show": [
+        "white_shoe_removal",
+        "white_shoes_by_luggage_before_yellow_wear",
+        "left_right_foot_topology",
+        "sock_to_shoe_transition",
+        "contact_and_weight",
+        "no_pattern_change",
+        "no_offscreen_swap"
+      ]
+    },
+    {
+      "unit_id": "worn-to-inside",
+      "duration_seconds_target": [
+        5,
+        8
+      ],
+      "open_state": "both_yellow_shoes_worn; threshold_outside_to_inside; luggage_outside",
+      "action": "daughter_crosses_threshold_once_without_reverse_or_repeat",
+      "close_state": "both_yellow_shoes_worn; luggage_outside; white_shoes_outside; father_inside",
+      "must_show": [
+        "single_crossing",
+        "no_time_regression",
+        "end_state_same_frame",
+        "dialogue_audio_sync"
+      ]
+    }
+  ],
+  "per_unit_gate": [
+    "exact_mp4_sha256",
+    "assembled_gmi_blind_pass",
+    "motion_evidence_pass",
+    "state_transition_with_frame_time_refs",
+    "full_av_1x_audio_view",
+    "space_props_axis_continuity_pass"
+  ],
+  "assembly_gate": [
+    "all_units_pass",
+    "assembled_exact_sha256",
+    "assembled_gmi_blind_pass",
+    "full_av_1x_human_go",
+    "state_chain_closed",
+    "audio_sync_pass"
+  ],
+  "provider_status": "not_submitted",
+  "automation_status": "frozen_until_three_independent_cohort_passes"
+}

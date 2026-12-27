@@ -1,0 +1,78 @@
+{
+  "schema_version": "city-unit01-reference-package/1",
+  "status": "planning_only",
+  "provider_submit_allowed": false,
+  "source_candidate_sha256": "e2f281c427f177f1392ddada113f62afd4c84d229784bb6da31e228cb11766a3",
+  "references": [
+    {
+      "path": "/home/reggie/文档/ChatGPT/AI-VIDEO/风格验证总览/city-pilot2/鞋子穿上修复/production/scene1/01.png",
+      "sha256": "facb7852b0d8d3b2571b6c7cf723c8824db97005dc11f25c5582d4c0eead5e21",
+      "role": "identity_or_space_reference",
+      "approved_for_new_submit": false
+    },
+    {
+      "path": "/home/reggie/文档/ChatGPT/AI-VIDEO/风格验证总览/city-pilot2/鞋子穿上修复/production/scene1/02.png",
+      "sha256": "6e2ea108ec8ddb55a936ada1b986ff0a367357044bfc65cfe7985118c12f1293",
+      "role": "identity_or_space_reference",
+      "approved_for_new_submit": false
+    },
+    {
+      "path": "/home/reggie/文档/ChatGPT/AI-VIDEO/风格验证总览/city-pilot2/鞋子穿上修复/production/scene1/03.png",
+      "sha256": "8212053f5199f015e80fbfc6fb25a61057233c479bfb49ca13250be670f80e41",
+      "role": "identity_or_space_reference",
+      "approved_for_new_submit": false
+    },
+    {
+      "path": "/home/reggie/文档/ChatGPT/AI-VIDEO/风格验证总览/city-pilot2/鞋子穿上修复/production/scene1/04.png",
+      "sha256": "38009975f7884c09e23d573ddc5de5f17875b43454e9d1f106bd2ea9a860a8b5",
+      "role": "identity_or_space_reference",
+      "approved_for_new_submit": false
+    },
+    {
+      "path": "/home/reggie/文档/ChatGPT/AI-VIDEO/风格验证总览/city-pilot2/鞋子穿上修复/production/scene1/05.png",
+      "sha256": "0c08a058d72eaa21c5c0bc1a284a6e815aedf85649f01abd491a412254e9fae5",
+      "role": "identity_or_space_reference",
+      "approved_for_new_submit": false
+    },
+    {
+      "path": "/home/reggie/文档/ChatGPT/AI-VIDEO/风格验证总览/city-pilot2/鞋子穿上修复/production/scene1/06.png",
+      "sha256": "ee81c232ad9b11ef2c32cb13ed04fa24067c0ac7714e67588a868c2930b04651",
+      "role": "identity_or_space_reference",
+      "approved_for_new_submit": false
+    }
+  ],
+  "unit": {
+    "unit_id": "shoe-rack-to-floor",
+    "duration_seconds": [
+      5,
+      8
+    ],
+    "camera": "single locked floor-level shot; no cut",
+    "open_state": "same yellow slipper pair on fixed lower rack; white shoes and red luggage outside",
+    "action": "visible hand removes the same pair, carries them continuously, and places both on dry floor beside white shoes",
+    "close_state": "same pair on dry floor, both shoes visible, white shoes and luggage unchanged",
+    "forbidden": [
+      "offscreen handoff",
+      "jump cut",
+      "new shoe pattern",
+      "wet-to-dry teleport",
+      "reverse time",
+      "hidden camera change"
+    ]
+  },
+  "required_pre_submit": [
+    "new preview approval for this unit",
+    "fresh exact request",
+    "fresh quote and budget reservation",
+    "durable intent",
+    "one-use permit",
+    "video-analysis after fetch",
+    "assembled GMI after assembly",
+    "human full_av_1x GO"
+  ],
+  "known_failure_evidence": [
+    "current source montage repeats openings",
+    "existing source-to-wear edit is diagnostic only",
+    "current GMI headless permission unavailable"
+  ]
+}

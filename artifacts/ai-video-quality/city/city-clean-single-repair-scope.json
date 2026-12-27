@@ -1,0 +1,77 @@
+{
+  "schema_version": "city-clean-single-repair-scope/1",
+  "status": "planning_only",
+  "source_video": {
+    "path": "/home/reggie/文档/ChatGPT/AI-VIDEO/风格验证总览/city-clean-single/production/scene1/film.mp4",
+    "sha256": "20d2fbd5b774dd733c8dd541aad1a3dca0095493dd2db3fed79e672ed3d2b294",
+    "duration_seconds": 16.065,
+    "do_not_promote": true
+  },
+  "known_constraints": [
+    "current source is a single continuous shot candidate",
+    "state transitions and GMI are NOT_EVALUATED",
+    "new reference package required before any paid reshoot"
+  ],
+  "units": [
+    {
+      "unit_id": "take-shoes",
+      "target_seconds": [
+        5,
+        8
+      ],
+      "open_state": "father at fixed lower rack; same yellow pair on rack; white shoes and luggage outside",
+      "action": "father visibly removes same pair and carries them to dry threshold floor without cut",
+      "close_state": "same pair on dry threshold floor beside white shoes",
+      "must_show": [
+        "hand-shoe contact",
+        "same pair",
+        "single continuous shot",
+        "no appearance drift"
+      ]
+    },
+    {
+      "unit_id": "remove-white-and-wear-yellow",
+      "target_seconds": [
+        6,
+        10
+      ],
+      "open_state": "white shoes on feet; yellow pair on dry floor",
+      "action": "daughter removes white shoes one by one, places them by luggage, then wears yellow shoes with both foot transitions visible",
+      "close_state": "both yellow shoes worn; white shoes remain outside",
+      "must_show": [
+        "white shoes leave feet",
+        "left-right topology",
+        "sock transition",
+        "weight/contact",
+        "no offscreen swap"
+      ]
+    },
+    {
+      "unit_id": "cross-threshold",
+      "target_seconds": [
+        4,
+        7
+      ],
+      "open_state": "both yellow shoes worn; luggage and white shoes outside",
+      "action": "daughter crosses threshold once and settles inside",
+      "close_state": "yellow shoes inside; luggage and white shoes outside",
+      "must_show": [
+        "single crossing",
+        "no reverse",
+        "same axis",
+        "audio sync"
+      ]
+    }
+  ],
+  "gates": [
+    "exact_sha",
+    "per_unit_video_analysis",
+    "state_frame_time_refs",
+    "motion_pass",
+    "audio_pass",
+    "assembled_gmi_pass",
+    "full_av_1x_human_go"
+  ],
+  "provider_status": "not_submitted",
+  "automation_status": "frozen"
+}

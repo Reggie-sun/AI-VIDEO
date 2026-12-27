@@ -1,0 +1,114 @@
+{
+  "schema_version": "ai-video-canonical-artifacts/1",
+  "root": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality",
+  "source_authority": "repository",
+  "desktop_source_root": "/home/reggie/文档/ChatGPT/AI-VIDEO",
+  "artifacts": {
+    "cohort/quality-cohort-receipts.template.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/cohort/quality-cohort-receipts.template.json",
+      "sha256": "a9f35b182eb4d9aa950b7744c7e8c8594f28162d270c69a143d3665f0fa4279b",
+      "bytes": 8406
+    },
+    "cohort/style-validation-matrix.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/cohort/style-validation-matrix.json",
+      "sha256": "9fefb28efebcab5e5465931efa69cd814dee64981b9ed65806d7cff8c1b7b4d4",
+      "bytes": 2495
+    },
+    "cohort/gmi-agy07-interactive-handoff.md": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/cohort/gmi-agy07-interactive-handoff.md",
+      "sha256": "714beff79e492e6596098fa20eefeb196bba7989926c5689b87b4e4eccedf397",
+      "bytes": 1637
+    },
+    "cohort/quality-cohort-admission-current.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/cohort/quality-cohort-admission-current.json",
+      "sha256": "6040116ff99fd62aa39b3bcb2e5c6c362ba5c2cfcd11969d7dd86c7cd7b04483",
+      "bytes": 1903
+    },
+    "cohort/gmi-eligibility-agy07.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/cohort/gmi-eligibility-agy07.json",
+      "sha256": "600857be2584749b834ab5f496600a7b55a740e68fb206bc3bf3324aab5ebc1b",
+      "bytes": 731
+    },
+    "city/city-clean-single-source.mp4": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/city-clean-single-source.mp4",
+      "sha256": "20d2fbd5b774dd733c8dd541aad1a3dca0095493dd2db3fed79e672ed3d2b294",
+      "bytes": 11694619
+    },
+    "city/city-clean-single-24fps-preview.mp4": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/city-clean-single-24fps-preview.mp4",
+      "sha256": "ff8a633eac5892df583a20814bb021d95028fa90442e94364b3c152404d10c3d",
+      "bytes": 2778678
+    },
+    "city/diagnostic-chain-source-to-wear.mp4": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/diagnostic-chain-source-to-wear.mp4",
+      "sha256": "726313f34b58d61795ab755426d413c5214ce58a12ae07e396293b7f36b3a0bc",
+      "bytes": 3029573
+    },
+    "city/city-clean-single-review.html": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/city-clean-single-review.html",
+      "sha256": "fd90c5a30786dbdcf31ac9bead5bd168feaae718a841c04f5ca8a3b9ca6a9a98",
+      "bytes": 1415
+    },
+    "city/city-shoe-three-unit-diagnostic-assembly.mp4": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/city-shoe-three-unit-diagnostic-assembly.mp4",
+      "sha256": "c4d2e36c006482b9b3354994844b1e48a8a9401ebd50eb3ed4926e03123d0f8f",
+      "bytes": 1716306
+    },
+    "city/unit01-reference-package.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/unit01-reference-package.json",
+      "sha256": "1b986aaed9215fa8dc0978f9d58603d023aec1a32af26e7925056c6d269f9433",
+      "bytes": 3239
+    },
+    "city/city-shoe-event-chain-repair-plan.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/city-shoe-event-chain-repair-plan.json",
+      "sha256": "ec63b87178115b6e1a18e0c4a15e03ee8cfc1498acd997dd7840d6421caf22b1",
+      "bytes": 2957
+    },
+    "city/source-chain-0-12s-preview.mp4": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/source-chain-0-12s-preview.mp4",
+      "sha256": "1bd794f1cf1d11ad57934162b490f61f185092d618384645e7f8d3d74deae7f5",
+      "bytes": 2278472
+    },
+    "city/city-clean-single-repair-scope.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/city-clean-single-repair-scope.json",
+      "sha256": "b3916805abb9092a3563187beff8c1899d9b7058e5070b3b7615dbfd85ee07f3",
+      "bytes": 2408
+    },
+    "city/city-candidate-comparison.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/city-candidate-comparison.json",
+      "sha256": "5341c457781868821b4f44cf9b2059766b8ce890b7fad5c1f48db02331417a01",
+      "bytes": 971
+    },
+    "city/unit02-first-foot-preview.mp4": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/unit02-first-foot-preview.mp4",
+      "sha256": "87968b559435375629cb59551341603a34fca8da875736ac64d5653e2f1cc2e1",
+      "bytes": 460057
+    },
+    "city/city-cohort-review.html": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/city-cohort-review.html",
+      "sha256": "46452922622c834d58ff9fce29ce0f4010d41db4942550f80f1dfe8e985509f0",
+      "bytes": 1674
+    },
+    "city/unit01-rack-to-floor-preview.mp4": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/unit01-rack-to-floor-preview.mp4",
+      "sha256": "ace1da95f4a460b082220b2e5c6c42e05f1e35dc0d73bd1d2fecfc2ffb890d0f",
+      "bytes": 672731
+    },
+    "city/unit03-cross-threshold-preview.mp4": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/unit03-cross-threshold-preview.mp4",
+      "sha256": "e1d896c1bfed30dff5923031e0212c2bb7e6fe51cfbc82b0945b244c63977ec2",
+      "bytes": 684309
+    },
+    "city/city-clean-two-source.mp4": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/city-clean-two-source.mp4",
+      "sha256": "0ffda9acca44e6804d37650d6797adfe6ca6bbe3c29b3a17b07f1b24152a6618",
+      "bytes": 12056776
+    },
+    "city/city-clean-two-24fps-preview.mp4": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/city-clean-two-24fps-preview.mp4",
+      "sha256": "39e2d5eae5a25c8fc84c853f510e3980594c027074ea565b6441c5fece5d44fe",
+      "bytes": 3200224
+    }
+  },
+  "quality_status": "frozen_until_gmi_and_human_go"
+}

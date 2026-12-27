@@ -1,0 +1,20 @@
+{
+  "schema_version": "city-candidate-comparison/1",
+  "status": "comparison_only",
+  "candidates": [
+    {
+      "label": "city-clean-single",
+      "path": "/home/reggie/文档/ChatGPT/AI-VIDEO/风格验证总览/city-clean-single/production/scene1/city-clean-single-24fps-preview.mp4",
+      "sha256": "ff8a633eac5892df583a20814bb021d95028fa90442e94364b3c152404d10c3d",
+      "status": "NOT_EVALUATED"
+    },
+    {
+      "label": "city-clean-two",
+      "path": "/home/reggie/文档/ChatGPT/AI-VIDEO/风格验证总览/city-clean-two/production/scene1/city-clean-two-24fps-preview.mp4",
+      "sha256": "39e2d5eae5a25c8fc84c853f510e3980594c027074ea565b6441c5fece5d44fe",
+      "status": "NOT_EVALUATED"
+    }
+  ],
+  "selection_rule": "Do not promote either candidate until exact assembled GMI PASS + state/motion/audio receipts + human full_av_1x GO.",
+  "next_shot_priority": "city-clean-two for object-source readability; city-clean-single for continuity holdout"
+}
