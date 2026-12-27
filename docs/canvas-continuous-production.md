@@ -106,6 +106,8 @@ assembled 整片可用 `scripts/run_assembled_gmi_gate.py <assembled-video> <sta
 
 确定性任务由 `scripts/run_next_production_job.py --queue <queue.json> --job-input <job.json> --output <worker-result.json>` 消费。job 输入必须绑定精确的 plan、state ledger、输出 MP4 和 decision 文件。工人只执行确定性帧范围编排，然后重新运行隔离的 assembled GMI、MotionEvidence 和控制平面判定。FAIL 会保留视频、盲审和决策文件并追加下一项工作，PASS 只停在 `awaiting_user_review`，不会自动激活或跳过人工审片。`run_agent_repair` 和 Provider 生成仍须由明确的生成 owner 接入，缺少 handler 时任务会记录 `failed`，不会伪造媒体结果。
 
+队列文件和 CLI 报告文件必须分开，`continue_production_queue.py` 会拒绝用同一路径覆盖队列。队列加载时也会拒绝重复 `job_id` 或指向不存在任务的 `active_job_id`，避免损坏状态被继续传播。
+
 现有 `VideoGenerationService.validate_once()` / `activate_once()` 通过 `ai_video.production.auto_production_activation.validate_and_activate_with_auto_gate()` 接入控制平面。GMI 或状态账本失败时，候选保持 inactive，队列继续路由修复；只有完整通过的 exact candidate 才释放现有验证和激活动作。
 
 自动激活默认要求 GMI 的 `review_scope` 为 `assembled`。单镜 GMI 只用于逐 Shot 诊断，不能替代整片时间线盲审；只有 assembled exact video 的 GMI PASS 才能进入用户审片路径。

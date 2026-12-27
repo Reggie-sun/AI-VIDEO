@@ -69,12 +69,25 @@ def load_queue(path: str | Path) -> ContinuousQueueState:
     queue_path = Path(path)
     if not queue_path.exists():
         return ContinuousQueueState()
-    return ContinuousQueueState.model_validate(json.loads(queue_path.read_text(encoding="utf-8")))
+    state = ContinuousQueueState.model_validate(json.loads(queue_path.read_text(encoding="utf-8")))
+    _validate_queue_state(state)
+    return state
+
+
+def _validate_queue_state(state: ContinuousQueueState) -> None:
+    job_ids = [job.get("job_id") for job in state.jobs]
+    if any(not isinstance(job_id, str) or not job_id for job_id in job_ids):
+        raise ValueError("queue jobs require non-empty string job_id values")
+    if len(set(job_ids)) != len(job_ids):
+        raise ValueError("queue contains duplicate job_id values")
+    if state.active_job_id is not None and state.active_job_id not in set(job_ids):
+        raise ValueError("queue active_job_id does not reference a known job")
 
 
 def _write_queue(path: str | Path, state: ContinuousQueueState) -> ContinuousQueueState:
     """Persist queue state with a same-directory atomic replacement."""
 
+    _validate_queue_state(state)
     queue_path = Path(path)
     queue_path.parent.mkdir(parents=True, exist_ok=True)
     temporary = queue_path.with_name(queue_path.name + ".tmp")

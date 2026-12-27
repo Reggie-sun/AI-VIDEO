@@ -85,3 +85,28 @@ def test_running_job_requires_explicit_recovery(tmp_path):
     recovered = requeue_running_jobs(path)
     assert recovered.jobs[0]["status"] == "queued"
     assert recovered.jobs[0]["recovered_from_running"] == 1
+
+
+def test_load_queue_rejects_duplicate_job_ids(tmp_path):
+    path = tmp_path / "queue.json"
+    path.write_text(json.dumps({
+        "active_job_id": "job-1",
+        "jobs": [
+            {"job_id": "job-1", "status": "queued"},
+            {"job_id": "job-1", "status": "queued"},
+        ],
+    }), encoding="utf-8")
+    import pytest
+    with pytest.raises(ValueError, match="duplicate job_id"):
+        load_queue(path)
+
+
+def test_load_queue_rejects_unknown_active_job(tmp_path):
+    path = tmp_path / "queue.json"
+    path.write_text(json.dumps({
+        "active_job_id": "missing",
+        "jobs": [{"job_id": "job-1", "status": "queued"}],
+    }), encoding="utf-8")
+    import pytest
+    with pytest.raises(ValueError, match="active_job_id"):
+        load_queue(path)

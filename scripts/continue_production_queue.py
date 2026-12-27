@@ -28,6 +28,8 @@ def main() -> int:
     parser.add_argument("--queue", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    if args.queue.resolve() == args.output.resolve():
+        parser.error("--queue and --output must be different files")
     candidate = AutoProductionInput.model_validate(
         json.loads(args.candidate_json.read_text(encoding="utf-8"))
     )
