@@ -58,6 +58,7 @@ def execute(plan: DeterministicPipelineInput, *, output: Path, fps: int = 24) ->
         subprocess.run([
             "ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0",
             "-i", str(concat), "-vf", f"fps={fps}", "-r", str(fps),
+            "-t", str(validated.target_duration_frames / fps),
             "-c:v", "libx264", "-preset", "medium", "-crf", "18",
             "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "48000", "-ac", "2",
             "-b:a", "192k", "-movflags", "+faststart", str(output),
