@@ -38,6 +38,23 @@ Date: 2026-12-26
 没有完整原速声画审看证明。审看副本不替代原件结果，不激活，不代签正式验收。
 一次试拍不能证明方法的普遍优劣，不产生跨实验结论。
 
+## Approved Viewing Reference
+
+用户观看后评价「这个明显合理多了好吧，非常OK。」随后要求把做法写入工作流。
+本项目据此将桌面试拍目录下的 `深潜站07-回声·别开-审看版.mp4` 用作剧情试拍的观感对照。
+该副本 SHA-256 为 `8f805cb5e5881f789801ef27985bbd7c0d32f71fa1ef79d91ee3ef85c8d67f60`。
+这条反馈只针对修订审看版。原件的失败项、未展示的转身和独立原速声画证据缺口保留，
+不推导其他项目的效果、升档授权或正式验收。
+
+| 看片时要问 | 本片可对照的动作 |
+| --- | --- |
+| 谁要做什么，谁阻止了他？ | 约 6.2–7.6 秒，裸手触盖，手套按住。 |
+| 角色何时察觉，观众何时看见？ | 警告后低鸣，周衡抬眼，约 15.3 秒才见蝠鲼。 |
+| 最后一步能看出选择吗？ | 约 19.5 秒水母转蓝，23.44 秒周衡把手放回桌面，罐盖仍闭合。 |
+
+按[导演工作流](../../.agents/skills/open-video/SKILL.md#read-the-storyboard-before-shooting)
+在新项目里检查同类因果关系。没有本地影片时可读上表理解审查意图，不能声称已看过原片。
+
 ## Evidence Index
 
 | evidence_id | independence_key | experiment_id | attempt_id | arm_id | artifact_sha256 | proof_layer | verdict | failure_class | relation_kind | related_evidence_id | source |

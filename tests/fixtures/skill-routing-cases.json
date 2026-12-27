@@ -505,5 +505,22 @@
       "claude": "parent",
       "codex": "parent"
     }
+  },
+  {
+    "id": "storyboard-blind-review",
+    "input": "剧情试拍前，请独立盲读这版无说明分镜，检查人物最后的选择和信息是否提前揭示。只给退修判断，暂不生成视频。",
+    "expected_skills": [
+      "open-video"
+    ],
+    "forbidden_skills": [
+      "h3-video",
+      "seedance-authoring",
+      "vidu-authoring"
+    ],
+    "rationale": "开拍前的动作因果、揭示时机和分镜退修由导演工作流处理，尚未进入模型适配。",
+    "expected_roles": {
+      "claude": "parent",
+      "codex": "parent"
+    }
   }
 ]
