@@ -117,3 +117,30 @@ PYTHONPATH=src:. .venv/bin/python -m scripts.toonflow_production \
 - 所有镜头可合成后，`render_options()` 提供既有 HyperFrames 参数，经 `render` 和 `deliver` 重开当前输出。回传的是经过检查的候选，用户最终验收仍保持独立。原件已取回而回传失败时，只核对和恢复回传。
 
 验证范围与限制见[联调记录](record_for_agent/2026-12-26-toonflow-delivery.md)。
+
+## 由 Agent 选片并按画布改剪
+
+Agent 负责选取原片、检查剪接和提出修订。操作者可在 Toonflow 接管指定镜头并修改文字选项。画布只决定采用哪个已登记的片段，不能指定路径、程序或授权。保存后，Agent 读取新版本，归还接管时必须携带该版本。单独移动节点不触发换片。
+
+本机目录文件是 UTF-8 JSON，顶层含 `title`、整数 `fps` 与按播放顺序排列的 `shots`（2 至 100 项）。每项有唯一镜号 `unit`、绑定的文字节点 ID `node` 和 `choices`。每个选项名与画布文字相同，其值包含本机 MP4 的绝对真实路径 `path`、文件 `sha256`、以秒计的 `in` 和 `out`。入点包含、出点不包含，均须落在目标帧上。目录由宿主核对并固定文件摘要。
+
+在仓库根目录使用已核实的工作区、工作画布及 inspect 返回的内容版本。示例中的目录和工具配置均由宿主提供。
+
+```bash
+python -m scripts.toonflow --workspace "$WORKSPACE" --canvas "$CANVAS" --start \
+  cut-list --catalog "$CATALOG" --catalog-sha256 "$CATALOG_SHA" \
+  --key edit1 --expect "$REV"
+```
+
+- 返回的 `result.plan` 和 `result.plan_sha256` 分别传给下方的 PLAN 和 PLAN_SHA。同编号重放核对原计划。文本未登记、素材变化、镜头仍在接管或版本过期都会停止导出。
+- 修订使用新编号并传 `--parent edit1`。增加备选时加 `--previous-catalog` 指向原目录，旧镜号、顺序、节点、选项含义均不可更换。返回的 changed 按片段与入出点比较。inspect 的 cuts.current 仅表示工作画布内容版本匹配。
+- Linux 工具配置 JSON 包含 `repository`、`browser`、`node`、`ffmpeg`、`ffprobe`、`unshare`、`bash`、`ip`、`mount` 的绝对真实路径。使用已安装该仓库的 Python 环境、HyperFrames 0.7.103、可用的用户及挂载命名空间和本地浏览器。
+
+```bash
+.venv/bin/python -IB scripts/toonflow_render.py "$PLAN" review1 \
+  --plan-sha256 "$PLAN_SHA" --config "$TOOLS" --output-dir "$REVIEWS"
+```
+
+渲染仅写全新版本目录。后续可指定 `--reuse review1` 核对并复用已导入的全长副本。每次仍解析及渲染整条时间线。原片须为零起点的 H.264 与 AAC 双流 MP4。检查输出的 imports.json、resolved-timeline.json 和 render-receipt.json，复听实际文件和接点后，用上文审片命令回传。失败时保留目录与证据。此路径不付费、不激活正式成片。
+
+[《回声》实测与限制](record_for_agent/2026-12-26-toonflow-cut-revision.md)

@@ -45,6 +45,13 @@ def arguments(argv):
     publish.add_argument("--folder", type=Path, required=True)
     publish.add_argument("--source", type=Path, required=True)
     publish.add_argument("--resume", action="store_true", help="Reconcile a confirmed partial local review board")
+    cut = actions.add_parser("cut-list", help="Resolve saved text choices to a pinned local edit list")
+    cut.add_argument("--catalog", type=Path, required=True)
+    cut.add_argument("--catalog-sha256", required=True)
+    cut.add_argument("--key", required=True)
+    cut.add_argument("--parent")
+    cut.add_argument("--previous-catalog", type=Path)
+    cut.add_argument("--expect", required=True)
     watch = actions.add_parser("watch", help="Refresh a dedicated page periodically. No automatic writes.")
     watch.add_argument("--interval", type=int, default=30)
     watch.add_argument("--cycles", type=int, default=0, help="0 for continuous observation")
@@ -78,6 +85,9 @@ def perform(args):
             if args.action == "review-board":
                 from scripts.toonflow_delivery import review_board
                 return review_board(bridge, args)
+            if args.action == "cut-list":
+                from scripts.toonflow_edit import cut_list
+                return cut_list(bridge, args)
             if args.action == "previs":
                 from scripts.toonflow_previs import run_previs
                 return run_previs(bridge, args)
