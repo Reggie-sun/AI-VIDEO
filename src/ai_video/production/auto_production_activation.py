@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -16,6 +16,16 @@ from ai_video.production.auto_production_control_plane import (
 class _VideoService(Protocol):
     def validate_once(self, *, attempt_id: str, **kwargs: Any) -> object: ...
     def activate_once(self, *, attempt_id: str) -> object: ...
+
+
+class HumanReviewGo(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    artifact_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    review_scope: Literal["assembled"] = "assembled"
+    reviewer: str = Field(min_length=1)
+    viewed_at: str = Field(min_length=1)
+    decision: Literal["GO"] = "GO"
 
 
 class AutoProductionActivationResult(BaseModel):
@@ -32,11 +42,16 @@ def validate_and_activate_with_auto_gate(
     attempt_id: str,
     candidate: AutoProductionInput,
     validate_kwargs: dict[str, Any] | None = None,
+    human_go: HumanReviewGo | None = None,
 ) -> AutoProductionActivationResult:
     """Gate validation/activation after exact media and GMI review."""
 
     decision = evaluate_auto_production(candidate)
     if decision.decision != "ready_for_user_review":
+        return AutoProductionActivationResult(
+            decision=decision, activated=False, attempt_id=attempt_id
+        )
+    if human_go is None or human_go.artifact_sha256 != candidate.artifact_sha256:
         return AutoProductionActivationResult(
             decision=decision, activated=False, attempt_id=attempt_id
         )

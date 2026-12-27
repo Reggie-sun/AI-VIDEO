@@ -1,4 +1,4 @@
-from ai_video.production.auto_production_activation import validate_and_activate_with_auto_gate
+from ai_video.production.auto_production_activation import HumanReviewGo, validate_and_activate_with_auto_gate
 from ai_video.production.auto_production_control_plane import AutoProductionInput, GmiBlindReview, MotionEvidence, StateTransitionEvidence
 
 SHA = "d" * 64
@@ -37,11 +37,24 @@ def test_fail_keeps_candidate_inactive():
     assert service.calls == []
 
 
-def test_pass_releases_validation_and_activation():
+def test_pass_without_human_go_stops_at_user_review():
     service = FakeVideoService()
     result = validate_and_activate_with_auto_gate(
         video_service=service, attempt_id="attempt-pass", candidate=candidate(),
         validate_kwargs={"probe": "exact-probe"},
+    )
+    assert result.activated is False
+    assert service.calls == []
+
+
+def test_pass_releases_validation_and_activation_after_human_go():
+    service = FakeVideoService()
+    result = validate_and_activate_with_auto_gate(
+        video_service=service, attempt_id="attempt-pass", candidate=candidate(),
+        validate_kwargs={"probe": "exact-probe"},
+        human_go=HumanReviewGo(
+            artifact_sha256=SHA, reviewer="human-1", viewed_at="2026-12-27T00:00:00Z"
+        ),
     )
     assert result.activated is True
     assert service.calls == [
