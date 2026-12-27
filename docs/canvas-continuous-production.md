@@ -66,6 +66,14 @@ GMI 不负责提出优化方案、不负责选择素材、不负责决定如何�
 
 GMI 的输出至少包含 `verdict`、`blocking_findings`、`time_ranges` 和 `audience_observations`。未能读取 exact 视频、未完成完整观看或返回内容不足时保持 `NOT_EVALUATED`。出现阻断级观众误解时保持 `FAIL`，不得用 Agent 自己的解释覆盖，也不得把 GMI 的审查上下文追加给下一次盲审。只有修复后的新 exact 文件重新通过 GMI 盲审，才可进入下一轮用户审片。
 
+## State Transition Hard Gate
+
+涉及关键物体、服装、人物位置或动作结果时，不能把 prompt 中的描述当成状态证据。每条状态边界都要记录 source、transition、destination 三项事实，并在 exact 媒体中找到对应画面。物体必须能读出从哪里来、经过什么动作、最后到哪里；任何 `UNKNOWN`、突然出现、消失、倒退、重复或跨镜状态冲突都阻断该候选。
+
+整片审查必须覆盖完整时间线。逐 Shot 通过不能替代 assembled whole-film review。GMI 发现的阻断问题先归因到时间线、参考状态、模型动作能力或剪辑边界，再选择修复路径。修复后必须用新的 exact 文件重新做 GMI 盲审，不能只复查被裁出的局部。
+
+同一状态链在两个独立生成尝试中仍然失败时，停止继续增加同类 prompt 或重复付费。主制片 Agent 应切换到确定性编排方案，例如可验证的实拍、Blender、逐帧合成或明确的中间状态素材。单次模型输出偶然通过不能升级为模型能力保证，跨风格复用前要保留该能力边界。
+
 视频制作先完成出片必需的最小改动与检查并交用户审片，用户明确认可效果后才运行完整工程验证套件，验证通过后再 commit/push，不得提前扩展通用工程或让工程验证阻塞交片。
 
 商品广告生成与最终交付固定720p，遵循[广告制作要求](../.agents/skills/ecommerce-ad-workflow/SKILL.md#fixed-720p-output)；下文横版叙事/短剧的1080p规格与升档流程不适用于商品广告。

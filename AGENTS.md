@@ -146,6 +146,8 @@ Harness 不调 Agent、不读 secret、不跑 live media、不改 Production、�
 
 成片交用户前必须先走 `docs/canvas-continuous-production.md#GMI-Blind-Audience-Review`。GMI 只看隔离目录中的 exact 视频，不能看到导演稿、prompt、参考图、既有问题或修复建议；GMI 只记录普通观众的理解、混乱点和阻断事实。修复方案归主制片 Agent，GMI 不提供优化建议，也不代替用户最终验收。
 
+关键物体和动作结果必须经过 `State Transition Hard Gate`。同一状态链连续两次独立生成失败后，切换到确定性编排路径，不继续用同类 prompt 盲目重试。
+
 ## Completion Standard
 
 1. **记录**：稳定的实质节点、阻塞或交接前，用 `record-ai-video-session` 主动评估 record/no_record；仓库外效果也算，无 hook 提醒也要做。
