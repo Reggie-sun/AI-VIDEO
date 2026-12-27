@@ -32,8 +32,16 @@ def main() -> int:
     args = parser.parse_args()
     artifact_sha256 = _sha256(args.video)
     payload = json.loads(args.review_json.read_text(encoding="utf-8"))
+    required_fields = {"artifact_sha256", "review_scope", "verdict", "blocking_findings", "time_ranges", "audience_observations", "context_provided"}
+    missing = sorted(required_fields - set(payload))
+    if missing:
+        raise SystemExit(f"GMI review missing required fields: {', '.join(missing)}")
     if payload.get("artifact_sha256") != artifact_sha256:
         raise SystemExit("GMI review artifact_sha256 does not match the exact video")
+    if payload.get("review_scope") != "assembled":
+        raise SystemExit("GMI review scope must be assembled")
+    if type(payload.get("context_provided")) is not bool or payload["context_provided"] is not False:
+        raise SystemExit("GMI review context_provided must be false")
     review = GmiBlindReview.model_validate(payload)
     rendered = json.dumps(review.model_dump(mode="json"), ensure_ascii=False, indent=2) + "\n"
     if args.output:
