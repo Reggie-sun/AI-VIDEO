@@ -173,6 +173,37 @@ python -m scripts.toonflow --workspace "$WORKSPACE" --canvas "$CANVAS" --start \
 ]}
 ```
 
-- `viewing` 可为 full_av_1x、frames、audio、partial 或 unavailable。至少一名审片员须实际完整原速听看并覆盖 story、performance、audio，另须覆盖 continuity、camera 和所有 cut-N。缺席、无观察或 not_evaluated 都会阻止回传。pass 和 not_evaluated 的 action、instruction 设为 null。
+- `viewing` 可为 full_av_1x、frames、audio、partial 或 unavailable。至少一名审片员须实际完整原速听看并覆盖 story、performance、audio，另须覆盖 continuity、camera、所有 cut-N 和下列逐项复核。缺席、无观察或 not_evaluated 都会阻止回传。pass 和 not_evaluated 的 action、instruction 设为 null。
 - 任一 fail 的 action 须为 recut、sound、pickup、rewrite 之一，附具体指令。制作 Agent 读取 repairs 后决定如何改，不能直接将答卷当作命令。工作目录内已否决的相同字节改名仍被阻止。保留原目录重新制作，禁止换目录规避。
 - 宿主负责固定目录、授权和独立身份。文件是本机受信任操作者维护的证据，程序无法证明人或模型确实看过，也不会自动调用外部模型。不得把抽帧加听音声明为原速全片。完整制作仍经原有 QA、Manifest 和最终验收。实际结果见[独立审片记录](record_for_agent/2026-12-26-toonflow-screening.md)。
+
+### 指定时段复核
+
+在首次建任务前，按需在 `brief.json` 增加 `checks`。每项给出唯一 ID、实际成片时间范围
+（毫秒，左闭右开）、所需证据和可以回答的问题。示例沿用[四片动作复核](record_for_agent/2026-12-26-action-review.md)。
+
+```json
+{
+  "director": "director", "editor": "editor", "reviewers": ["critic"],
+  "goal": "旅人为接帽子错过列车",
+  "checks": [
+    {"id": "step", "start_ms": 2400, "end_ms": 7100, "basis": "motion",
+     "question": "能否看到他从车门跨回站台，脚落地和接帽谁在先？"}
+  ]
+}
+```
+
+审片员沿用原答卷格式，逐条回答 request.json 的 checks。上例的 topic 为 `check-step`。
+观察区间须覆盖指定的完整时段。静态位置选 `frames`，纯听音选 `audio`，运动与声画先后选
+`motion`。前两类可以由对应的单一模态审片员核实，motion 只接受 full_av_1x 的通过意见。
+有据可否决，未看清写 not_evaluated。程序校验观察范围和证据类型，不判断答案语义是否属实。
+
+命令按实际帧时间戳自动提名以下疑点。每条提示都要独立复核，允许有意的黑场、停顿或短镜头。
+
+- `black-N` 表示低分辨率灰度图中至少 98% 像素不超过 16，连续至少 200 毫秒。
+- `hold-N` 表示相邻非黑帧的平均灰度差不超过 0.2，持续至少 500 毫秒。
+- `flash-N` 检查片头或片尾 150 毫秒内的突变，平均差至少 24 且不低于相邻变化的两倍。
+
+N 从零计帧。当前 `toonflow-screening/2` 将问题和时间范围绑定到任务摘要。
+旧任务的原文件保留，同一媒体已被否决时仍阻止回传。其余旧任务首次重开时在该摘要目录的
+`v2/` 子目录重新建任务，不能拿旧答卷放行。新建的工作目录直接使用原路径布局。

@@ -17,7 +17,7 @@ def setup(tmp_path, monkeypatch):
     video.write_bytes(b"candidate")
     spec = dict(director="director", editor="editor", reviewers=["one", "two"], goal="One reveal")
     (tmp_path / "brief.json").write_text(json.dumps(spec))
-    monkeypatch.setattr(gate, "scan", lambda _: ([0, 500000, 1000000], [1], 1500))
+    monkeypatch.setattr(gate, "scan", lambda _: ([0, 500000, 1000000], [1], 1500, []))
     sha = checksum(video)
     req = gate.request(video, sha, spec)
     reports = {}
@@ -174,3 +174,107 @@ def test_malformed_or_duplicate_report_cannot_replace_review(setup):
     (root / sha / "answers" / "one.json").write_text('{"viewing":"partial","viewing":"full_av_1x"}')
     with pytest.raises(BridgeError, match="重复"):
         gate.screen(root, video, sha)
+
+
+def test_black_interval_uses_pts_and_keeps_edge_fades_reviewable():
+    import numpy as np
+
+    frames = np.array([[120]*100, [16]*98+[70]*2, [0]*100, [17]*100, [0]*100])
+    times = [0, 33333, 66000, 245000, 800000]
+    windows = gate.visual_checks(times, frames, [0, 20, 16, 17, 17], 1000)
+    assert [(w["topic"], w["start_ms"], w["end_ms"]) for w in windows] == [
+        ("black-1", 33, 245), ("black-4", 800, 1000)]
+    assert gate.visual_checks([0, 50000], frames[1:3], [0, 0], 199) == []
+
+
+def test_dark_hold_is_not_reported_twice():
+    import numpy as np
+
+    still = np.full((8, 10), 50)
+    times = [i * 100000 for i in range(8)]
+    assert [w["topic"] for w in gate.visual_checks(times, still, [0]*8, 800)] == ["hold-0"]
+    assert [w["topic"] for w in gate.visual_checks(times, still*0, [0]*8, 800)] == ["black-0"]
+
+
+def reviewed(setup, basis="motion"):
+    video, sha, req, reports = setup
+    req["checks"] = [dict(topic="check-step", start_ms=300, end_ms=750,
+                          question="是否能看见落脚", basis=basis)]
+    for a in reports.values():
+        a["request"] = digest(req)
+    return req, reports, dict(topic="check-step", start_ms=300, end_ms=750,
+        verdict="pass", finding="撤脚落回站台后才接住帽子", action=None, instruction=None)
+
+
+def test_timed_check_cannot_be_cleared_with_stills_or_wrong_time(setup):
+    req, reports, observation = reviewed(setup)
+    assert gate.verdict(req, reports)["decision"] == "NOT_EVALUATED"
+    reports["one"]["viewing"] = "frames"
+    reports["one"]["observations"].append(observation)
+    assert gate.verdict(req, reports)["decision"] == "NOT_EVALUATED"
+    reports["two"]["observations"].append(dict(observation, start_ms=301))
+    with pytest.raises(BridgeError, match="完整"):
+        gate.verdict(req, reports)
+    reports["two"]["observations"][-1] = observation
+    assert gate.verdict(req, reports)["decision"] == "READY_FOR_REVIEW"
+    objection = dict(observation, verdict="fail", finding="脚始终在画外", action="pickup",
+                     instruction="拍到门槛、鞋底和落点")
+    reports["one"]["observations"][-1] = objection
+    assert gate.verdict(req, reports)["decision"] == "REJECT"
+
+
+def test_audio_check_requires_listening(setup):
+    req, reports, row = reviewed(setup, basis="audio")
+    reports["one"].update(viewing="frames", observations=[row])
+    assert gate.verdict(req, reports)["decision"] == "NOT_EVALUATED"
+    reports["one"]["viewing"] = "audio"
+    assert gate.verdict(req, reports)["decision"] == "READY_FOR_REVIEW"
+
+
+@pytest.mark.parametrize("bad", [{"end_ms": 1570}, {"basis": "other"}, {"start_ms": False},
+                                 {"id": "../escape"}, {"question": " "}])
+def test_bad_brief_window_before_review(setup, bad):
+    video, sha, req, _ = setup
+    root = video.parent
+    window = dict(id="step", start_ms=120, end_ms=560, question="是否落地", basis="motion")
+    (root/"brief.json").write_text(json.dumps(dict(req["brief"], checks=[window | bad])))
+    with pytest.raises(BridgeError):
+        gate.screen(root, video, sha)
+
+
+@pytest.mark.parametrize("rejected", [True, False])
+def test_v1_replay_must_not_erase_veto_or_reuse_approval(setup, rejected):
+    video, sha, req, _ = setup
+    root = video.parent
+    folder = root/sha
+    folder.mkdir()
+    prev = dict(req, schema="toonflow-screening/1")
+    del prev["checks"]
+    old = json.dumps(prev)
+    (folder/"request.json").write_text(old)
+    state = dict(decision="REJECT" if rejected else "READY_FOR_REVIEW", request=digest(prev))
+    (folder/"decision.json").write_text(json.dumps(state))
+    if rejected:
+        (folder/"rejected.json").write_text(json.dumps(state))
+    with pytest.raises(BridgeError):
+        gate.verify_for_board(root, sha)
+    result = gate.screen(root, video, sha)
+    assert result["decision"] == ("REJECT" if rejected else "NOT_EVALUATED")
+    assert (folder/"request.json").read_text() == old
+    assert (folder/"v2"/"request.json").exists() == (not rejected)
+    with pytest.raises(BridgeError):
+        gate.screen(root, video, sha, publish=lambda: pytest.fail("sent"))
+
+@pytest.mark.parametrize("index", [1, 3, 19])
+def test_abrupt_edge_requires_review_not_an_automatic_veto(index):
+    import numpy as np
+
+    frames = np.full((20, 50), 98)
+    times = [i * 41667 for i in range(20)]
+    differences = [1] * 20
+    differences[index] = 35
+    only, = gate.visual_checks(times, frames, differences, 833)
+    assert only["topic"] == f"flash-{index}"
+    assert 0 <= only["start_ms"] < only["end_ms"] <= 833
+    differences[index-1] = 25
+    assert not gate.visual_checks(times, frames, differences, 833)
