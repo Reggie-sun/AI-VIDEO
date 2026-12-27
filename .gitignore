@@ -21,3 +21,9 @@ node_modules/
 .omx/
 .omc/
 .env
+# Canonical AI-VIDEO quality artifacts are intentionally tracked.
+!artifacts/ai-video-quality/
+!artifacts/ai-video-quality/**/*.mp4
+!artifacts/ai-video-quality/**/*.webm
+!artifacts/ai-video-quality/**/*.mov
+!artifacts/ai-video-quality/**/*.png
