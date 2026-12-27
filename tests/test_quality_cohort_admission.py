@@ -46,3 +46,18 @@ def test_current_style_matrix_is_blocked(tmp_path):
     )
     assert result.returncode == 2
     assert json.loads(result.stdout)["decision"] == "blocked"
+
+
+def test_nested_receipt_shape_is_diagnosed():
+    raw = {
+        "style": "city", "artifact_sha256": SHA,
+        "gmi": {"review_scope": "assembled", "context_provided": False, "verdict": "NOT_EVALUATED"},
+        "state": {"verdict": "NOT_EVALUATED"},
+        "motion": {"verdict": "NOT_EVALUATED"},
+        "audio": {"verdict": "NOT_EVALUATED"},
+        "technical": {"pass": False},
+        "human_review": {"full_av_1x": False, "decision": "NOT_EVALUATED"},
+    }
+    decision = evaluate_quality_cohort({"candidates": [raw]})
+    assert "candidate:city:gmi:NOT_EVALUATED" in decision.blockers
+    assert "candidate:city:human_go_missing" in decision.blockers
