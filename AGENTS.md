@@ -150,6 +150,8 @@ Harness 不调 Agent、不读 secret、不跑 live media、不改 Production、�
 
 自动生产统一经 `ai_video.production.auto_production_control_plane.evaluate_auto_production()` 选择下一条路径。它把 exact 媒体、状态账本、GMI 盲审和技术回执绑定在一起，失败时分流到修复、补证或确定性编排，不让单个模型输出成为唯一生产控制点。
 
+持续执行使用 `continuous_production_orchestrator.plan_continuation()` 保持工作队列前进。候选失败进入下一项修复或确定性任务，候选通过进入用户审片后排下一个方向，不能因为一次局部结果就结束整项系统建设。
+
 ## Completion Standard
 
 1. **记录**：稳定的实质节点、阻塞或交接前，用 `record-ai-video-session` 主动评估 record/no_record；仓库外效果也算，无 hook 提醒也要做。
