@@ -1,0 +1,12 @@
+{
+  "decision": "not_evaluated",
+  "can_submit_next": false,
+  "blockers": [
+    "motion:motion_window_static:0.0-14.7",
+    "technical_media_not_passed",
+    "state_transition:source-to-floor:NOT_EVALUATED",
+    "state_transition:floor-to-worn:NOT_EVALUATED",
+    "gmi_not_evaluated"
+  ],
+  "next_route": "evidence_repair"
+}

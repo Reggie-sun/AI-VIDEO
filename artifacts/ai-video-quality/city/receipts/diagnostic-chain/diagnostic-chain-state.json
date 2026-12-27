@@ -1,0 +1,23 @@
+{
+  "artifact_sha256": "726313f34b58d61795ab755426d413c5214ce58a12ae07e396293b7f36b3a0bc",
+  "state_transitions": [
+    {
+      "transition_id": "source-to-floor",
+      "object_id": "yellow-shoes",
+      "source_state": "shoe rack",
+      "transition": "hand removes same pair and places by white shoes",
+      "destination_state": "threshold floor",
+      "verdict": "NOT_EVALUATED"
+    },
+    {
+      "transition_id": "floor-to-worn",
+      "object_id": "yellow-shoes",
+      "source_state": "threshold floor",
+      "transition": "daughter removes white shoes and wears yellow pair",
+      "destination_state": "both feet worn",
+      "verdict": "NOT_EVALUATED"
+    }
+  ],
+  "technical_media_pass": false,
+  "repeated_failure_count": 0
+}

@@ -1,0 +1,11 @@
+{
+  "artifact_sha256": "726313f34b58d61795ab755426d413c5214ce58a12ae07e396293b7f36b3a0bc",
+  "review_scope": "assembled",
+  "verdict": "NOT_EVALUATED",
+  "blocking_findings": [
+    "gmi_runner:command_exit:1"
+  ],
+  "time_ranges": [],
+  "audience_observations": [],
+  "context_provided": false
+}

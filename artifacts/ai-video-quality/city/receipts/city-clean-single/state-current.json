@@ -1,0 +1,31 @@
+{
+  "artifact_sha256": "20d2fbd5b774dd733c8dd541aad1a3dca0095493dd2db3fed79e672ed3d2b294",
+  "state_transitions": [
+    {
+      "transition_id": "shoe-source",
+      "object_id": "yellow-shoes",
+      "source_state": "shoe rack",
+      "transition": "father removes same pair and brings them to the threshold",
+      "destination_state": "threshold floor beside white shoes",
+      "verdict": "NOT_EVALUATED"
+    },
+    {
+      "transition_id": "shoe-wear",
+      "object_id": "yellow-shoes",
+      "source_state": "threshold floor",
+      "transition": "daughter removes white shoes and wears yellow pair",
+      "destination_state": "both yellow shoes worn",
+      "verdict": "NOT_EVALUATED"
+    },
+    {
+      "transition_id": "inside",
+      "object_id": "yellow-shoes",
+      "source_state": "both yellow shoes worn",
+      "transition": "daughter crosses threshold",
+      "destination_state": "inside",
+      "verdict": "NOT_EVALUATED"
+    }
+  ],
+  "technical_media_pass": false,
+  "repeated_failure_count": 0
+}

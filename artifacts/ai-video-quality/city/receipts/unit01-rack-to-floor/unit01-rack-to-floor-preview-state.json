@@ -1,0 +1,15 @@
+{
+  "artifact_sha256": "ace1da95f4a460b082220b2e5c6c42e05f1e35dc0d73bd1d2fecfc2ffb890d0f",
+  "state_transitions": [
+    {
+      "transition_id": "rack-to-floor",
+      "object_id": "yellow-shoes",
+      "source_state": "same pair on lower shoe rack",
+      "transition": "visible hand places both slippers beside white shoes on dry threshold floor",
+      "destination_state": "same pair on threshold floor beside white shoes",
+      "verdict": "NOT_EVALUATED"
+    }
+  ],
+  "technical_media_pass": false,
+  "repeated_failure_count": 0
+}

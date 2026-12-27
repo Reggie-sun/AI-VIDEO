@@ -108,6 +108,201 @@
       "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/city-clean-two-24fps-preview.mp4",
       "sha256": "39e2d5eae5a25c8fc84c853f510e3980594c027074ea565b6441c5fece5d44fe",
       "bytes": 3200224
+    },
+    "city/receipts/unit01-rack-to-floor/unit01-rack-to-floor-preview.gmi.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/unit01-rack-to-floor/unit01-rack-to-floor-preview.gmi.json",
+      "sha256": "7547b4fed2bc3c1a327a561b8e9f762abfee57683f332bffbf03823cdd7f6899",
+      "bytes": 296
+    },
+    "city/receipts/unit01-rack-to-floor/unit01-rack-to-floor-preview-decision.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/unit01-rack-to-floor/unit01-rack-to-floor-preview-decision.json",
+      "sha256": "6236f5ba906461a8867a7834ca6d192bad931e1f21f2f090349a7ae846737d37",
+      "bytes": 228
+    },
+    "city/receipts/unit01-rack-to-floor/unit01-rack-to-floor-preview-state.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/unit01-rack-to-floor/unit01-rack-to-floor-preview-state.json",
+      "sha256": "7d3c48ef9f91e971cdbd6103fd9684de5cdd2b6d57e789a03c53c16e77c9b4e8",
+      "bytes": 537
+    },
+    "city/receipts/city-clean-single/decision-current.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/city-clean-single/decision-current.json",
+      "sha256": "0ca7ec932dff2b058dbaab9b5b20f6395e94d003d749596a2a3c819a14881bfe",
+      "bytes": 319
+    },
+    "city/receipts/city-clean-single/gmi-current.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/city-clean-single/gmi-current.json",
+      "sha256": "f6648f4a179ecf36197bb87a20959f9eb3d803d97cae29a41e45f5874d39386f",
+      "bytes": 296
+    },
+    "city/receipts/city-clean-single/state-current.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/city-clean-single/state-current.json",
+      "sha256": "98d3e6c0f4bdb1ef7040e2ec3ff0b93f1d3cfca59e01f2aa683c605167d6a11c",
+      "bytes": 1019
+    },
+    "city/receipts/source-chain/source-chain-preview-state.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/source-chain/source-chain-preview-state.json",
+      "sha256": "8e8de83f61cac325f8bdcbf222abe4d483af5ffbe2cd9026808afeeab3057cbc",
+      "bytes": 723
+    },
+    "city/receipts/source-chain/source-chain-preview-decision.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/source-chain/source-chain-preview-decision.json",
+      "sha256": "95043ca64a580120dbd50276c1d232eff8b04fe94c8c9cd677232ad5c2a6f1e6",
+      "bytes": 280
+    },
+    "city/receipts/three-unit-assembly/diagnostic-chain-state.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/three-unit-assembly/diagnostic-chain-state.json",
+      "sha256": "9c1cf6f2c4c0ef6843fe0f7ba80a8aa4dced40b842f255b85c7f17709db21e2d",
+      "bytes": 742
+    },
+    "city/receipts/three-unit-assembly/diagnostic-chain-decision.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/three-unit-assembly/diagnostic-chain-decision.json",
+      "sha256": "ceb26d7deaf231370596c773dde3914a59237f645f6f41f0033066709ee57909",
+      "bytes": 326
+    },
+    "city/receipts/three-unit-assembly/diagnostic-chain-source-to-wear.gmi.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/three-unit-assembly/diagnostic-chain-source-to-wear.gmi.json",
+      "sha256": "bfdc3ef881aa542f826a5c2db140daf13cc8f7fe37047698a2e3e463132c6d43",
+      "bytes": 296
+    },
+    "city/receipts/three-unit-assembly/city-shoe-three-unit-diagnostic-assembly-state.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/three-unit-assembly/city-shoe-three-unit-diagnostic-assembly-state.json",
+      "sha256": "b2c154ac96b2948b56022d31f91d40b42ac1552fe6c285a6e3ebb212a7fb3cb5",
+      "bytes": 989
+    },
+    "city/receipts/three-unit-assembly/city-shoe-three-unit-diagnostic-assembly-decision.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/three-unit-assembly/city-shoe-three-unit-diagnostic-assembly-decision.json",
+      "sha256": "3e2f42ddb861b9985774d3dcc038784f50678dc1b04fbfcc6b1730778e0ea3b4",
+      "bytes": 339
+    },
+    "city/receipts/three-unit-assembly/city-shoe-three-unit-diagnostic-assembly.gmi.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/three-unit-assembly/city-shoe-three-unit-diagnostic-assembly.gmi.json",
+      "sha256": "bc0474a3ad0c823409bee830f8f301fdd3411abb7b11ac682a7e58d67197721c",
+      "bytes": 296
+    },
+    "city/receipts/diagnostic-chain/diagnostic-chain-state.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/diagnostic-chain/diagnostic-chain-state.json",
+      "sha256": "9c1cf6f2c4c0ef6843fe0f7ba80a8aa4dced40b842f255b85c7f17709db21e2d",
+      "bytes": 742
+    },
+    "city/receipts/diagnostic-chain/diagnostic-chain-decision.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/diagnostic-chain/diagnostic-chain-decision.json",
+      "sha256": "ceb26d7deaf231370596c773dde3914a59237f645f6f41f0033066709ee57909",
+      "bytes": 326
+    },
+    "city/receipts/diagnostic-chain/diagnostic-chain-source-to-wear.gmi.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/diagnostic-chain/diagnostic-chain-source-to-wear.gmi.json",
+      "sha256": "bfdc3ef881aa542f826a5c2db140daf13cc8f7fe37047698a2e3e463132c6d43",
+      "bytes": 296
+    },
+    "city/receipts/diagnostic-chain/city-shoe-three-unit-diagnostic-assembly-state.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/diagnostic-chain/city-shoe-three-unit-diagnostic-assembly-state.json",
+      "sha256": "b2c154ac96b2948b56022d31f91d40b42ac1552fe6c285a6e3ebb212a7fb3cb5",
+      "bytes": 989
+    },
+    "city/receipts/diagnostic-chain/city-shoe-three-unit-diagnostic-assembly-decision.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/diagnostic-chain/city-shoe-three-unit-diagnostic-assembly-decision.json",
+      "sha256": "3e2f42ddb861b9985774d3dcc038784f50678dc1b04fbfcc6b1730778e0ea3b4",
+      "bytes": 339
+    },
+    "city/receipts/diagnostic-chain/city-shoe-three-unit-diagnostic-assembly.gmi.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/diagnostic-chain/city-shoe-three-unit-diagnostic-assembly.gmi.json",
+      "sha256": "bc0474a3ad0c823409bee830f8f301fdd3411abb7b11ac682a7e58d67197721c",
+      "bytes": 296
+    },
+    "city/receipts/city-clean-two/decision-current.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/city-clean-two/decision-current.json",
+      "sha256": "0ca7ec932dff2b058dbaab9b5b20f6395e94d003d749596a2a3c819a14881bfe",
+      "bytes": 319
+    },
+    "city/receipts/city-clean-two/gmi-current.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/city-clean-two/gmi-current.json",
+      "sha256": "71f4c106cc6480c4b7d856330ae3c02719630e9dd38ab579ffd456b87b03cfa4",
+      "bytes": 296
+    },
+    "city/receipts/city-clean-two/state-current.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/city-clean-two/state-current.json",
+      "sha256": "e196351002091caf9533d0cb99b339116ac6d2b90eb1040df7fddc7eedc64f36",
+      "bytes": 940
+    },
+    "city/receipts/unit02-first-foot/unit02-first-foot-preview-state.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/unit02-first-foot/unit02-first-foot-preview-state.json",
+      "sha256": "17917e6a6ad4497deadea86410163f36e2b6611f71b1c07edaec664c4bf57336",
+      "bytes": 590
+    },
+    "city/receipts/unit02-first-foot/unit03-cross-threshold-preview-decision.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/unit02-first-foot/unit03-cross-threshold-preview-decision.json",
+      "sha256": "fe476bf3eeeb5638c64876452d4eae5907b39cf004613b7bc50e00556eea0caf",
+      "bytes": 229
+    },
+    "city/receipts/unit02-first-foot/gmi-runner-current.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/unit02-first-foot/gmi-runner-current.json",
+      "sha256": "901cff2a20437b91efbc603eb1232ef5fc20bd40f6048682c3fba57e68c02ffb",
+      "bytes": 296
+    },
+    "city/receipts/unit02-first-foot/unit03-cross-threshold-preview.gmi.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/unit02-first-foot/unit03-cross-threshold-preview.gmi.json",
+      "sha256": "094272abcc8406ad7db9897e1f90e6301def5dc030aef026f3dd0e9242c48751",
+      "bytes": 296
+    },
+    "city/receipts/unit02-first-foot/unit02-first-foot-preview.gmi.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/unit02-first-foot/unit02-first-foot-preview.gmi.json",
+      "sha256": "1fdd303e104ec3bb94ffe719cf9581f74ecdaa9bc38f958f78da2c5ea2d649af",
+      "bytes": 296
+    },
+    "city/receipts/unit02-first-foot/gmi-runner-current-decision-v2.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/unit02-first-foot/gmi-runner-current-decision-v2.json",
+      "sha256": "7a940961037e92e63a8582481f5d9efd3e89c388295e1060ae91669321883da5",
+      "bytes": 222
+    },
+    "city/receipts/unit02-first-foot/unit02-first-foot-preview-decision.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/unit02-first-foot/unit02-first-foot-preview-decision.json",
+      "sha256": "672cec51d8d5947b0065a0a438657a68e2f3f06b3d3961f06b2e6f7b7208806b",
+      "bytes": 277
+    },
+    "city/receipts/unit02-first-foot/unit03-cross-threshold-preview-state.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/unit02-first-foot/unit03-cross-threshold-preview-state.json",
+      "sha256": "4dcdb5fa7a55a61232abd9f6cb9a686d6e8e62bd0dd9ac3b78e4f763b417c1d3",
+      "bytes": 515
+    },
+    "city/receipts/unit03-cross-threshold/unit02-first-foot-preview-state.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/unit03-cross-threshold/unit02-first-foot-preview-state.json",
+      "sha256": "17917e6a6ad4497deadea86410163f36e2b6611f71b1c07edaec664c4bf57336",
+      "bytes": 590
+    },
+    "city/receipts/unit03-cross-threshold/unit03-cross-threshold-preview-decision.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/unit03-cross-threshold/unit03-cross-threshold-preview-decision.json",
+      "sha256": "fe476bf3eeeb5638c64876452d4eae5907b39cf004613b7bc50e00556eea0caf",
+      "bytes": 229
+    },
+    "city/receipts/unit03-cross-threshold/gmi-runner-current.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/unit03-cross-threshold/gmi-runner-current.json",
+      "sha256": "901cff2a20437b91efbc603eb1232ef5fc20bd40f6048682c3fba57e68c02ffb",
+      "bytes": 296
+    },
+    "city/receipts/unit03-cross-threshold/unit03-cross-threshold-preview.gmi.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/unit03-cross-threshold/unit03-cross-threshold-preview.gmi.json",
+      "sha256": "094272abcc8406ad7db9897e1f90e6301def5dc030aef026f3dd0e9242c48751",
+      "bytes": 296
+    },
+    "city/receipts/unit03-cross-threshold/unit02-first-foot-preview.gmi.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/unit03-cross-threshold/unit02-first-foot-preview.gmi.json",
+      "sha256": "1fdd303e104ec3bb94ffe719cf9581f74ecdaa9bc38f958f78da2c5ea2d649af",
+      "bytes": 296
+    },
+    "city/receipts/unit03-cross-threshold/gmi-runner-current-decision-v2.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/unit03-cross-threshold/gmi-runner-current-decision-v2.json",
+      "sha256": "7a940961037e92e63a8582481f5d9efd3e89c388295e1060ae91669321883da5",
+      "bytes": 222
+    },
+    "city/receipts/unit03-cross-threshold/unit02-first-foot-preview-decision.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/unit03-cross-threshold/unit02-first-foot-preview-decision.json",
+      "sha256": "672cec51d8d5947b0065a0a438657a68e2f3f06b3d3961f06b2e6f7b7208806b",
+      "bytes": 277
+    },
+    "city/receipts/unit03-cross-threshold/unit03-cross-threshold-preview-state.json": {
+      "repo_path": "/home/reggie/vscode_folder/AI-VIDEO/artifacts/ai-video-quality/city/receipts/unit03-cross-threshold/unit03-cross-threshold-preview-state.json",
+      "sha256": "4dcdb5fa7a55a61232abd9f6cb9a686d6e8e62bd0dd9ac3b78e4f763b417c1d3",
+      "bytes": 515
     }
   },
   "quality_status": "frozen_until_gmi_and_human_go"

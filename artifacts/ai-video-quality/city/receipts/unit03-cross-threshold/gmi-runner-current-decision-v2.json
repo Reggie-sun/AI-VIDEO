@@ -1,0 +1,10 @@
+{
+  "decision": "not_evaluated",
+  "can_submit_next": false,
+  "blockers": [
+    "state_transition:shoe-source:FAIL",
+    "state_transition:shoe-wear:FAIL",
+    "gmi_not_evaluated"
+  ],
+  "next_route": "evidence_repair"
+}

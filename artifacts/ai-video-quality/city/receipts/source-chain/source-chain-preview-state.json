@@ -1,0 +1,23 @@
+{
+  "artifact_sha256": "1bd794f1cf1d11ad57934162b490f61f185092d618384645e7f8d3d74deae7f5",
+  "state_transitions": [
+    {
+      "transition_id": "rack-to-floor",
+      "object_id": "yellow-shoes",
+      "source_state": "shoe rack",
+      "transition": "father carries same pair to door floor",
+      "destination_state": "threshold floor",
+      "verdict": "NOT_EVALUATED"
+    },
+    {
+      "transition_id": "floor-to-worn",
+      "object_id": "yellow-shoes",
+      "source_state": "threshold floor",
+      "transition": "daughter wears same pair and crosses threshold",
+      "destination_state": "inside worn",
+      "verdict": "NOT_EVALUATED"
+    }
+  ],
+  "technical_media_pass": false,
+  "repeated_failure_count": 0
+}

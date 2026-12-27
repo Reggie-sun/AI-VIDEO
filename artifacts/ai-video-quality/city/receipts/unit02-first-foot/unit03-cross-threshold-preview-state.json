@@ -1,0 +1,15 @@
+{
+  "artifact_sha256": "e1d896c1bfed30dff5923031e0212c2bb7e6fe51cfbc82b0945b244c63977ec2",
+  "state_transitions": [
+    {
+      "transition_id": "worn-to-inside",
+      "object_id": "yellow-shoes",
+      "source_state": "both yellow shoes worn; luggage outside",
+      "transition": "daughter crosses threshold once",
+      "destination_state": "both yellow shoes inside; luggage and white shoes outside",
+      "verdict": "NOT_EVALUATED"
+    }
+  ],
+  "technical_media_pass": false,
+  "repeated_failure_count": 0
+}

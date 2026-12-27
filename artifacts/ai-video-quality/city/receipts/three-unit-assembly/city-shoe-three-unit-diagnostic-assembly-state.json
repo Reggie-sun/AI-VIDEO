@@ -1,0 +1,31 @@
+{
+  "artifact_sha256": "c4d2e36c006482b9b3354994844b1e48a8a9401ebd50eb3ed4926e03123d0f8f",
+  "state_transitions": [
+    {
+      "transition_id": "rack-to-floor",
+      "object_id": "yellow-shoes",
+      "source_state": "shoe rack",
+      "transition": "visible hand places pair beside white shoes",
+      "destination_state": "threshold floor",
+      "verdict": "NOT_EVALUATED"
+    },
+    {
+      "transition_id": "floor-to-first-foot",
+      "object_id": "yellow-shoes",
+      "source_state": "threshold floor; white shoes on",
+      "transition": "one foot enters nearest slipper",
+      "destination_state": "one slipper worn",
+      "verdict": "NOT_EVALUATED"
+    },
+    {
+      "transition_id": "worn-to-inside",
+      "object_id": "yellow-shoes",
+      "source_state": "both shoes worn",
+      "transition": "cross threshold once",
+      "destination_state": "inside worn",
+      "verdict": "NOT_EVALUATED"
+    }
+  ],
+  "technical_media_pass": false,
+  "repeated_failure_count": 0
+}

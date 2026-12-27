@@ -1,0 +1,12 @@
+{
+  "decision": "not_evaluated",
+  "can_submit_next": false,
+  "blockers": [
+    "technical_media_not_passed",
+    "state_transition:shoe-source:NOT_EVALUATED",
+    "state_transition:shoe-wear:NOT_EVALUATED",
+    "state_transition:inside:NOT_EVALUATED",
+    "gmi_not_evaluated"
+  ],
+  "next_route": "evidence_repair"
+}

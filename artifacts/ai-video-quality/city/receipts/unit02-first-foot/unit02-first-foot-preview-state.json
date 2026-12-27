@@ -1,0 +1,15 @@
+{
+  "artifact_sha256": "87968b559435375629cb59551341603a34fca8da875736ac64d5653e2f1cc2e1",
+  "state_transitions": [
+    {
+      "transition_id": "floor-to-first-foot",
+      "object_id": "yellow-shoes",
+      "source_state": "same pair on dry threshold floor; white shoes still on",
+      "transition": "one visible foot leaves white shoe and enters nearest yellow slipper",
+      "destination_state": "one yellow slipper worn; other white shoe and yellow slipper remain visible",
+      "verdict": "NOT_EVALUATED"
+    }
+  ],
+  "technical_media_pass": false,
+  "repeated_failure_count": 0
+}
