@@ -58,6 +58,14 @@ scripted Provider/renderer 测试证明控制流，不能签作品质量或原�
 
 验收对象是正常速度观看、聆听的 exact 成片；修复不得破坏已满足的视觉/动作/连续性/节奏/音频/叙事，拒绝已知降质方案。技术 PASS、preview、成本不代替验收；Gate 阻断须说明具体要求和失败证据，授权内修复/补证，无解报告最小恢复条件。
 
+## GMI Blind Audience Review
+
+每条准备交用户观看的 exact 成片，先交给 GMI 做一次独立盲审。GMI 只接收该视频文件本身，使用隔离目录；不得同时提供导演稿、prompt、分镜、参考图、连续性包、既有报告、已知问题或修复建议。审查提示只要求它以普通观众身份完整观看，记录是否看懂、物体从哪里来和去哪、动作因果、时间线倒退或重复、空间关系、对白与声音造成的误解，并给出时间段和观感事实。
+
+GMI 不负责提出优化方案、不负责选择素材、不负责决定如何修复。主制片 Agent 读取 GMI 的盲审结果，负责诊断根因、设计修复、执行修复并重新交 GMI 复审。GMI 的结果与 project-local `video-analysis` MCP 分开保存。前者记录观众理解和混乱点，后者记录 exact 媒体的技术与抽帧证据；两者都不代替用户最终验收、P6 或 Final Acceptance。
+
+GMI 的输出至少包含 `verdict`、`blocking_findings`、`time_ranges` 和 `audience_observations`。未能读取 exact 视频、未完成完整观看或返回内容不足时保持 `NOT_EVALUATED`。出现阻断级观众误解时保持 `FAIL`，不得用 Agent 自己的解释覆盖，也不得把 GMI 的审查上下文追加给下一次盲审。只有修复后的新 exact 文件重新通过 GMI 盲审，才可进入下一轮用户审片。
+
 视频制作先完成出片必需的最小改动与检查并交用户审片，用户明确认可效果后才运行完整工程验证套件，验证通过后再 commit/push，不得提前扩展通用工程或让工程验证阻塞交片。
 
 商品广告生成与最终交付固定720p，遵循[广告制作要求](../.agents/skills/ecommerce-ad-workflow/SKILL.md#fixed-720p-output)；下文横版叙事/短剧的1080p规格与升档流程不适用于商品广告。
