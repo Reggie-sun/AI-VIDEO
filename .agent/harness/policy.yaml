@@ -102,6 +102,10 @@ fallback_check_ids:
   - task_architecture_gate
 
 checks:
+  toonflow_bridge_tests:
+    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_toonflow.py, -q]
+    cwd: .
+    description: Verify page identity, scoped reads, candidate replay and conflict handling without a running site.
   reference_planning_tests:
     argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_reference_planning.py, tests/test_shot_camera_reference.py, tests/test_camera_blocking.py, tests/test_director_preflight.py, tests/test_reference_alignment.py, tests/test_reference_landmarks.py, tests/test_director_alignment.py, tests/test_dynamic_reference_strategy.py, tests/test_director_review.py, tests/test_director_camera_review.py, tests/test_director_timing_review.py, tests/test_subject_view_coverage.py, tests/test_asset_observation.py, tests/test_asset_prepare.py, tests/test_asset_edition_candidates.py, tests/test_asset_sequence.py, tests/test_asset_state.py, tests/test_asset_interaction.py, tests/test_asset_sound.py, tests/test_asset_view_selection.py, tests/test_blender_asset_views.py, tests/test_asset_preparation_board.py, tests/test_asset_image_probe.py, tests/test_reference_planning_integration.py, tests/test_reference_editions.py, tests/test_reference_authoring.py, -q]
     cwd: .
@@ -602,6 +606,15 @@ checks:
     description: Report repository health against the version-controlled architecture baseline.
 
 categories:
+  toonflow_bridge:
+    patterns:
+      - scripts/toonflow.py
+      - scripts/toonflow_session.py
+      - scripts/toonflow_bridge.py
+      - tests/test_toonflow.py
+      - docs/toonflow.md
+    focused_check_ids: [toonflow_bridge_tests]
+    check_ids: [toonflow_bridge_tests, task_architecture_gate]
   shot_reference_planning:
     patterns:
       - src/ai_video/production/shot_camera_reference.py
