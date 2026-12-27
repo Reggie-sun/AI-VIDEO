@@ -210,13 +210,17 @@ def test_finish_replays_review_without_calling_models(tmp_path, monkeypatch):
     manifest.write_text(json.dumps(dict(source={"sha256": h}, review={"sha256": h}, change=None)))
     job = dict(source=str(src), folder=str(folder), sha256=h)
     monkeypatch.setattr(production, "prepare", lambda *a, **kw: pytest.fail("must not rerun"))
-    response = production.finish_job(job=job, board=lambda **kwargs: kwargs)
+    def screened(root, path, expected, timeline, *, publish):
+        assert root == tmp_path and path == folder / "review.mp4" and expected == h
+        return publish()
+    monkeypatch.setattr(production, "screen", screened)
+    response = production.finish_job(job=job, board=lambda **kwargs: kwargs, screening=tmp_path)
     assert response["packet_sha256"] == media.checksum(manifest)
     assert response["source"] == src
     with pytest.raises(BridgeError):
-        production.finish_job(job=job | {"run": True}, board=None)
+        production.finish_job(screening=tmp_path, job=job | {"run": True}, board=None)
     with pytest.raises(BridgeError):
-        production.finish_job(job=job | {"cue": 5.0}, board=None)
+        production.finish_job(screening=tmp_path, job=job | {"cue": 5.0}, board=None)
 
 
 def test_readback_of_user_replaced_video_is_rejected(tmp_path, monkeypatch):
@@ -245,5 +249,5 @@ def test_replay_missing_output_never_writes(tmp_path):
     folder = tmp_path / "job"
     folder.mkdir()
     with pytest.raises(BridgeError, match="未完整落盘"):
-        production.return_review(source=src, expected=media.checksum(src), folder=folder,
+        production.return_review(screening=tmp_path, source=src, expected=media.checksum(src), folder=folder,
                                  board=lambda **kwargs: pytest.fail())

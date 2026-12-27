@@ -93,7 +93,7 @@ printf '%s' '接稳后松手，先保持望向舷窗。' | "${site[@]}" propose 
 
 ```bash
 PYTHONPATH=src:. .venv/bin/python -m scripts.toonflow_production \
-  --browser-python "$(command -v python)" --job "$JOB" \
+  --browser-python "$(command -v python)" --job "$JOB" --screening "$SCREENING" \
   --workspace "$WORKSPACE" --canvas "$CANVAS" --expect "$REV" \
   --unit scene07 --key review-v1
 ```
@@ -105,11 +105,11 @@ PYTHONPATH=src:. .venv/bin/python -m scripts.toonflow_production \
 - 在 `cue` 前 0.25 秒至后 0.58 秒，使用同片底声和单个拟音，交叉淡化边缘。保留压缩视频包与时间戳，AAC 重新编码，整体增益作用于全片。复核窗口外音频相关性、峰值、精确字节及本地 video-analysis MCP 结果。修订仅为审看副本，禁止用它覆盖正式渲染状态或更改原镜头失败记录。
 - 当前审片入口接受 120 秒以内、零起点的 H.264 MP4，有一路 44.1 或 48 kHz 单声道或双声道音频。Toonflow 单个视频节点不超过 100 MiB。
 - `review.mp4` 与 `review.json` 分别是审看媒体与核对清单。文件只在已验证的安装目录下写入新节点专属路径；目录逐层拒绝符号链接，同名文件只核对、不覆盖。通过 `node:setVideo` 设置输出，在独立画布回读原件及说明。相同请求重放不会创建重复节点。用户更换素材、改名或接管时停止。
-- 若已有节点 ID 但初始化中断，先检查专属画布、内容与原始回执，确认后用原 `scripts.toonflow ... review-board --source ... --folder ... --packet-sha256 ... --expect ... --unit ... --key ... --resume`。缺少新增回执、未核实的同名对象或被修改的节点不得覆盖。不要删除记录或用新编号逃避核对。
+- 若已有节点 ID 但初始化中断，先检查专属画布、内容与原始回执，确认后用原 `scripts.toonflow ... review-board --screening "$SCREENING" --source ... --folder ... --packet-sha256 ... --expect ... --unit ... --key ... --resume`。缺少新增回执、未核实的同名对象或被修改的节点不得覆盖。不要删除记录或用新编号逃避核对。
 
 ## 已批准的制作工程
 
-可信宿主调用 `scripts.toonflow_production.produce_and_return`。输入为已配置的 CanvasProductionService、由 `local_board` 生成的回传函数、独立审片目录和 `production` 运行参数。二进制路径、模型供应商和审核权限均由操作者配置。画布内容不能提供 Python 代码。
+可信宿主调用 `scripts.toonflow_production.produce_and_return`。输入为已配置的 CanvasProductionService、同一独立审片目录 `screening`、由 `local_board` 生成的回传函数、独立审片目录和 `production` 运行参数。二进制路径、模型供应商和审核权限均由操作者配置。画布内容不能提供 Python 代码。
 
 - `guard(position)` 每步检查工作区版本与接管状态；`limits_for(position)` 提供当前镜头限制；`submission_for(position)` 按真实预览和授权返回原服务需要的提交参数。明确指定本轮 `max_submissions`。正式授权、许可、预算、请求恢复均归已有制作运行时。
 - `session`、`adjudicate` 用于逐镜 MCP 和语义裁决。原声默认要求音频理解。按需提供 `after_poll` 核对结算，`validate_for` 提供既有验证参数。只有完整通过，才可激活、进入下一镜。提交结果未知时停止全部新提交。若已查明失败且需要新修订，另行传入绑定 `predecessor`、`shot`、`interventions` 的修复方案。每轮最多启动一次指定修复。
@@ -144,3 +144,35 @@ python -m scripts.toonflow --workspace "$WORKSPACE" --canvas "$CANVAS" --start \
 渲染仅写全新版本目录。后续可指定 `--reuse review1` 核对并复用已导入的全长副本。每次仍解析及渲染整条时间线。原片须为零起点的 H.264 与 AAC 双流 MP4。检查输出的 imports.json、resolved-timeline.json 和 render-receipt.json，复听实际文件和接点后，用上文审片命令回传。失败时保留目录与证据。此路径不付费、不激活正式成片。
 
 [《回声》实测与限制](record_for_agent/2026-12-26-toonflow-cut-revision.md)
+
+## 独立审片与退修
+
+生产回传、已知素材回传和底层画布恢复都必须传入同一项目固定的本机审片工作目录。
+在工作目录创建 `brief.json`。姓名使用本机宿主分配的不同标识。示例中的两名审片员可分工。
+
+```json
+{"director":"director","editor":"editor","reviewers":["critic","continuity"],"goal":"完整交接，说明来意后才揭示窗外的来客。"}
+```
+
+在仓库根目录执行。初次运行建立 <SHA-256>/request.json、answers/ 和 decision.json。
+已知剪辑时间线时加 `--timeline "$TIMELINE"`，之后回传沿用同一输入。制作服务直接供给已解析的时间线。
+新媒体、拟音修补或重封装都要以将要回传的 review.mp4 实际摘要建任务。
+
+```bash
+.venv/bin/python -B -m scripts.toonflow_screening --screening "$SCREENING" \
+  --source "$VIDEO" --sha256 "$SHA"
+```
+
+- 命令返回 2 表示否决或审片不全，1 表示无效输入，0 只允许进入待审画布。缺独立答卷时先分派审片，再复跑同一命令。
+- 宿主把原声视频交给独立审片员。先盲看，再给审片员导演目标与接点。画面差异只提名候选切点，可能漏检或误报。审核整片仍需检查镜内遮挡、角色反应、对白、因果和节奏。
+- 每名审片员在 `answers/<标识>.json` 提供一份答卷。`request` 为首轮 decision.json 中的 request 摘要。下方展示一条局部否决记录。时间为完整成片毫秒，切点编号为首个入镜帧，从 0 开始。接点区间要覆盖切点两侧。
+
+```json
+{"request":"填写实际任务摘要","reviewer":"continuity","viewing":"frames","observations":[
+  {"topic":"cut-298","start_ms":12330,"end_ms":12500,"finding":"扶罐的手跳到上沿","verdict":"fail","action":"recut","instruction":"保留完整托底至松手的连续机位"}
+]}
+```
+
+- `viewing` 可为 full_av_1x、frames、audio、partial 或 unavailable。至少一名审片员须实际完整原速听看并覆盖 story、performance、audio，另须覆盖 continuity、camera 和所有 cut-N。缺席、无观察或 not_evaluated 都会阻止回传。pass 和 not_evaluated 的 action、instruction 设为 null。
+- 任一 fail 的 action 须为 recut、sound、pickup、rewrite 之一，附具体指令。制作 Agent 读取 repairs 后决定如何改，不能直接将答卷当作命令。工作目录内已否决的相同字节改名仍被阻止。保留原目录重新制作，禁止换目录规避。
+- 宿主负责固定目录、授权和独立身份。文件是本机受信任操作者维护的证据，程序无法证明人或模型确实看过，也不会自动调用外部模型。不得把抽帧加听音声明为原速全片。完整制作仍经原有 QA、Manifest 和最终验收。实际结果见[独立审片记录](record_for_agent/2026-12-26-toonflow-screening.md)。

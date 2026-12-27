@@ -42,6 +42,7 @@ def arguments(argv):
     publish = actions.add_parser("review-board", help="Append a verified MP4 review to its own canvas")
     for flag in ("--unit", "--key", "--expect", "--packet-sha256"):
         publish.add_argument(flag, required=True)
+    publish.add_argument("--screening", type=Path, required=True)
     publish.add_argument("--folder", type=Path, required=True)
     publish.add_argument("--source", type=Path, required=True)
     publish.add_argument("--resume", action="store_true", help="Reconcile a confirmed partial local review board")

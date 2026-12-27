@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 
 from scripts.toonflow_session import require
+from scripts.toonflow_screening import brief, screen
 from scripts.toonflow_media import checksum, prepare, source_file
 
 
@@ -151,7 +152,7 @@ async def produce(service, *, session, adjudicate, limits_for, submission_for,
     raise TimeoutError("已达操作上限，保留现有执行状态")
 
 
-def return_review(*, source, expected, folder, board, cue=None, correction=None):
+def return_review(*, source, expected, folder, board, screening, timeline=None, cue=None, correction=None):
     """Bridge across the project Python and local Playwright Python without sharing credentials."""
     path = Path(os.path.abspath(source))
     folder = Path(os.path.abspath(folder))
@@ -174,10 +175,18 @@ def return_review(*, source, expected, folder, board, cue=None, correction=None)
         packet = prepare(path, expected, folder, cue, correction)
     source_file(path, expected)
     source_file(folder / "review.mp4", packet["review"]["sha256"])
-    return board(source=path, folder=folder, packet_sha256=checksum(folder / "review.json"))
+    packet_hash = checksum(folder / "review.json")
+
+    def publish():
+        source_file(path, expected)
+        require(checksum(folder / "review.json") == packet_hash, "审看片记录已变化")
+        return board(source=path, folder=folder, packet_sha256=packet_hash)
+
+    return screen(screening, folder / "review.mp4", packet["review"]["sha256"],
+                  timeline, publish=publish)
 
 
-def local_board(*, python, workspace, canvas, base, unit, key, home=None, container=None, port=None):
+def local_board(*, python, workspace, canvas, base, unit, key, screening, home=None, container=None, port=None):
     """Trusted host settings only. Do not use values from the workspace as executables."""
     command = [str(python), "-B", "-m", "scripts.toonflow", "--workspace", workspace,
                "--canvas", canvas, "--start"]
@@ -187,7 +196,7 @@ def local_board(*, python, workspace, canvas, base, unit, key, home=None, contai
 
     def publish(*, source, folder, packet_sha256):
         proc = subprocess.run([*command, "review-board", "--unit", unit, "--key", key, "--expect", base,
-            "--source", str(source), "--folder", str(folder), "--packet-sha256", packet_sha256],
+            "--screening", str(screening), "--source", str(source), "--folder", str(folder), "--packet-sha256", packet_sha256],
             cwd=Path(__file__).resolve().parents[1], timeout=180, capture_output=True)
         require(proc.returncode == 0, "回传未确认，请按原编号核对，不要重新生成")
         reply = json.loads(proc.stdout)
@@ -196,13 +205,22 @@ def local_board(*, python, workspace, canvas, base, unit, key, home=None, contai
     return publish
 
 
-async def produce_and_return(service, *, board, folder, production):
+async def produce_and_return(service, *, board, folder, production, screening):
+    brief(screening)  # Reject a missing independent roster before any provider work.
     source, expected = await produce(service, **production)
+    _, timeline = service.deliver()
+
+    def current_board(**kwargs):
+        require(active_media(service) == (source, expected)
+                and service.deliver()[1].composition_fingerprint == timeline.composition_fingerprint
+                and production["guard"](service.position()) is True, "独立审片期间工程或接管状态变化")
+        return board(**kwargs)
+
     return await asyncio.to_thread(return_review, source=source, expected=expected,
-                                   folder=folder, board=board)
+                                   folder=folder, board=current_board, screening=screening, timeline=timeline)
 
 
-def finish_job(*, job, board, transport=None):
+def finish_job(*, job, board, screening, transport=None, timeline=None):
     """Resume a known task or take a pinned local clip; never infer a new submit."""
     from scripts.toonflow_session import BridgeError
 
@@ -225,7 +243,7 @@ def finish_job(*, job, board, transport=None):
                 and job.get("cue") is not None, "拟音计划缺少已定位的接触时刻、底声或拟音版本")
         change = dict(change, foley=Path(os.path.abspath(change["foley"])))
     return return_review(source=source, expected=job["sha256"], folder=folder,
-                         cue=job.get("cue"), correction=change, board=board)
+                         cue=job.get("cue"), correction=change, board=board, screening=screening, timeline=timeline)
 
 
 def main():
@@ -242,6 +260,8 @@ def main():
     cli.add_argument("--expect", required=True)
     cli.add_argument("--browser-python", type=Path, required=True)
     cli.add_argument("--job", type=Path, required=True, help="Trusted local job, never read from the canvas")
+    cli.add_argument("--screening", required=True, type=Path, help="本机独立审片工作目录")
+    cli.add_argument("--timeline", type=Path, help="本机已解析的剪辑时间线")
     cli.add_argument("--recover-jimeng", action="store_true", help="Read an existing, known result only")
     cli.add_argument("--home", type=Path)
     cli.add_argument("--container")
@@ -258,9 +278,14 @@ def main():
             from scripts.jimeng_feedback_driver import create_cli_transport
             transport = create_cli_transport()
         board = local_board(python=args.browser_python, workspace=args.workspace, canvas=args.canvas,
-                            base=args.expect, unit=args.unit, key=args.key, home=args.home,
+                            base=args.expect, unit=args.unit, key=args.key, screening=args.screening, home=args.home,
                             container=args.container, port=args.port)
-        result = finish_job(job=job, board=board, transport=transport)
+        timeline = None
+        if args.timeline:
+            from ai_video.production.models import ResolvedTimeline
+            timeline = ResolvedTimeline.model_validate_json(args.timeline.read_bytes())
+        result = finish_job(job=job, board=board, transport=transport, screening=args.screening,
+                            timeline=timeline)
         print(json.dumps({"ok": True, "review": str(Path(job["folder"]) / "review.mp4"),
                           "board": result}, ensure_ascii=False))
         return 0

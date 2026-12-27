@@ -158,6 +158,8 @@ def review_board(bridge, args):
 
     check()
     packet, paths = review_inputs(Path(os.path.abspath(args.folder)), args.packet_sha256, args.source)
+    from scripts.toonflow_screening import verify_for_board
+    verify_for_board(args.screening, packet["review"]["sha256"])
     note = card(packet, unit)
     client = bridge.client
     identity = digest([bridge.identity, key, unit, args.expect, args.packet_sha256])
