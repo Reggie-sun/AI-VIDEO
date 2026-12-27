@@ -90,6 +90,8 @@ assembled 整片可用 `scripts/run_assembled_gmi_gate.py <assembled-video> <sta
 
 计划通过后使用 `scripts/execute_deterministic_pipeline.py <plan.json> --output <exact.mp4>` 执行精确帧范围裁切和确定性连片。执行器会重新计算每个源素材 SHA，拒绝源漂移，统一帧率和音频参数，输出文件再进入 assembled GMI 闸门。
 
+每个确定性 segment 还必须声明 `source_kind`。`dynamic_media` 和 `deterministic_animation` 可以承载动作状态，`still_hold` 直接拒绝，不能把静态图慢推包装成动作视频。
+
 连续生产队列使用 `ai_video.production.continuous_production_orchestrator.plan_continuation()` 选择下一条工作。失败候选进入修复、补证或确定性编排；通过候选进入用户审片，并在用户审片节点之后排入下一方向。队列不会把一个候选的失败当成项目结束，也不会在同类状态失败后无限重试同一模型路径。
 
 现有 `VideoGenerationService.validate_once()` / `activate_once()` 通过 `ai_video.production.auto_production_activation.validate_and_activate_with_auto_gate()` 接入控制平面。GMI 或状态账本失败时，候选保持 inactive，队列继续路由修复；只有完整通过的 exact candidate 才释放现有验证和激活动作。

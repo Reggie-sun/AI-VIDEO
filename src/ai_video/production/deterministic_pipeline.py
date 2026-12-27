@@ -11,6 +11,7 @@ class DeterministicSegment(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     segment_id: str = Field(min_length=1)
+    source_kind: Literal["dynamic_media", "deterministic_animation", "still_hold"]
     source_path: str = Field(min_length=1)
     source_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     start_frame: int = Field(ge=0)
@@ -22,6 +23,8 @@ class DeterministicSegment(BaseModel):
     def valid_range(self) -> "DeterministicSegment":
         if self.end_frame <= self.start_frame:
             raise ValueError("deterministic segment must have a positive frame range")
+        if self.source_kind == "still_hold":
+            raise ValueError("still_hold cannot satisfy a deterministic motion transition")
         return self
 
 

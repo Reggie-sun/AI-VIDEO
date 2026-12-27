@@ -10,6 +10,7 @@ from ai_video.production.deterministic_pipeline import (
 def segment(segment_id, start, end, opening, closing):
     return DeterministicSegment(
         segment_id=segment_id,
+        source_kind="dynamic_media",
         source_path=f"assets/{segment_id}.mp4",
         source_sha256=("a" if segment_id == "source" else "b") * 64,
         start_frame=start,
@@ -58,3 +59,17 @@ def test_rejects_duration_mismatch():
     )
     with pytest.raises(ValueError, match="duration mismatch"):
         build_deterministic_pipeline_plan(request)
+
+
+def test_rejects_static_hold_as_motion_source():
+    with pytest.raises(ValueError, match="still_hold"):
+        DeterministicSegment(
+            segment_id="still",
+            source_kind="still_hold",
+            source_path="assets/still.mp4",
+            source_sha256="a" * 64,
+            start_frame=0,
+            end_frame=24,
+            open_state="floor",
+            close_state="worn",
+        )
