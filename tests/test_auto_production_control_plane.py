@@ -4,6 +4,7 @@ from ai_video.production.auto_production_control_plane import (
     AutoProductionInput,
     GmiBlindReview,
     StateTransitionEvidence,
+    MotionEvidence,
     evaluate_auto_production,
 )
 
@@ -90,3 +91,21 @@ def test_assembled_review_is_required_by_default():
 def test_gmi_fail_requires_finding():
     with pytest.raises(ValueError, match="blocking_findings"):
         review("FAIL")
+
+
+def test_motion_evidence_is_required_for_dynamic_route():
+    missing = candidate().model_copy(update={"require_motion_evidence": True})
+    result = evaluate_auto_production(missing)
+    assert result.decision == "repair_required"
+    assert "motion_evidence_missing" in result.blockers
+    failed = candidate().model_copy(update={
+        "require_motion_evidence": True,
+        "motion_evidence": MotionEvidence(
+            source_kind="dynamic_media",
+            verdict="FAIL",
+            blocking_findings=("wheel slip",),
+        ),
+    })
+    result = evaluate_auto_production(failed)
+    assert result.decision == "repair_required"
+    assert "motion:wheel slip" in result.blockers

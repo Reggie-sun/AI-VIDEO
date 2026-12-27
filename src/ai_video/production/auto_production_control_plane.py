@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Verdict = Literal["PASS", "FAIL", "NOT_EVALUATED"]
 ReviewScope = Literal["shot", "assembled"]
+MotionSourceKind = Literal["dynamic_media", "deterministic_animation"]
 Decision = Literal[
     "ready_for_user_review",
     "repair_required",
@@ -53,6 +54,15 @@ class GmiBlindReview(BaseModel):
         return self
 
 
+class MotionEvidence(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    source_kind: MotionSourceKind
+    verdict: Verdict
+    blocking_findings: tuple[str, ...] = ()
+    time_ranges: tuple[str, ...] = ()
+
+
 class AutoProductionInput(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -60,6 +70,8 @@ class AutoProductionInput(BaseModel):
     required_review_scope: ReviewScope = "assembled"
     state_transitions: tuple[StateTransitionEvidence, ...] = Field(min_length=1)
     gmi_review: GmiBlindReview
+    motion_evidence: MotionEvidence | None = None
+    require_motion_evidence: bool = False
     technical_media_pass: bool
     repeated_failure_count: int = Field(default=0, ge=0)
 
@@ -83,6 +95,15 @@ def evaluate_auto_production(candidate: AutoProductionInput) -> AutoProductionDe
         blockers.append(
             f"gmi_review_scope_mismatch:{candidate.gmi_review.review_scope}"
         )
+    if candidate.require_motion_evidence and candidate.motion_evidence is None:
+        blockers.append("motion_evidence_missing")
+    if candidate.motion_evidence is not None and candidate.motion_evidence.verdict != "PASS":
+        blockers.extend(
+            f"motion:{finding}"
+            for finding in candidate.motion_evidence.blocking_findings
+        )
+        if not candidate.motion_evidence.blocking_findings:
+            blockers.append(f"motion:{candidate.motion_evidence.verdict}")
     if not candidate.technical_media_pass:
         blockers.append("technical_media_not_passed")
 

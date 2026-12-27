@@ -92,6 +92,8 @@ assembled 整片可用 `scripts/run_assembled_gmi_gate.py <assembled-video> <sta
 
 每个确定性 segment 还必须声明 `source_kind`。`dynamic_media` 和 `deterministic_animation` 可以承载动作状态，`still_hold` 直接拒绝，不能把静态图慢推包装成动作视频。
 
+动态源还要绑定 `MotionEvidence`。当任务要求动作证据时，缺失、FAIL 或 `NOT_EVALUATED` 的 motion evidence 会阻断候选。该证据记录来源类型、动作/接触/物理问题和时间段，不能用 prompt 描述或技术播放通过替代。
+
 连续生产队列使用 `ai_video.production.continuous_production_orchestrator.plan_continuation()` 选择下一条工作。失败候选进入修复、补证或确定性编排；通过候选进入用户审片，并在用户审片节点之后排入下一方向。队列不会把一个候选的失败当成项目结束，也不会在同类状态失败后无限重试同一模型路径。
 
 现有 `VideoGenerationService.validate_once()` / `activate_once()` 通过 `ai_video.production.auto_production_activation.validate_and_activate_with_auto_gate()` 接入控制平面。GMI 或状态账本失败时，候选保持 inactive，队列继续路由修复；只有完整通过的 exact candidate 才释放现有验证和激活动作。
