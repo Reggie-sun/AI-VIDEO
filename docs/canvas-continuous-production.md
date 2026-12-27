@@ -82,6 +82,8 @@ Agent 也可以通过 `PYTHONPATH=src:. .venv/bin/python scripts/auto_production
 
 GMI 结果通过 `scripts/ingest_gmi_blind_review.py <exact-video> <gmi-review.json>` 绑定。适配器会重新计算视频 SHA、拒绝错媒体、拒绝带上下文的审查，并只输出可交给控制平面的盲审字段。
 
+持续生产可用 `scripts/run_gmi_blind_review.py <exact-video> --output <review.json>` 直接启动隔离 Gemini 盲审。Runner 只把一个 exact 视频复制到临时目录，调用 GMI，解析其结构化结果并重新绑定 SHA；它不把项目目录或生产上下文暴露给 GMI。
+
 连续生产队列使用 `ai_video.production.continuous_production_orchestrator.plan_continuation()` 选择下一条工作。失败候选进入修复、补证或确定性编排；通过候选进入用户审片，并在用户审片节点之后排入下一方向。队列不会把一个候选的失败当成项目结束，也不会在同类状态失败后无限重试同一模型路径。
 
 现有 `VideoGenerationService.validate_once()` / `activate_once()` 通过 `ai_video.production.auto_production_activation.validate_and_activate_with_auto_gate()` 接入控制平面。GMI 或状态账本失败时，候选保持 inactive，队列继续路由修复；只有完整通过的 exact candidate 才释放现有验证和激活动作。
