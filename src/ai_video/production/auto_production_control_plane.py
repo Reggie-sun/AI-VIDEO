@@ -1,0 +1,115 @@
+"""Agent-led production control decision for exact video candidates.
+
+This module is a pure, provider-free control-plane projection.  It combines
+state-transition evidence, the isolated GMI blind-audience review, and the
+technical media receipt before a candidate can move to user review.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+Verdict = Literal["PASS", "FAIL", "NOT_EVALUATED"]
+Decision = Literal[
+    "ready_for_user_review",
+    "repair_required",
+    "deterministic_fallback_required",
+    "not_evaluated",
+]
+
+
+class StateTransitionEvidence(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    transition_id: str = Field(min_length=1)
+    object_id: str = Field(min_length=1)
+    source_state: str = Field(min_length=1)
+    transition: str = Field(min_length=1)
+    destination_state: str = Field(min_length=1)
+    verdict: Verdict
+
+
+class GmiBlindReview(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    artifact_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    verdict: Verdict
+    blocking_findings: tuple[str, ...] = ()
+    time_ranges: tuple[str, ...] = ()
+    audience_observations: tuple[str, ...] = ()
+    context_provided: bool = False
+
+    @model_validator(mode="after")
+    def require_blind_context(self) -> "GmiBlindReview":
+        if self.context_provided:
+            raise ValueError("GMI review must be blind to production context")
+        if self.verdict == "FAIL" and not self.blocking_findings:
+            raise ValueError("GMI FAIL requires blocking_findings")
+        return self
+
+
+class AutoProductionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    artifact_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    state_transitions: tuple[StateTransitionEvidence, ...] = Field(min_length=1)
+    gmi_review: GmiBlindReview
+    technical_media_pass: bool
+    repeated_failure_count: int = Field(default=0, ge=0)
+
+
+class AutoProductionDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    decision: Decision
+    can_submit_next: bool
+    blockers: tuple[str, ...] = ()
+    next_route: Literal["agent_repair", "deterministic_pipeline", "user_review", "evidence_repair"]
+
+
+def evaluate_auto_production(candidate: AutoProductionInput) -> AutoProductionDecision:
+    """Return the next owned route without invoking a provider or writing state."""
+
+    blockers: list[str] = []
+    if candidate.gmi_review.artifact_sha256 != candidate.artifact_sha256:
+        blockers.append("gmi_artifact_identity_mismatch")
+    if not candidate.technical_media_pass:
+        blockers.append("technical_media_not_passed")
+
+    for evidence in candidate.state_transitions:
+        if evidence.verdict != "PASS":
+            blockers.append(f"state_transition:{evidence.transition_id}:{evidence.verdict}")
+
+    if candidate.gmi_review.verdict == "FAIL":
+        blockers.extend(f"gmi:{finding}" for finding in candidate.gmi_review.blocking_findings)
+    elif candidate.gmi_review.verdict == "NOT_EVALUATED":
+        blockers.append("gmi_not_evaluated")
+
+    if blockers:
+        if candidate.repeated_failure_count >= 2 and any(
+            item.startswith(("gmi:", "state_transition:")) for item in blockers
+        ):
+            return AutoProductionDecision(
+                decision="deterministic_fallback_required",
+                can_submit_next=False,
+                blockers=tuple(dict.fromkeys(blockers)),
+                next_route="deterministic_pipeline",
+            )
+        route = "evidence_repair" if "gmi_not_evaluated" in blockers else "agent_repair"
+        decision = "not_evaluated" if route == "evidence_repair" else "repair_required"
+        return AutoProductionDecision(
+            decision=decision,
+            can_submit_next=False,
+            blockers=tuple(dict.fromkeys(blockers)),
+            next_route=route,
+        )
+
+    return AutoProductionDecision(
+        decision="ready_for_user_review",
+        can_submit_next=False,
+        blockers=(),
+        next_route="user_review",
+    )

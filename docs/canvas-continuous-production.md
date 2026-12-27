@@ -74,6 +74,12 @@ GMI 的输出至少包含 `verdict`、`blocking_findings`、`time_ranges` 和 `a
 
 同一状态链在两个独立生成尝试中仍然失败时，停止继续增加同类 prompt 或重复付费。主制片 Agent 应切换到确定性编排方案，例如可验证的实拍、Blender、逐帧合成或明确的中间状态素材。单次模型输出偶然通过不能升级为模型能力保证，跨风格复用前要保留该能力边界。
 
+## Agent-led Auto Production Control Plane
+
+自动生产入口使用 `ai_video.production.auto_production_control_plane.evaluate_auto_production()` 作为无副作用的控制判定。输入必须绑定同一个 exact artifact SHA，包含状态转移账本、隔离的 GMI 盲审结果和技术媒体回执。该判定只决定下一条 owned route，不调用 Provider、不写 Manifest，也不代替用户验收。
+
+正常候选只能进入 `user_review`。GMI 或状态账本失败先进入 `agent_repair`；证据缺失进入 `evidence_repair`；同一状态链连续两次失败自动进入 `deterministic_pipeline`，禁止继续重复同类 prompt。这样 Agent 负责完整编排，模型只是一个可替换的生成步骤，失败时系统仍然有明确的修复和降级路径。
+
 视频制作先完成出片必需的最小改动与检查并交用户审片，用户明确认可效果后才运行完整工程验证套件，验证通过后再 commit/push，不得提前扩展通用工程或让工程验证阻塞交片。
 
 商品广告生成与最终交付固定720p，遵循[广告制作要求](../.agents/skills/ecommerce-ad-workflow/SKILL.md#fixed-720p-output)；下文横版叙事/短剧的1080p规格与升档流程不适用于商品广告。
