@@ -93,7 +93,9 @@ class Stdio:
             wire = wire[size:]
         if notification:
             return
-        deadline = time.monotonic() + 30
+        # Long WebGL exports hand back a job ID after up to 100 seconds.
+        tool = params.get("arguments", {}).get("args", {}).get("name")
+        deadline = time.monotonic() + (125 if tool in {"node:editorExport", "node:editorWait"} else 30)
         while time.monotonic() < deadline:
             if b"\n" not in self.pending:
                 ready = select.select([self.proc.stdout], [], [], max(0, deadline-time.monotonic()))[0]
@@ -133,6 +135,7 @@ class PageClient:
         self.rpc, self.page_id, self.directory = rpc, page_id, directory
         self.connection = page_id()
         self.created = set()
+        self.previs_nodes = set()
 
     def state(self, *, opening=False, write_canvas=None):
         require(self.connection and self.connection == self.page_id(), "专用页面已断开或重载")
@@ -178,6 +181,30 @@ class PageClient:
         require(node["type"] == "remote-textNode" and node["label"] == label, "新增节点回执不一致")
         self.created.add((canvas, node["id"]))
         return node["id"]
+
+    def new_previs(self, name, label):
+        require(re.fullmatch(r"AI候选-排演-[a-f0-9]{16}", name), "无效的排演画布名称")
+        canvas = name + ".json"
+        created = self._send(self.state()["canvasId"], "addCanvas", {"name": name})
+        require(created["canvasId"] == canvas and created["nodeCount"] == 0, "排演画布创建结果未知")
+        node = self._send(canvas, "addNode", dict(type="remote-trumanMap", label=label,
+                          position={"x": 300, "y": 170}), write=True)["node"]
+        require(node["label"] == label and node["type"] == "remote-trumanMap", "排演节点不匹配")
+        self.previs_nodes.add((canvas, node["id"]))
+        return node["id"]
+
+    def direct(self, canvas, node, operation, **args):
+        require((canvas, node) in self.previs_nodes, "只能调度本次新建的排演")
+        require(operation in {"editorState", "editorSetTemplate", "worldBegin", "worldRead", "stageShots",
+                "worldRehearse", "stageRead", "worldSubmit", "worldApply", "editorOpen",
+                "editorExport", "editorWait", "editorClose", "editorCameras"}, "未授权的排演工具")
+        if operation == "editorCameras":
+            require(set(args) == {"action", "shot", "end"} and args["action"] == "retimeShot",
+                    "只允许延长末镜")
+        if operation == "editorExport":
+            require(args.get("to") == "files", "只允许导出到工作区")
+        return self._send(canvas, "nodeTools", {"nodeId": node, "name": "node:" + operation,
+                                               "args": args}, write=True)
 
     def initialize_text(self, canvas, node_id, text):
         require((canvas, node_id) in self.created, "不能编辑既有节点")

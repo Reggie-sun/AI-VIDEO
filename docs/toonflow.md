@@ -1,6 +1,6 @@
 # Toonflow 本地工作站
 
-Codex 可从仓库根目录运行 `python -m scripts.toonflow`。这个命令读取指定工作画布，在独立画布追加文本候选。它不写用户原节点，不调用内置 Agent、模型生成或正式制作状态。
+Codex 可从仓库根目录运行 `python -m scripts.toonflow`。这个命令读取指定工作画布，在独立画布追加文本或三维排演候选。它不写用户原节点，不调用内置 Agent、模型生成或正式制作状态。
 
 ## 本机连接
 
@@ -52,4 +52,37 @@ printf '%s' '接稳后松手，先保持望向舷窗。' | "${site[@]}" propose 
 
 两轮一致读取不保证跨窗口原子性。仅处理已保存的工作区内容。分页不完整、详情被截断、工作区变化或原节点被替换时停止。当前候选初始化是建节点和写正文两个操作，Toonflow 未提供跨操作事务。请在接管后再编辑候选，避免同时编辑。
 
-尚未实现正式采用、自动合并用户改动、依赖重建、三维导演脚本通用化或模型调度。后续采用必须以项目版本和已认可的候选字节共同约束既有提交路径。详见[接入验证记录](record_for_agent/2026-12-26-toonflow-bridge.md)。
+尚未实现正式采用、自动合并用户改动、依赖重建或模型调度。后续采用必须以项目版本和已认可的候选字节共同约束既有提交路径。详见[接入验证记录](record_for_agent/2026-12-26-toonflow-bridge.md)。
+
+## P2 单场三维排演
+
+从仓库根目录使用上面的 `site` 参数，先读工作画布。Agent 核对内容后，将 `result.snapshot.content` 作为 `REV`，不要自动替换过期版本。需要 Toonflow 2.1.0 内置白模节点、可用的 Chrome WebGL 和本地 ffprobe。命令不调用云端模型。对白只参与走位、镜头和时长规划，导出无声视频。
+
+### 输入
+
+一次只选一种来源。三种来源都经过相同的镜头编排、动作预演和文件检查。
+
+- `--script` 接受 UTF-8 文本。第一行使用“第1场 指挥中心 夜 内”，第二行使用“人物：林潜、周衡”。以 △ 引出动作，以“角色：台词”写对白。
+- `--node` 接受指定工作画布中同格式的已保存文本节点 ID。按工作版本与节点身份读取；不执行正文中的命令。
+- `--plan` 接受[指挥中心](toonflow-examples/station.json)和[客栈大堂](toonflow-examples/inn.json)所示的 JSON。复杂布景优先使用此入口，明确给出 `set`，让编辑器先保存场景资产，再用真实目录创建排演草稿。
+
+```bash
+"${site[@]}" previs --unit station --key station-v1 --expect "$REV" --plan docs/toonflow-examples/station.json
+"${site[@]}" previs --unit station --key station-v2 --expect "$REV" --plan docs/toonflow-examples/station.json --parent station-v1 --shot 2 --zoom 1.25
+"${site[@]}" previs --unit inn --key inn-v1 --expect "$REV" --plan docs/toonflow-examples/inn.json
+```
+
+`cast` 逐人对应剧本。每条 `directions` 用 `cue` 唯一定位原动作行，`seconds` 表示目标秒数，`camera` 提供构图意图。每名演员在 `blocking` 里声明 `who`、`act`，可选 `to`、场内站位 `mark`（x、z、朝向角度）、相对位移 `by`（x、z）和本拍内 0 到 1 的 `from`、`until`。实际时间以回读镜头表为准，TrumanMap 会重排短动作。模板群众的走位可能比剧本长；默认拒绝无机位尾段。只有计划显式给出 `extend_last` 才可在限定秒数内延长末镜，最多 5 秒，不改其他镜头。
+
+### 输出与局部修改
+
+一次请求只在新建的 AI候选-排演 画布写入。不同 key 创建独立版本。人工接管时按 unit 拦截。重放需核对剧本、基准、场景、节点、清单和素材字节。断线后先查看 `inspect` 中的 `rehearsals` 和原画布；非 exported 的记录保留最后已知阶段，不会自动重发，也不要在未查明结果时换编号重试。
+
+- `scene` 指向 Toonflow 原生整场导出。默认长边 1280，可选 `--long-edge 1920`。仅支持 16:9 和 9:16，每场最多 24 镜，60 秒。
+- `folder/manifest.json` 保存剧本、实际演员与动作摘要、机位抽样、导出来源和哈希。用返回的 `manifest_sha256` 绑定清单。review 图供人或 Agent 复查。技术导出不代表视觉通过。
+- `--parent` 只支持同一单元的原始排演，`--shot` 从 1 编号，`--zoom` 为 0.55 到 1.8 的倍率。新候选在原剧本上只对一个机位应用倍率，检查实际焦距、其他机位焦距与切点。上游会重渲染整场，`native_comparison` 如实报告新编码差异。交付使用 `references/` 中的逐镜首尾 JPEG 和 MP4，目标镜取新文件，其他镜从父版复制并复核原始字节。`reused_files` 是实际复用数。
+- 复杂手部接触、真实承重、表情和精确声画时序还需单独排演和审片。CLI 不提供任意工具透传、生成调用或正式采用。
+
+### 接入已有素材检查
+
+在项目 Python 环境调用 `scripts.toonflow_previs.prepare_video_reference`。传入已检查的 `packet`、已声明的 `asset_id`、`node_id`、`resource_id`、`usage_license`、绝对 `ffprobe_executable`、排演返回的 `folder` 和 `manifest_sha256`。省略 `shot` 选择整场，提供镜号选择逐镜参考。它调用[原视频导入方法](canvas-production-harness.md#entry-and-data)，返回 Registry 候选及待提交资产。原有 2–15 秒、整数帧率、50 MiB 等限制不变。短镜可以用来审看，不会被伪造为满足时长的参考。未写入正式项目，也未自动授权付费生成。

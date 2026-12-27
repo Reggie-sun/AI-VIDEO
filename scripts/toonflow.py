@@ -28,6 +28,17 @@ def arguments(argv):
     read = actions.add_parser("read-text", help="Read one explicitly selected text output")
     read.add_argument("--expect", required=True)
     read.add_argument("--node", required=True)
+    previs = actions.add_parser("previs", help="Stage one script on a new TrumanMap candidate canvas")
+    source = previs.add_mutually_exclusive_group(required=True)
+    source.add_argument("--plan", type=Path)
+    source.add_argument("--script", type=Path, help="One UTF-8 scene with a cast line")
+    source.add_argument("--node", help="Work canvas script text node")
+    for flag in ("--unit", "--key", "--expect"):
+        previs.add_argument(flag, required=True)
+    previs.add_argument("--long-edge", type=int, choices=(1280, 1920), default=1280)
+    previs.add_argument("--parent", help="Previous rehearsal key for a single camera change")
+    previs.add_argument("--shot", type=int)
+    previs.add_argument("--zoom", type=float)
     watch = actions.add_parser("watch", help="Refresh a dedicated page periodically. No automatic writes.")
     watch.add_argument("--interval", type=int, default=30)
     watch.add_argument("--cycles", type=int, default=0, help="0 for continuous observation")
@@ -58,6 +69,9 @@ def perform(args):
             bridge = Bridge(client, args.home, args.workspace, args.canvas, directory)
             if args.action in ("inspect", "watch"):
                 return bridge.inspect()
+            if args.action == "previs":
+                from scripts.toonflow_previs import run_previs
+                return run_previs(bridge, args)
             if args.action == "read-text":
                 return bridge.read_text(args.node, args.expect)
             if args.action in ("takeover", "return"):

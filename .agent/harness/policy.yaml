@@ -103,7 +103,7 @@ fallback_check_ids:
 
 checks:
   toonflow_bridge_tests:
-    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_toonflow.py, -q]
+    argv: [python, -m, pytest, -p, no:cacheprovider, tests/test_toonflow.py, tests/test_toonflow_previs.py, -q]
     cwd: .
     description: Verify page identity, scoped reads, candidate replay and conflict handling without a running site.
   reference_planning_tests:
@@ -611,6 +611,10 @@ categories:
     patterns:
       - scripts/toonflow.py
       - scripts/toonflow_session.py
+      - scripts/toonflow_direction.py
+      - scripts/toonflow_previs.py
+      - tests/test_toonflow_previs.py
+      - docs/toonflow-examples/*.json
       - scripts/toonflow_bridge.py
       - tests/test_toonflow.py
       - docs/toonflow.md

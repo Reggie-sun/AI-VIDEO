@@ -53,7 +53,7 @@ def details(client, canvas, ids):
     return entries
 
 
-def local_hash(root, relative):
+def local_hash(root, relative, *, sink=None):
     """Hash referenced, saved bytes without following links outside the workspace."""
     parts = Path(relative).parts
     require(len(parts) >= 2 and parts[0] == "assets" and ".." not in parts, "无效的本地素材路径")
@@ -69,6 +69,8 @@ def local_hash(root, relative):
         h = hashlib.sha256()
         while chunk := os.read(fd, 2**20):
             h.update(chunk)
+            if sink is not None:
+                sink.write(chunk)
         new = os.fstat(fd)
         require((old.st_size, old.st_mtime_ns) == (new.st_size, new.st_mtime_ns), "读取期间素材已变动")
         return h.hexdigest()
@@ -199,7 +201,9 @@ class Bridge:
         save(self.path, self.state)
         return dict(snapshot=recent, delta=delta, candidate=self.candidate,
                     held=sorted(self.state.get("held", {})),
-                    proposals=statuses)
+                    proposals=statuses,
+                    rehearsals={key: record["phase"]
+                                for key, record in self.state.get("previs", {}).items()})
 
     def read_text(self, node, expected):
         current = snapshot(self.client, self.canvas, self.workspace)
