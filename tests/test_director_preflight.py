@@ -246,3 +246,67 @@ def test_selected_criteria_do_not_borrow_draft_coverage_or_approve_it():
     selected["required_requirement_ids"] = ["acting", "acting"]
     with pytest.raises(ValueError, match="selected_qa"):
         inspect_draft(data)
+
+
+def action_case(tmp_path):
+    from hashlib import sha256
+    from PIL import Image
+
+    data = draft()
+    frame = tmp_path / "frame.png"
+    Image.new("RGB", (30, 20)).save(frame)
+    row = data["shots"][0]
+    row["action_checks"] = [{
+        "id": "turn", "actors": ["host"], "must_see": ["hand", "door"],
+        "events": ["contact", "release"], "question": "手是否碰到门后才收回？",
+        "reference_sha256": sha256(frame.read_bytes()).hexdigest(),
+    }]
+    raw = json.dumps(data).encode()
+    (tmp_path / "draft.json").write_bytes(raw)
+    marks = {"draft_sha256": sha256(raw).hexdigest(),
+             "frames": {"turn": {"path": "frame.png", "points": {"hand": [4, 0], "door": [29, 19]}}}}
+    path = tmp_path / "marks.json"
+    path.write_text(json.dumps(marks))
+    return data, raw, path, marks
+
+
+def test_action_cli_binds_exact_image_and_leaves_dynamics_open(tmp_path, capsys):
+    data, raw, path, marks = action_case(tmp_path)
+    argv = [str(tmp_path / "draft.json"), "--action-board", str(path)]
+    assert main(argv) == 0
+    result = json.loads(capsys.readouterr().out)
+    check, = result["action_review"]["checks"]
+    assert check["motion"] == "NOT_EVALUATED" and not result["can_submit"]
+    assert not check["missing"] and check["occurrence_id"] == "b"
+    assert inspect_draft(data)["design_gaps"] == ["b:action_checks.turn.missing_points"]
+    marks["frames"]["turn"]["points"]["hand"] = None
+    path.write_text(json.dumps(marks))
+    assert main(argv) == 1
+    assert json.loads(capsys.readouterr().out)["action_review"]["checks"][0]["missing"] == ["hand"]
+
+
+@pytest.mark.parametrize("problem", ["different_frame", "wrong_draft", "outside", "extra",
+                                    "duplicate", "absent_actor", "escape", "boolean"])
+def test_no_unbound_points_or_actors(tmp_path, problem):
+    data, raw, path, marks = action_case(tmp_path)
+    target = marks["frames"]["turn"]
+    action = data["shots"][0]["action_checks"][0]
+    if problem == "different_frame":
+        (tmp_path / "frame.png").write_bytes(b"changed")
+    elif problem == "wrong_draft":
+        marks["draft_sha256"] = "0" * 64
+    elif problem == "outside":
+        target["points"]["door"] = [30, 19]
+    elif problem == "extra":
+        target["points"]["other"] = [4, 1]
+    elif problem == "duplicate":
+        data["shots"][0]["action_checks"].append(deepcopy(action))
+    elif problem == "absent_actor":
+        action["actors"] = ["missing"]
+    elif problem == "escape":
+        target["path"] = "../frame.png"
+    else:
+        target["points"]["hand"] = [True, 2]
+    path.write_text(json.dumps(marks))
+    with pytest.raises(ValueError):
+        inspect_draft(data, action_board=path, draft_bytes=json.dumps(data).encode())

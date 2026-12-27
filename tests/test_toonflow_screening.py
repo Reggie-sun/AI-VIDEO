@@ -278,3 +278,78 @@ def test_abrupt_edge_requires_review_not_an_automatic_veto(index):
     assert 0 <= only["start_ms"] < only["end_ms"] <= 833
     differences[index-1] = 25
     assert not gate.visual_checks(times, frames, differences, 833)
+
+
+def action_plan(setup):
+    from tests.test_director_preflight import action_case
+    from scripts.director_preflight import inspect_draft
+
+    video, sha, req, reports = setup
+    root = video.parent
+    data, raw, path, _ = action_case(root)
+    result = inspect_draft(data, action_board=path, draft_bytes=raw)
+    report = root / "rehearsal.json"
+    report.write_text(json.dumps(result))
+    binding = {"rehearsal_sha256": checksum(report), "video_sha256": sha,
+               "windows": {"turn": [320, 900]}}
+    (root / "brief.json").write_text(json.dumps(dict(req["brief"], action_plan=binding)))
+    req = gate.request(video, sha, gate.brief(root))
+    for answer in reports.values():
+        answer["request"] = digest(req)
+    return req, reports
+
+
+def test_action_plan_carries_cast_and_events_through_board(setup):
+    video, sha, _, _ = setup
+    root = video.parent
+    req, reports = action_plan(setup)
+    w, = req["checks"]
+    assert w["topic"] == "check-turn" and w["actors"] == ["host"] and w["basis"] == "motion"
+    assert gate.verdict(req, reports)["decision"] == "NOT_EVALUATED"
+    reports["one"]["observations"].append(dict(topic="check-turn", start_ms=0, end_ms=1500,
+        finding="手触及门后撤离", action=None, instruction=None, verdict="pass",
+        events_ms={"contact": 320, "release": 899}))
+    gate.screen(root, video, sha)
+    for name, a in reports.items():
+        (root / sha / "answers" / (name + ".json")).write_text(json.dumps(a))
+    assert gate.screen(root, video, sha)["decision"] == "READY_FOR_REVIEW"
+    gate.verify_for_board(root, sha)
+    (root / "rehearsal.json").write_text("{}")
+    with pytest.raises(BridgeError, match="排演已变化"):
+        gate.verify_for_board(root, sha)
+
+
+@pytest.mark.parametrize("stamp", [None, {}, {"contact": 400}, {"contact": 555, "release": 555},
+    {"contact": 590, "release": 340}, {"contact": 319, "release": 520},
+    {"contact": 500, "release": 900}, {"contact": True, "release": 599}])
+def test_whole_film_answer_cannot_hide_missing_or_reversed_action(setup, stamp):
+    req, reports = action_plan(setup)
+    row = dict(topic="check-turn", start_ms=0, end_ms=1500, finding="完整",
+               action=None, instruction=None, verdict="pass")
+    if stamp is not None:
+        row["events_ms"] = stamp
+    reports["one"]["observations"].append(row)
+    with pytest.raises(BridgeError):
+        gate.verdict(req, reports)
+
+
+@pytest.mark.parametrize("change", ["missing", "other_media", "collide", "gap"])
+def test_handoff_cannot_drop_action_or_change_media(setup, change):
+    video, sha, _, _ = setup
+    root = video.parent
+    req, _ = action_plan(setup)
+    spec = gate.read(root / "brief.json")
+    plan = spec["action_plan"]
+    if change == "missing":
+        plan["windows"] = {}
+    elif change == "other_media":
+        plan["video_sha256"] = "a"*64
+    elif change == "collide":
+        spec["checks"] = [dict(id="turn", start_ms=1, end_ms=300, basis="audio", question="another")]
+    else:
+        path = root / "rehearsal.json"
+        path.write_text(json.dumps(dict(gate.read(path), design_gaps=["turn"])))
+        plan["rehearsal_sha256"] = checksum(path)
+    (root / "brief.json").write_text(json.dumps(spec))
+    with pytest.raises(BridgeError):
+        gate.screen(root, video, sha)

@@ -43,6 +43,39 @@ python -m scripts.director_preflight draft.json
   `can_submit` 恒为 false。声明不能证明剧情合理、身份相同、遮挡成功、实际视差或自然度。
   该入口无上传、扣费、注册、审批或生成命令。独立外部工具不受项目代码拦截。
 
+## 同框动作核对
+
+对于必须在同一画面读懂的动作，在对应 `shots[]` 或 `rows[]` 行添加可选的 `action_checks`。
+未声明时原有工作流不变。示例中的摘要替换为实际文件字节的 SHA-256。
+
+```json
+{"action_checks":[{
+  "id":"intercept","actors":["xia","ke"],"question":"沉肩后能否同时看到越肩的剑和来箭？",
+  "reference_sha256":"单张参考图摘要","must_see":["肩线","剑刃","箭杆"],
+  "events":["沉肩","越肩","击杆"]
+}]}
+```
+
+动作编号在本次排演中唯一，演员须在本镜演员表内。只把确有先后关系的可见事件列入 events。
+有意同时发生的动作作为一个事件描述。分镜审查员对照实际选图，在独立的 `points.json` 中填写原图像素坐标，
+左上角是 [0,0]。下例对应 1672 × 941 的单帧。给出相对标注文件的位置，使用方向已校正的单张 PNG 或 JPEG。
+
+```json
+{"draft_sha256":"草案文件摘要","frames":{
+  "intercept":{"path":"03.png","points":{"肩线":[1168,657],"剑刃":[1082,303],"箭杆":[1190,320]}}
+}}
+```
+
+```bash
+.venv/bin/python -B -m scripts.director_preflight draft.json --action-board points.json > rehearsal.json
+```
+
+缺少画格、点位缺失或填 null 时，报告在 `action_review.checks[].missing` 列出对象，
+并在 `design_gaps` 记录对应动作。越界点、重复编号、未登记演员或摘要不匹配作为输入错误处理。
+工具核对版本、点位范围与覆盖，不判断所标像素究竟是什么。原来的 `--alignment` 仍用于机位投影校验。
+即使点位齐全，`motion` 仍为 NOT_EVALUATED。生成后按[动作时刻核对](toonflow.md#动作时刻核对)
+绑定排演结果与实际视频。试拍对照见[实测记录](record_for_agent/2026-12-26-spatial-action.md)。
+
 ## 动态参考和首尾帧对位
 
 按镜头查看 `performance_reference_plan.actor_plans`，逐人核对触发、支撑点和回应。

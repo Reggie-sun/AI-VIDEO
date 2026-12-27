@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 from contextlib import contextmanager
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -37,9 +38,42 @@ def note(value):
     return isinstance(value, str) and 0 < len(value.strip()) <= 2000
 
 
+def _handoff(root, binding):
+    """Use actual operator-marked media windows, never infer playback time from a draft."""
+    require(type(binding) is dict and set(binding) == {"rehearsal_sha256", "video_sha256", "windows"}
+            and all(isinstance(binding[k], str) and re.fullmatch("[a-f0-9]{64}", binding[k])
+                    for k in ("rehearsal_sha256", "video_sha256"))
+            and type(binding["windows"]) is dict, "缺少排演与成片绑定")
+    path = root / "rehearsal.json"
+    require(path.is_file() and not path.is_symlink() and path.stat().st_size <= 8*1024**2,
+            "缺少有效导演排演")
+    raw = path.read_bytes()
+    require(hashlib.sha256(raw).hexdigest() == binding["rehearsal_sha256"], "导演排演已变化")
+    report = json.loads(raw, object_pairs_hook=unique)
+    require(report.get("scope") == "offline_drama_rehearsal" and report.get("design_gaps") == []
+            and report.get("can_submit") is False, "排演仍缺必要证据")
+    rows = report.get("action_review", {}).get("checks")
+    require(type(rows) is list and 0 < len(rows) <= 100
+            and len(rows) == len(binding["windows"])
+            and {row["id"] for row in rows} == set(binding["windows"]), "动作时段与排演不对应")
+    result = []
+    for row in rows:
+        span = binding["windows"][row["id"]]
+        events = row["events"]
+        require(row.get("missing") == [] and row["occurrence_id"] in report["shots"]
+                and type(span) is list and len(span) == 2
+                and type(events) is list and 2 <= len(events) <= 12
+                and all(note(x) for x in events) and len(set(events)) == len(events),
+                "动作证据、事件或镜号不完整")
+        result.append(dict(id=row["id"], start_ms=span[0], end_ms=span[1], basis="motion",
+                           question=row["question"], events=events, shot=row["occurrence_id"],
+                           actors=row["actors"], must_see=row["must_see"]))
+    return result
+
+
 def brief(root):
     spec = read(root / "brief.json")
-    require(set(spec) - {"checks"} == {"director", "editor", "reviewers", "goal"}
+    require(set(spec) - {"checks", "action_plan"} == {"director", "editor", "reviewers", "goal"}
             and note(spec["goal"]) and type(spec["reviewers"]) is list
             and 1 <= len(spec["reviewers"]) <= 200, "缺少导演目标或审片名单")
     crew = [spec["director"], spec["editor"], *spec["reviewers"]]
@@ -47,15 +81,21 @@ def brief(root):
             and len(set(crew)) == len(crew), "导演、剪辑和独立审片员须分开")
     checks = spec.get("checks", [])
     require(type(checks) is list and len(checks) <= 100, "导演检查项须为列表")
+    actions = _handoff(root, spec["action_plan"]) if "action_plan" in spec else []
     seen = set()
-    for row in checks:
-        require(type(row) is dict and set(row) == {"id", "start_ms", "end_ms", "basis", "question"}
+    for i, row in enumerate(checks + actions):
+        fields = {"id", "start_ms", "end_ms", "basis", "question"}
+        if i >= len(checks):
+            fields |= {"events", "shot", "actors", "must_see"}
+        require(type(row) is dict and set(row) == fields
                 and isinstance(row["id"], str) and NAME.fullmatch(row["id"]) and row["id"] not in seen
                 and type(row["start_ms"]) is int and type(row["end_ms"]) is int
                 and 0 <= row["start_ms"] < row["end_ms"] <= 120000
                 and row["basis"] in ("frames", "audio", "motion") and note(row["question"]),
                 "导演检查项缺少唯一编号、有效时段、证据类型或具体问题")
         seen.add(row["id"])
+    if actions:
+        spec["checks"] = checks + actions
     return spec
 
 
@@ -131,10 +171,14 @@ def request(path, sha, spec, timeline=None):
             boundaries[j.frame] = j.junction_id
     cuts = [{"frame": i, "ms": round(times[i]/1000), "junction": boundaries.get(i)}
             for i in sorted(set(peaks) | set(boundaries))]
+    if "action_plan" in spec:
+        require(spec["action_plan"]["video_sha256"] == sha, "动作时段绑定了其他成片")
     for row in spec.get("checks", []):
         require(row["end_ms"] <= duration, "检查时段超出当前片长")
         windows.append(dict(topic="check-" + row["id"], start_ms=row["start_ms"],
                             end_ms=row["end_ms"], basis=row["basis"], question=row["question"]))
+        if "events" in row:
+            windows[-1].update({k: row[k] for k in ("events", "shot", "actors", "must_see")})
     return dict(schema=SCHEMA, sha256=sha, brief=spec, frames=len(times), checks=windows,
                 duration_ms=duration, topics=list(TOPICS), cuts=cuts,
                 timeline=timeline.composition_fingerprint if timeline is not None else None)
@@ -165,8 +209,12 @@ def verdict(req, reports):
         if not r["observations"] or r["viewing"] == "unavailable":
             missing.append(dict(reviewer=who, reason="no_evidence"))
         for row in r["observations"]:
-            require(type(row) is dict and row.keys() == {"topic", "start_ms", "end_ms",
-                    "finding", "verdict", "action", "instruction"}, "观察记录字段不完整")
+            require(type(row) is dict and isinstance(row.get("topic"), str), "观察记录字段不完整")
+            fields = {"topic", "start_ms", "end_ms", "finding", "verdict", "action", "instruction"}
+            events = windows.get(row["topic"], {}).get("events")
+            if events and row.get("verdict") == "pass":
+                fields.add("events_ms")
+            require(row.keys() == fields, "观察记录字段或动作时间不完整")
             topic, start, end = row["topic"], row["start_ms"], row["end_ms"]
             require(topic in required and note(row["finding"]) and type(start) is int
                     and type(end) is int and 0 <= start < end <= req["duration_ms"]
@@ -184,6 +232,13 @@ def verdict(req, reports):
             else:
                 require(row["action"] is None and row["instruction"] is None, "非否决项不可触发返修")
                 if row["verdict"] == "pass":
+                    if events:
+                        stamps = row["events_ms"]
+                        require(type(stamps) is dict and set(stamps) == set(events)
+                                and all(type(t) is int and window["start_ms"] <= t < window["end_ms"]
+                                        for t in stamps.values())
+                                and all(stamps[x] < stamps[y] for x, y in zip(events, events[1:])),
+                                "动作缺时刻、超出时段或顺序不符")
                     basis = window["basis"] if window else (
                         "audio" if topic == "audio" else
                         "motion" if topic in ("story", "performance") else "frames")
