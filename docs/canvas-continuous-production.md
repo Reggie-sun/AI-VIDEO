@@ -86,6 +86,8 @@ GMI 结果通过 `scripts/ingest_gmi_blind_review.py <exact-video> <gmi-review.j
 
 现有 `VideoGenerationService.validate_once()` / `activate_once()` 通过 `ai_video.production.auto_production_activation.validate_and_activate_with_auto_gate()` 接入控制平面。GMI 或状态账本失败时，候选保持 inactive，队列继续路由修复；只有完整通过的 exact candidate 才释放现有验证和激活动作。
 
+自动激活默认要求 GMI 的 `review_scope` 为 `assembled`。单镜 GMI 只用于逐 Shot 诊断，不能替代整片时间线盲审；只有 assembled exact video 的 GMI PASS 才能进入用户审片路径。
+
 正常候选只能进入 `user_review`。GMI 或状态账本失败先进入 `agent_repair`；证据缺失进入 `evidence_repair`；同一状态链连续两次失败自动进入 `deterministic_pipeline`，禁止继续重复同类 prompt。这样 Agent 负责完整编排，模型只是一个可替换的生成步骤，失败时系统仍然有明确的修复和降级路径。
 
 视频制作先完成出片必需的最小改动与检查并交用户审片，用户明确认可效果后才运行完整工程验证套件，验证通过后再 commit/push，不得提前扩展通用工程或让工程验证阻塞交片。

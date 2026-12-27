@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 Verdict = Literal["PASS", "FAIL", "NOT_EVALUATED"]
+ReviewScope = Literal["shot", "assembled"]
 Decision = Literal[
     "ready_for_user_review",
     "repair_required",
@@ -36,6 +37,7 @@ class GmiBlindReview(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     artifact_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    review_scope: ReviewScope = "assembled"
     verdict: Verdict
     blocking_findings: tuple[str, ...] = ()
     time_ranges: tuple[str, ...] = ()
@@ -55,6 +57,7 @@ class AutoProductionInput(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     artifact_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    required_review_scope: ReviewScope = "assembled"
     state_transitions: tuple[StateTransitionEvidence, ...] = Field(min_length=1)
     gmi_review: GmiBlindReview
     technical_media_pass: bool
@@ -76,6 +79,10 @@ def evaluate_auto_production(candidate: AutoProductionInput) -> AutoProductionDe
     blockers: list[str] = []
     if candidate.gmi_review.artifact_sha256 != candidate.artifact_sha256:
         blockers.append("gmi_artifact_identity_mismatch")
+    if candidate.gmi_review.review_scope != candidate.required_review_scope:
+        blockers.append(
+            f"gmi_review_scope_mismatch:{candidate.gmi_review.review_scope}"
+        )
     if not candidate.technical_media_pass:
         blockers.append("technical_media_not_passed")
 

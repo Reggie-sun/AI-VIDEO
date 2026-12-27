@@ -76,6 +76,17 @@ def test_gmi_context_is_rejected():
         GmiBlindReview(artifact_sha256=SHA, verdict="PASS", context_provided=True)
 
 
+def test_assembled_review_is_required_by_default():
+    result = evaluate_auto_production(candidate())
+    assert result.decision == "ready_for_user_review"
+    shot = candidate().model_copy(update={
+        "gmi_review": candidate().gmi_review.model_copy(update={"review_scope": "shot"})
+    })
+    result = evaluate_auto_production(shot)
+    assert result.decision == "repair_required"
+    assert "gmi_review_scope_mismatch:shot" in result.blockers
+
+
 def test_gmi_fail_requires_finding():
     with pytest.raises(ValueError, match="blocking_findings"):
         review("FAIL")

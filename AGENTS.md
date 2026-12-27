@@ -154,6 +154,8 @@ Harness 不调 Agent、不读 secret、不跑 live media、不改 Production、�
 
 生产激活必须经过 `auto_production_activation.validate_and_activate_with_auto_gate()`；GMI 或状态账本未通过时不得调用现有 `validate_once` / `activate_once`。
 
+自动激活默认要求 assembled whole-film GMI review。逐 Shot 盲审只能作诊断证据，不能代替整片时间线复核。
+
 ## Completion Standard
 
 1. **记录**：稳定的实质节点、阻塞或交接前，用 `record-ai-video-session` 主动评估 record/no_record；仓库外效果也算，无 hook 提醒也要做。
