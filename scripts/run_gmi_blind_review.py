@@ -65,7 +65,14 @@ def _not_evaluated(artifact_sha256: str, reason: str) -> dict:
 def _bind_review(payload: object, artifact_sha256: str) -> dict:
     if not isinstance(payload, dict):
         return _not_evaluated(artifact_sha256, "response_not_object")
-    if payload.get("artifact_sha256") not in (None, artifact_sha256):
+    required_fields = {
+        "artifact_sha256", "review_scope", "verdict", "blocking_findings",
+        "time_ranges", "audience_observations", "context_provided",
+    }
+    missing = sorted(required_fields - set(payload))
+    if missing:
+        return _not_evaluated(artifact_sha256, "response_missing_fields:" + ",".join(missing))
+    if payload.get("artifact_sha256") != artifact_sha256:
         return _not_evaluated(artifact_sha256, "response_artifact_sha_mismatch")
     if payload.get("review_scope") != "assembled":
         return _not_evaluated(artifact_sha256, "response_scope_not_assembled")
