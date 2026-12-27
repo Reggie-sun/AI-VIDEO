@@ -1,0 +1,48 @@
+from ai_video.production.auto_production_activation import validate_and_activate_with_auto_gate
+from ai_video.production.auto_production_control_plane import AutoProductionInput, GmiBlindReview, StateTransitionEvidence
+
+SHA = "d" * 64
+
+
+class FakeVideoService:
+    def __init__(self): self.calls = []
+    def validate_once(self, *, attempt_id, **kwargs): self.calls.append(("validate", attempt_id, kwargs))
+    def activate_once(self, *, attempt_id): self.calls.append(("activate", attempt_id))
+
+
+def candidate(verdict="PASS"):
+    return AutoProductionInput(
+        artifact_sha256=SHA,
+        state_transitions=(StateTransitionEvidence(
+            transition_id="state", object_id="prop", source_state="a",
+            transition="move", destination_state="b", verdict=verdict,
+        ),),
+        gmi_review=GmiBlindReview(
+            artifact_sha256=SHA, verdict=verdict,
+            blocking_findings=("blocking",) if verdict == "FAIL" else (),
+        ),
+        technical_media_pass=True,
+    )
+
+
+def test_fail_keeps_candidate_inactive():
+    service = FakeVideoService()
+    result = validate_and_activate_with_auto_gate(
+        video_service=service, attempt_id="attempt-fail", candidate=candidate("FAIL")
+    )
+    assert result.activated is False
+    assert result.decision.decision == "repair_required"
+    assert service.calls == []
+
+
+def test_pass_releases_validation_and_activation():
+    service = FakeVideoService()
+    result = validate_and_activate_with_auto_gate(
+        video_service=service, attempt_id="attempt-pass", candidate=candidate(),
+        validate_kwargs={"probe": "exact-probe"},
+    )
+    assert result.activated is True
+    assert service.calls == [
+        ("validate", "attempt-pass", {"probe": "exact-probe"}),
+        ("activate", "attempt-pass"),
+    ]

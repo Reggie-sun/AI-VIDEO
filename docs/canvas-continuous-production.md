@@ -84,6 +84,8 @@ GMI 结果通过 `scripts/ingest_gmi_blind_review.py <exact-video> <gmi-review.j
 
 连续生产队列使用 `ai_video.production.continuous_production_orchestrator.plan_continuation()` 选择下一条工作。失败候选进入修复、补证或确定性编排；通过候选进入用户审片，并在用户审片节点之后排入下一方向。队列不会把一个候选的失败当成项目结束，也不会在同类状态失败后无限重试同一模型路径。
 
+现有 `VideoGenerationService.validate_once()` / `activate_once()` 通过 `ai_video.production.auto_production_activation.validate_and_activate_with_auto_gate()` 接入控制平面。GMI 或状态账本失败时，候选保持 inactive，队列继续路由修复；只有完整通过的 exact candidate 才释放现有验证和激活动作。
+
 正常候选只能进入 `user_review`。GMI 或状态账本失败先进入 `agent_repair`；证据缺失进入 `evidence_repair`；同一状态链连续两次失败自动进入 `deterministic_pipeline`，禁止继续重复同类 prompt。这样 Agent 负责完整编排，模型只是一个可替换的生成步骤，失败时系统仍然有明确的修复和降级路径。
 
 视频制作先完成出片必需的最小改动与检查并交用户审片，用户明确认可效果后才运行完整工程验证套件，验证通过后再 commit/push，不得提前扩展通用工程或让工程验证阻塞交片。
