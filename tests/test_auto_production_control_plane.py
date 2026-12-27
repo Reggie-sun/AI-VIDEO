@@ -29,7 +29,7 @@ def review(verdict="PASS", **kwargs):
         verdict=verdict,
         blocking_findings=kwargs.get("blocking_findings", ()),
         time_ranges=kwargs.get("time_ranges", ()),
-        audience_observations=kwargs.get("audience_observations", ()),
+        audience_observations=kwargs.get("audience_observations", ("viewer follows the action",)),
     )
 
 
@@ -81,12 +81,11 @@ def test_gmi_context_is_rejected():
 def test_assembled_review_is_required_by_default():
     result = evaluate_auto_production(candidate())
     assert result.decision == "ready_for_user_review"
-    shot = candidate().model_copy(update={
-        "gmi_review": candidate().gmi_review.model_copy(update={"review_scope": "shot"})
-    })
+    shot = candidate().model_copy(update={"required_review_scope": "shot"})
     result = evaluate_auto_production(shot)
-    assert result.decision == "repair_required"
-    assert "gmi_review_scope_mismatch:shot" in result.blockers
+    assert result.decision == "not_evaluated"
+    assert result.next_route == "evidence_repair"
+    assert "required_review_scope_not_assembled" in result.blockers
 
 
 def test_gmi_fail_requires_finding():
@@ -94,10 +93,23 @@ def test_gmi_fail_requires_finding():
         review("FAIL")
 
 
+def test_gmi_pass_with_blocking_finding_is_rejected():
+    with pytest.raises(ValueError, match="PASS cannot contain"):
+        review("PASS", blocking_findings=("bad",))
+
+
+def test_auto_production_cannot_disable_motion_evidence():
+    disabled = candidate().model_copy(update={"require_motion_evidence": False})
+    result = evaluate_auto_production(disabled)
+    assert result.decision == "repair_required"
+    assert "motion_evidence_requirement_disabled" in result.blockers
+
+
 def test_motion_evidence_is_required_for_dynamic_route():
     missing = candidate().model_copy(update={"motion_evidence": None})
     result = evaluate_auto_production(missing)
-    assert result.decision == "repair_required"
+    assert result.decision == "not_evaluated"
+    assert result.next_route == "evidence_repair"
     assert "motion_evidence_missing" in result.blockers
     failed = candidate().model_copy(update={
         "require_motion_evidence": True,
@@ -110,3 +122,9 @@ def test_motion_evidence_is_required_for_dynamic_route():
     result = evaluate_auto_production(failed)
     assert result.decision == "repair_required"
     assert "motion:wheel slip" in result.blockers
+
+
+def test_gmi_not_evaluated_precedes_deterministic_fallback():
+    result = evaluate_auto_production(candidate(gmi="NOT_EVALUATED", state="FAIL", repeats=2))
+    assert result.decision == "not_evaluated"
+    assert result.next_route == "evidence_repair"

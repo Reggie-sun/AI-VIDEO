@@ -23,6 +23,13 @@ def test_auto_production_gate_cli_returns_deterministic_fallback(tmp_path):
             "audience_observations": ["the action repeats"],
             "context_provided": False,
         },
+        "motion_evidence": {
+            "source_kind": "dynamic_media",
+            "verdict": "PASS",
+            "blocking_findings": [],
+            "time_ranges": [],
+        },
+        "require_motion_evidence": True,
         "technical_media_pass": True,
         "repeated_failure_count": 2,
     }

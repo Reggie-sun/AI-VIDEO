@@ -2,11 +2,12 @@ import hashlib
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 
 def test_assembled_gate_routes_exact_fail_candidate(tmp_path):
     video = tmp_path / "assembled.mp4"
-    video.write_bytes(b"assembled-video")
+    video.write_bytes((Path("tests/fixtures/generated_video/fake-video.mp4")).read_bytes())
     sha = hashlib.sha256(video.read_bytes()).hexdigest()
     state = tmp_path / "state.json"
     state.write_text(json.dumps({

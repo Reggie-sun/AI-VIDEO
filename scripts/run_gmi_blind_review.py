@@ -17,6 +17,11 @@ try:
 except ModuleNotFoundError:  # direct script execution from the scripts directory
     from ingest_gmi_blind_review import _sha256
 
+try:
+    from ai_video.production.auto_production_control_plane import GmiBlindReview
+except ModuleNotFoundError:  # direct CLI without the repository on PYTHONPATH
+    GmiBlindReview = None
+
 
 def _extract_json(value: str) -> dict:
     text = value.strip()
@@ -45,29 +50,72 @@ def build_prompt() -> str:
     )
 
 
+def _not_evaluated(artifact_sha256: str, reason: str) -> dict:
+    return {
+        "artifact_sha256": artifact_sha256,
+        "review_scope": "assembled",
+        "verdict": "NOT_EVALUATED",
+        "blocking_findings": [f"gmi_runner:{reason}"],
+        "time_ranges": [],
+        "audience_observations": [],
+        "context_provided": False,
+    }
+
+
+def _bind_review(payload: object, artifact_sha256: str) -> dict:
+    if not isinstance(payload, dict):
+        return _not_evaluated(artifact_sha256, "response_not_object")
+    if payload.get("artifact_sha256") not in (None, artifact_sha256):
+        return _not_evaluated(artifact_sha256, "response_artifact_sha_mismatch")
+    if payload.get("review_scope") != "assembled":
+        return _not_evaluated(artifact_sha256, "response_scope_not_assembled")
+    if payload.get("context_provided") is not False:
+        return _not_evaluated(artifact_sha256, "response_context_provided")
+    if GmiBlindReview is None:
+        return _not_evaluated(artifact_sha256, "review_schema_unavailable")
+    candidate = dict(payload)
+    candidate["artifact_sha256"] = artifact_sha256
+    try:
+        return GmiBlindReview.model_validate(candidate).model_dump(mode="json")
+    except Exception as exc:
+        return _not_evaluated(artifact_sha256, f"response_schema_invalid:{type(exc).__name__}")
+
+
 def run_review(video: Path, *, model: str = "gemini-4-neon-high", timeout: int = 240) -> dict:
-    artifact_sha256 = _sha256(video)
+    source_sha_before = _sha256(video)
     with tempfile.TemporaryDirectory(prefix="gmi-blind-") as isolated:
         isolated_root = Path(isolated)
-        isolated_video = isolated_root / video.name
+        isolated_video = isolated_root / "candidate.mp4"
         shutil.copy2(video, isolated_video)
+        copied_sha = _sha256(isolated_video)
+        source_sha_after = _sha256(video)
+        if copied_sha != source_sha_before or source_sha_after != source_sha_before:
+            return _not_evaluated(copied_sha, "source_changed_during_copy")
         command = [
             str(Path.home() / ".local/bin/agy-personal"),
-            "--model", model,
-            "--mode", "plan",
+            "--model", model, "--mode", "plan",
             "--add-dir", str(isolated_root),
-            "--print-timeout", f"{timeout}s",
-            "--output-format", "json",
+            "--print-timeout", f"{timeout}s", "--output-format", "json",
             "-p", f"{build_prompt()} 只审查 {isolated_video}。",
         ]
-        result = subprocess.run(command, capture_output=True, text=True, timeout=timeout + 30, check=True)
-    envelope = json.loads(result.stdout)
-    response = envelope.get("response", result.stdout)
-    payload = _extract_json(response)
-    payload["artifact_sha256"] = artifact_sha256
-    payload["review_scope"] = "assembled"
-    payload["context_provided"] = False
-    return payload
+        try:
+            result = subprocess.run(
+                command, capture_output=True, text=True, timeout=timeout + 30,
+                cwd=isolated_root, start_new_session=True, check=False,
+            )
+        except subprocess.TimeoutExpired:
+            return _not_evaluated(copied_sha, "command_timeout")
+        except OSError as exc:
+            return _not_evaluated(copied_sha, f"command_os_error:{type(exc).__name__}")
+    if result.returncode != 0:
+        return _not_evaluated(copied_sha, f"command_exit:{result.returncode}")
+    try:
+        envelope = json.loads(result.stdout)
+        response = envelope.get("response", result.stdout)
+        payload = _extract_json(response)
+    except (json.JSONDecodeError, ValueError, AttributeError, TypeError):
+        return _not_evaluated(copied_sha, "response_json_invalid")
+    return _bind_review(payload, copied_sha)
 
 
 def main() -> int:

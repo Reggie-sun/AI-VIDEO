@@ -24,6 +24,7 @@ def candidate(*, state="PASS", gmi="PASS", repeats=0):
             artifact_sha256=SHA,
             verdict=gmi,
             blocking_findings=("regression",) if gmi == "FAIL" else (),
+            audience_observations=("viewer follows the action",) if gmi == "PASS" else (),
         ),
         motion_evidence=MotionEvidence(source_kind="dynamic_media", verdict="PASS"),
         technical_media_pass=True,

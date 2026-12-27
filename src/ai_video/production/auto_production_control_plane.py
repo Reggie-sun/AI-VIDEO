@@ -51,6 +51,10 @@ class GmiBlindReview(BaseModel):
             raise ValueError("GMI review must be blind to production context")
         if self.verdict == "FAIL" and not self.blocking_findings:
             raise ValueError("GMI FAIL requires blocking_findings")
+        if self.verdict == "PASS" and self.blocking_findings:
+            raise ValueError("GMI PASS cannot contain blocking_findings")
+        if self.verdict == "PASS" and not self.audience_observations:
+            raise ValueError("GMI PASS requires audience_observations")
         return self
 
 
@@ -75,6 +79,14 @@ class AutoProductionInput(BaseModel):
     technical_media_pass: bool
     repeated_failure_count: int = Field(default=0, ge=0)
 
+    @model_validator(mode="after")
+    def require_canonical_assembled_motion(self) -> "AutoProductionInput":
+        if self.required_review_scope != "assembled":
+            raise ValueError("auto production requires assembled GMI review")
+        if not self.require_motion_evidence:
+            raise ValueError("motion evidence cannot be disabled for auto production")
+        return self
+
 
 class AutoProductionDecision(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -89,6 +101,14 @@ def evaluate_auto_production(candidate: AutoProductionInput) -> AutoProductionDe
     """Return the next owned route without invoking a provider or writing state."""
 
     blockers: list[str] = []
+    if candidate.required_review_scope != "assembled":
+        blockers.append("required_review_scope_not_assembled")
+    if not candidate.require_motion_evidence:
+        blockers.append("motion_evidence_requirement_disabled")
+    if candidate.gmi_review.verdict == "PASS" and candidate.gmi_review.blocking_findings:
+        blockers.append("gmi_pass_has_blocking_findings")
+    if candidate.gmi_review.verdict == "PASS" and not candidate.gmi_review.audience_observations:
+        blockers.append("gmi_pass_missing_audience_observations")
     if candidate.gmi_review.artifact_sha256 != candidate.artifact_sha256:
         blockers.append("gmi_artifact_identity_mismatch")
     if candidate.gmi_review.review_scope != candidate.required_review_scope:
@@ -117,6 +137,23 @@ def evaluate_auto_production(candidate: AutoProductionInput) -> AutoProductionDe
         blockers.append("gmi_not_evaluated")
 
     if blockers:
+        evidence_gap = any(
+            item.startswith((
+                "gmi_not_evaluated",
+                "gmi_artifact_identity_mismatch",
+                "gmi_review_scope_mismatch",
+                "motion_evidence_missing",
+                "motion:NOT_EVALUATED",
+            ))
+            for item in blockers
+        )
+        if evidence_gap:
+            return AutoProductionDecision(
+                decision="not_evaluated",
+                can_submit_next=False,
+                blockers=tuple(dict.fromkeys(blockers)),
+                next_route="evidence_repair",
+            )
         if candidate.repeated_failure_count >= 2 and any(
             item.startswith(("gmi:", "state_transition:")) for item in blockers
         ):

@@ -20,6 +20,7 @@ def candidate(verdict="PASS"):
         gmi_review=GmiBlindReview(
             artifact_sha256=SHA, verdict=verdict,
             blocking_findings=("blocking",) if verdict == "FAIL" else (),
+            audience_observations=("viewer follows the action",) if verdict == "PASS" else (),
         ),
         motion_evidence=MotionEvidence(source_kind="dynamic_media", verdict="PASS"),
         technical_media_pass=True,
