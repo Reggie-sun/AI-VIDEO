@@ -13,12 +13,9 @@ Advisory reference，无 Product state/Provider/验收 authority。
 
 ### Creative Completion
 
-新创作默认读取 `open-video` 内固定 awesome-seedance 流程及本地契约映射；旧方法仅按需诊断，不二次创作。
-保持完整目标、exact 成片独立观看、逐镜 Gate 与有界修复；忠实复刻不等于创作性重剪，已验收 bytes 复制沿原交付路径。
-
-剧情新作与获准重设计，按 [开拍前分镜盲审](../../.agents/skills/open-video/SKILL.md#read-the-storyboard-before-shooting)
-先核对人物选择、参考图职责和首次揭示，再进入实际生成预览。把要改的格位和复核结果记进现有导演稿。
-保真复刻、局部修复沿用原目标，不借此重写已认可剧情。
+新创作默认按 `open-video` 固定 awesome-seedance 流程和本地契约，旧方法仅诊断。
+剧情新作或重设计先做[分镜盲审](../../.agents/skills/open-video/SKILL.md#read-the-storyboard-before-shooting)。
+保持完整目标、exact 成片独立观看、逐镜 Gate 与有界修复。忠实复刻不重写，已验收 bytes 沿原路径交付。
 
 ### Final-output-first Repair Preflight
 
