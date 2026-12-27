@@ -514,6 +514,7 @@ checks:
     timeout_seconds: 7200
     execution_priority: 30
     covers_check_ids:
+      - toonflow_bridge_tests
       - jimeng_history_tests
       - skill_routing_tests
       - reference_replica_tests
