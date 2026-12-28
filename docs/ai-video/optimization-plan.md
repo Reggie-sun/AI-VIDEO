@@ -4,281 +4,177 @@ Status: active
 Related Spec: `docs/ai-video/optimization-spec.md`
 Related Contract: `docs/ai-video/production-operating-contract.md`
 
-## 1. Plan 的作用
+## 1. 计划目标
 
-`optimization-spec.md` 定义长期规则、Gate 和完成标准。本 Plan 定义执行顺序、每阶段产物、依赖、退出条件、停机条件和当前下一步。
+Spec 定义长期规则。本 Plan 只定义最小生产顺序，砍掉重复验证、无效等待和不影响当前 MP4 的工程仪式。
 
-Plan 不能放宽 Spec。缺少退出证据时，阶段保持原状态。
+唯一北极星是下一条真实、可观看、正常速度、带声音的 MP4。
 
-## 2. 阶段总览
+## 2. 只保留 5 个 Hard Gate
+
+### Gate 1 预览认可
+
+剧情类付费生成前，用户确认实际要用的 reference package 和编译方案。Approval 绑定 package hash、compiled request hash、批准范围和用户原话。
+
+编译顺序是：
+
+`reference package → compiled request → preview approval`
+
+参考包和 compiled request 任一变化，就回到本 Gate。技术 lint 的风格警告是 Advisory，版本/token/order/request drift 仍是 Hard。
+
+### Gate 2 提交安全
+
+一次性核对 profile、capability、quote、budget reservation、durable intent、egress、one-use permit 和 actual request hash。
+
+- 任何缺失或过期都不 submit。
+- known-no-effect 永久保留失败记录，使用新 intent/permit 做下一次有界修复。
+- UNKNOWN 进入 recovery，禁止 retry、换账号、换模型和重铸 permit。
+- 7 张独立凭证在内部可以合并为一个 `submit_intent`，对外不要求 Agent 逐张编排。
+
+### Gate 3 逐镜通过
+
+每个真实 MP4 落盘后，一次性做绑定同一 SHA 的 Unit QC。
+
+Unit QC 包含：
+
+- decode / exact SHA / media metadata
+- video-analysis
+- 当前 unit 声明的 state transition
+- 当前 unit 声明的必要音频和 AV sync
+- 必要的 reference/continuity checks
+
+MotionEvidence 通常是 Advisory。只有 coverage 明确声明需要运动证明时，才加入当前 unit required set。
+
+单镜 Gemini 默认移出主流程，只在疑难诊断时调用。GMI 不得和 video-analysis 重复阻断同一个单元。
+
+逐镜通过后，timeline 直接引用已通过的 `media_sha`。不设单独的 `Shot adoption receipt` 或 `ADOPTED_FOR_COMPOSITION` 生产阶段。
+
+### Gate 4 成片检查
+
+把已通过的单元组装成 Final Assembly，再做一次：
+
+- ResolvedTimeline / HyperFrames
+- 接点、重复、逆向、字幕、声音连续性
+- No-regression baseline
+- assembled GMI blind review
+
+Rough-cut 可以提前给用户看方向和节奏，但必须标记 `UNVERIFIED_REVIEW_ONLY`，不能称交付。
+
+GMI 工具不可用时可以继续给用户看未验证审看片，记录告警，但不能伪造 GMI PASS，也不能直接称 `DELIVERED`。GMI Hard Gate 只作用于最终自动基线/发布路径，不阻断用户对未验证审看片的方向判断。
+
+### Gate 5 用户终审
+
+用户以正常速度、带声音完整观看最终时间线，对 exact `final_sha` 给出 `GO` 或带具体偏差的 `USER_WAIVED`。
+
+- human GO 是最终质量权威，高于 Advisory。
+- USER_WAIVED 必须绑定 exact SHA、具体偏差和用户原话。
+- 不能豁免资产真实性、Provider UNKNOWN、permit 账务或 rough-cut 禁止规则。
+
+## 3. 四阶段最小生产流程
 
 ```text
-P0 基线与目标锁定
-  -> P1 工作流可恢复
-  -> P2 单元准备与 Provider preflight
-  -> P3 第一条真实 MP4
-  -> P4 单元 Gate 与有界修复
-  -> P5 独立复现
-  -> P6 Final Assembly 与用户验收
-  -> P7 能力采纳与系统优化
+A 定向备料
+  task card + UnitBrief + asset manifest + typed references
+  -> compile job_spec(job_hash)
+  -> Gate 1 preview approval
+
+B 逐镜生成
+  submit_intent + one-use permit
+  -> 生成单元
+  -> Gate 2 submit safety
+  -> MP4 + exact SHA
+  -> Gate 3 Unit QC
+  -> FAIL 时单变量修复，同方向两败换路
+
+C 连片
+  timeline 引用 Unit QC 通过的 media_sha
+  -> HyperFrames Final Assembly
+  -> Assemble QC + assembled GMI advisory/hard final check
+  -> Gate 4
+
+D 终审交付
+  -> 1x 带声全片 human review
+  -> Gate 5 GO/USER_WAIVED
+  -> DELIVERED_MEDIA
 ```
 
-P5 是能力支线，可以在 P4 有一个稳定通过单元后异步开始。P5 不阻塞 P6 的单片交付。P7 必须等 P5 有独立样本证据。
+## 4. 哪些步骤砍掉或合并
 
-## 3. P0 基线与目标锁定
+| 原步骤 | 处理 | 说明 |
+| --- | --- | --- |
+| P0/P1 基线与工作流恢复 | 合并 | 变成一张任务卡 + `project_state.json`，只保留 `goal/current_unit/last_sha/next_action` 四字段，不作为生产阶段 |
+| 读取 Spec/Contract 的独立阶段 | Advisory | 新会话读取即可，不阻塞媒体动作 |
+| 历史候选逐个贴标签 | 删除 | 只核对本次要用的素材 |
+| 资产 path closure | 保留 Hard | 首次入库核对，后续按 manifest/SHA 引用，不重复全量导入 |
+| 故事层和 Director 双重 open/close | 合并 | 项目级故事放 UnitBrief，单元动作放 Director/Coverage |
+| Reference 独立 approval 与 Compile 断开 | 合并边界 | reference package 先准备，compiled request 后生成，approval 同时绑定二者 |
+| 7 张 Provider 前置凭证 | 合并 | 对 Agent 暴露单一 `submit_intent`，内部仍保留预算和 permit 证据 |
+| video-analysis、state、audio 多次重复读片 | 合并 | 一次绑定 SHA 的 Unit QC |
+| MotionEvidence 硬门 | 降 Advisory | 只有 coverage 明确要求运动证明时才阻断 |
+| 单镜 Gemini | 删除默认调用 | 只用于疑难诊断，不阻断常规出片 |
+| Shot adoption receipt / adopted 阶段 | 删除 | timeline 直接引用 Unit QC 通过的 media SHA |
+| P5 三样本 cohort | 移出主线 | 只约束共享能力采纳，不阻塞单片交付 |
+| P7 系统优化 / 回归测试 | 移出主线 | 只有修改共享代码、Skill 或 Gate 时走 PR/CI |
+| Queue、claim token、lease、CAS | 移出当前出片主线 | 只有真实批量并发出现后再建设 |
+| Activation | 移出创作主线 | 视频交付止于 DELIVERED_MEDIA；入库/发布时才走 P2 activation |
 
-### 目标
+## 5. 阶段进入和退出
 
-把项目从“很多历史材料”变成一个唯一当前目标。
+### A 定向备料
 
-### 必须输入
+进入条件是用户目标、输出规格、验收方式和预算边界明确。退出条件是 UnitBrief、assets、typed references、compiled job_spec 和 Gate 1 approval 完成。
 
-- 用户当前目标
-- production unit 或整片目标
-- 输出规格
-- 用户验收方式
-- 预算和 Provider 边界
-- 当前已有候选及 exact SHA
+### B 逐镜生成
 
-### 产物
+进入条件是 Gate 1 通过和 fresh submit_intent。退出条件是所需单元全部通过 Gate 3，或有明确失败片和下一条 bounded repair。
 
-- current-state summary
-- 当前 Spec 和 Contract 版本
-- 当前候选清单
-- 保留属性和禁止动作
-- 第一条真实媒体动作
+### C 连片
 
-### 退出条件
+进入条件是所有依赖单元通过 Gate 3。退出条件是 Final Assembly、Assemble QC 和 Gate 4 完成，或明确的 assembly blocker。
 
-- 只有一个 current goal
-- 只有一个 next real media action
-- 所有历史候选标记为 baseline、diagnostic_only 或 superseded
-- 没有把历史 PASS 当当前媒体 PASS
+### D 终审交付
 
-### 停止条件
+进入条件是 Gate 4 完成。退出条件是 Gate 5 human GO/USER_WAIVED 和 `DELIVERED_MEDIA`。
 
-目标冲突、用户方向不清或 exact source 不可重开时停在 P0。
+## 6. 失败与换路
 
-## 4. P1 工作流可恢复
+- FAIL 和 NOT_EVALUATED 分开。FAIL 优先，不用缺证掩盖已证实失败。
+- Evidence 缺口先补证，不重生成。
+- 同一 state chain 两次独立 FAIL 后换单元、换镜头结构或 deterministic fallback。
+- 修复成本超过新 5–8 秒单元的完整验证成本时换方向。
+- 新方向保留旧片和失败 receipt，标记 `diagnostic_only`，重新从 A 开始。
+- 旧 SHA、旧 permit、跨媒体 receipt、UNKNOWN 结果不能迁移。
 
-### 目标
+## 7. 如何判断过拟合
 
-让任何新 Agent 或上下文压缩后的会话都能恢复到同一个下一步。
+以下任一项成立，只能标记 `LOCAL_ONLY`：
 
-### 必须完成
+- 多个样本共用同一 source bytes、母参考、状态链或旧 receipt。
+- 一次尝试同时改多个变量，无法归因。
+- 只有一个候选通过，缺少独立 exact MP4。
+- 依赖 stale、跨 SHA、手写或无法重开的 receipt。
+- 用运动量化替代连续性、承重、状态闭合或声画语义。
+- 用 montage/rough-cut 证明单镜连续。
+- 没有新 MP4，只增加 Agent、审计、queue 或代码。
+- 同一失败链超过两次修复仍未改变失败模式。
 
-- 读取 `optimization-spec.md`
-- 读取 `production-operating-contract.md`
-- 写出 current-state summary
-- 固定 current_stage、current_gate、required_receipt、next_route、stop_reason
-- 确认 Agent 只承担当前下一步所需的最小任务
+能力采纳另走 C1/C2：至少 2–3 个不同镜头或场景复现，用户/owner 确认后才更新共享 Spec/Skill。能力支线不能阻塞单片交付。
 
-### 产物
+## 8. 完成定义
 
-- 可重开的状态摘要
-- 当前 Gate 记录
-- 下一动作和禁止动作
+`DELIVERED_MEDIA` 需要最终可播放 MP4、canonical manifest、exact SHA、关键 reference/coverage/compile/provider 证据、Unit QC、Final Assembly、assembled review（可用时）、1x 带声 human GO/USER_WAIVED 和 final acceptance。
 
-### 退出条件
+`ACTIVATED` 是额外的发布/入库状态，不是创作主线完成的前提。
 
-新会话能够直接定位下一条真实媒体动作，不需要重新跑全仓库侦察。
+## 9. 当前状态文件
 
-### 停止条件
+每次会话只维护一份 `project_state.json`，至少包含：
 
-状态摘要缺失、多个 Agent 争抢同一写范围或 Project Memory claim 无法建立时停在 P1。
-
-## 5. P2 单元准备与 Provider preflight
-
-### 目标
-
-只准备一个最小可证明单元，不准备整部作品的泛化系统。
-
-### 单元要求
-
-- 5–8 秒优先
-- 一个核心动作
-- 明确 open state
-- 明确 close state
-- 一个 success question
-- 一个 stop condition
-
-### 必须完成
-
-- Registry/Manifest asset identity
-- 项目级 story/intent
-- Director/Coverage
-- typed reference package
-- compiled request
-- 用户 preview approval
-- current provider profile/capability
-- quote、reservation、durable intent、egress、one-use permit
-
-### 退出条件
-
-状态进入 `APPROVED`，所有 request/reference hash 可重开，Provider preflight 全部 fresh。
-
-### 停止条件
-
-缺 preview approval、permit、quote、reservation、intent 或能力 profile 时保持 `PREPARED`，禁止提交。
-
-## 6. P3 第一条真实 MP4
-
-### 目标
-
-生成第一条真实 exact MP4，验证链路而不是验证整套基础设施。
-
-### 执行规则
-
-- 只提交一个有界单元
-- 一次只消费一个 permit
-- 不批量提交
-- known-no-effect 保留并停止盲重试
-- Provider UNKNOWN 进入 recovery，不 retry、不换号、不换模型
-
-### 退出条件
-
-- MP4 落盘
-- fetch receipt
-- exact SHA
-- duration/fps/resolution/audio metadata
-- 状态转为 `GENERATED`
-
-### 停止条件
-
-结果 unknown、媒体损坏、SHA 漂移或 fetch 不可重开时停止。
-
-## 7. P4 单元 Gate 与有界修复
-
-### 目标
-
-判断一个单元是否满足动作目标，并把失败转成下一条可执行动作。
-
-### 顺序
-
-1. exact media decode/SHA
-2. 逐镜 video-analysis
-3. state transition
-4. required audio/AV sync
-5. MotionEvidence 作为 coverage 声明的 required 或 advisory
-6. 高风险单元可做 unit Gemini 诊断
-7. 生成 Gate 结果和 next_route
-
-### 退出条件
-
-- required 单元 Gate 全 PASS，状态为 `UNIT_REVIEWED`
-- 或生成一个有界修复 brief，状态为 `FAILED_KNOWN_NO_EFFECT` / `NOT_EVALUATED` 并明确 next_route
-
-### 修复规则
-
-- 一次只改一个可归因变量
-- 每次修复重新生成 exact MP4 并重跑全部 required Gate
-- 同一 state chain 两次独立 FAIL 后切 deterministic 或换单元
-- 旧 SHA 结论和旧 permit 不复用
-
-## 8. P5 独立复现（能力支线）
-
-### 目标
-
-判断一个结果是不是单例运气。
-
-### 独立样本要求
-
-至少三个 distinct artifact SHA，并且不能共用：
-
-- 同一 source bytes
-- 同一母参考包
-- 同一 state chain
-- 同一旧 receipt
-
-### 退出条件
-
-同一能力标准在三个独立样本通过，且没有 stale、跨 SHA、手写或工具缺证。
-
-### 失败条件
-
-只有单个样本通过时只能标 `LOCAL_ONLY`。不能写入共享能力、cohort、Skill 或 Policy。
-
-## 9. P6 Final Assembly 与用户验收
-
-### 目标
-
-把已通过的单元组装成可交付成片，并完成整片审看。
-
-### 顺序
-
-1. Shot adoption receipt
-2. ResolvedTimeline
-3. HyperFrames Final Assembly
-4. 接点、重复、逆向、字幕、声音和 No-regression 检查
-5. assembled GMI blind review
-6. 用户正常速度、带声音、完整时间线审看
-7. fresh human GO 或具体 NO-GO
-
-### Rough-cut 规则
-
-Rough-cut 可以提前给用户判断方向和节奏，但必须标记 `UNVERIFIED_REVIEW_ONLY`，不能进入 USER_ACCEPTED、DELIVERED_MEDIA 或 ACTIVATED。
-
-### 退出条件
-
-- `USER_ACCEPTED` 或明确的 `USER_WAIVED`
-- final MP4 exact SHA
-- human receipt 绑定 SHA
-- no unresolved FAIL/NOT_EVALUATED/UNKNOWN
-- 状态为 `DELIVERED_MEDIA`
-
-## 10. P7 能力采纳与系统优化
-
-### 进入条件
-
-- P5 三个独立样本通过
-- 回归测试已经覆盖 PASS、FAIL、缺证、错 SHA、stale 和关键跨层反例
-- P0–P4 的交付节奏稳定
-
-### 允许修改
-
-- workflow/Skill 的可复用规则
-- Gate schema 和验证器
-- queue/activation 的真实通用缺陷
-- Agent 交接模板
-
-### 不允许修改
-
-- 为单个候选硬编码特例
-- 为了让一个旧 receipt 通过而放宽 Gate
-- 在没有新媒体证据前扩展复杂编排
-- 把 Advisory 结果升级成 Hard Gate
-
-### 退出条件
-
-- Spec/Skill 更新
-- 回归测试通过
-- 独立 review 完成
-- 用户或 owner exact confirmation
-- 才能标记 `ADOPTED`
-
-## 11. 阶段转换规则
-
-阶段转换必须同时满足：
-
-1. 当前阶段 required receipts 全部存在。
-2. Receipts 绑定 exact artifact 或阶段输入 hash。
-3. 没有未关闭的 FAIL、NOT_EVALUATED、UNKNOWN 或 stale receipt。
-4. `next_action` 是真实媒体动作或明确的用户验收动作。
-5. 下一阶段不依赖尚未批准的外部副作用。
-
-测试 PASS、queue completed、Agent 报告 ready 和工程模块完成不能单独触发阶段转换。
-
-## 12. 当前执行状态
-
-每次任务都必须在状态摘要里写出：
-
-- `current_stage`
-- `current_gate`
+- `goal`
 - `current_unit`
-- `exact_candidate_sha`
-- `required_receipt`
+- `last_sha`
 - `next_action`
+- `current_stage`
 - `stop_reason`
-- `forbidden_next_action`
 
-如果没有 `next_action`，当前计划无效，必须回到 P0/P1 补状态。
+Agent 交接时只传这份状态和当前 required receipts。没有 `next_action` 时不能开始新的泛化审计。
