@@ -204,6 +204,14 @@ Plan 不得创建 Spec 未定义的状态、Gate 或完成词。遇到 Spec 与 
 
 每次修改 Spec 或 Plan 后运行文档契约检查、stage ID 一致性检查、状态名一致性检查和 next_route 目标检查。
 
+## 11. Gemini 审查边界
+
+Gemini 只提供当前 exact MP4 的独立观众观察。Plan 不得把 Gemini 结果写成自动修复指令。
+
+每次 Gemini FAIL 必须记录 `artifact_sha`、对应的 required intent、独立佐证、是否进入 bounded repair、修复变量、最大尝试次数和 next_route。
+
+Gemini PASS/FAIL 都不能单独触发共享能力采纳。没有新 MP4、没有新的 required receipt 或没有 next_route 变化时，不得因为 Gemini 报告继续扩展 Agent 或审计。
+
 ## 9. 当前状态文件
 
 每次会话只维护一份 `project_state.json`，至少包含：

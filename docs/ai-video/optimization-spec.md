@@ -207,6 +207,18 @@ GMI 工具不可用时，可以生成 `UNVERIFIED_REVIEW_ONLY` 供用户判断�
 
 每层需要 PASS、FAIL、缺字段、错 SHA、stale receipt 夹具，适用时加入 path drift、source replacement、工具不可用。必须覆盖跨媒体 state、generic reference、compiled drift、手写 GMI、sampled frames 冒充 full playback、伪造 human GO、UNKNOWN retry、queue completed 冒充质量 PASS，以及状态机转换测试。
 
+## 8. Gemini 审查边界与反过拟合
+
+Gemini review 已写入本规范，职责是独立观察观众是否看懂、哪里困惑、哪里存在动作或状态阻断。Gemini 不是导演、不是 Provider、不是修复器，也不是全局 workflow 决策者。
+
+- Gemini FAIL 必须先与当前 UnitBrief、video-analysis、state 或人工观察做根因对照，不能只凭一句观察就改 prompt 或重生成。
+- Gemini PASS 不会自动晋级、激活、admit cohort 或替代 human GO。
+- Gemini FAIL 不会自动要求做一条“迎合 Gemini”的视频。只有当 finding 对应已批准的 required intent/coverage 时，才进入 bounded repair。
+- 同一 Gemini finding 最多触发两次有界修复。两次仍失败就换单元、换结构或 deterministic fallback。
+- 单个 Gemini review 不能修改共享 Spec、Skill、Provider profile 或 Gate。共享规则变化必须经过 C1 独立样本和 C2 review。
+- Gemini 工具不可用时可以生成 `UNVERIFIED_REVIEW_ONLY` 审看片，但不能把工具缺失变成 PASS，也不能阻止用户仅作方向判断。
+- Gemini review 只绑定当前 exact artifact SHA。旧 review、跨 SHA review 和无法重开的 response 一律无效。
+
 ## 8. 当前实现边界
 
 以下是 P1 目标，不能写成现网已经自动保护：HumanReviewGo 的 full_av_1x/audio_reviewed/freshness、StateTransitionEvidence/MotionEvidence artifact SHA、GMI provenance、结构化 audio receipt、state NOT_EVALUATED evidence_gap、queue owner/token/lease/CAS、生产入口统一 auto gate。
