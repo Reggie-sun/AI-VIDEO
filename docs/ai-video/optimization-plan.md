@@ -182,6 +182,22 @@ D 终审交付
 
 每轮优化必须记录 `decision`、`reason`、`evidence`、`next_action`、`removed_steps`。没有新 MP4或 required receipt 的轮次不计入项目进度。
 
+## 10. Spec–Plan 同步规则
+
+本 Plan 不拥有独立阶段。所有 stage ID、状态转换、Hard Gate 和完成状态均引用 Spec 的统一阶段矩阵。
+
+| stage_id | 执行动作 | 证据/产物 | next_route | 完成状态 |
+| --- | --- | --- | --- | --- |
+| `A_PREP` | 建立 UnitBrief、资产、coverage、typed refs、compiled request、preview approval | job_spec、approval hash、compiled hash | 缺项回资产/Director/Reference；齐全进 `B_GENERATE` | `APPROVED` |
+| `B_GENERATE` | fresh preflight、submit 一次、fetch exact MP4 | submit/fetch receipt、media SHA | UNKNOWN recovery；known-no-effect 留档；成功进 `C_UNIT_QC` | `GENERATED` |
+| `C_UNIT_QC` | 运行绑定 SHA 的 Unit QC，必要时 bounded repair | unit QC、state/audio receipt、motion advisory | evidence repair；同链两败换方向 | `UNIT_PASS` |
+| `D_ASSEMBLE` | 引用 UNIT_PASS media SHA，Final Assembly、Assemble QC、GMI、1x 人审 | final SHA、assembly/GMI/human receipt | FAIL 回组装/修复；GO 进 `E_DELIVER` | `USER_ACCEPTED` |
+| `E_DELIVER` | 写 canonical manifest、closeout；发布需求另走 P2 activation | final manifest、acceptance receipt | closeout 或 publish | `DELIVERED_MEDIA` / `ACTIVATED` |
+
+Plan 不得创建 Spec 未定义的状态、Gate 或完成词。遇到 Spec 与 Plan 不一致，停止推进，先更新 Spec，再更新 Plan。
+
+每次修改 Spec 或 Plan 后运行文档契约检查、stage ID 一致性检查、状态名一致性检查和 next_route 目标检查。
+
 ## 9. 当前状态文件
 
 每次会话只维护一份 `project_state.json`，至少包含：

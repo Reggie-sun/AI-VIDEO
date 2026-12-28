@@ -204,6 +204,27 @@ GMI 工具不可用时，可以生成 `UNVERIFIED_REVIEW_ONLY` 供用户判断�
 
 DELIVERED_MEDIA 必须具备最终 MP4、canonical manifest、exact SHA、reference/coverage/compile/provider intent/permit 可重开、required shot receipts、assembled GMI、正常速度带声音 human GO、final acceptance 和下一方向/closeout。ACTIVATED 是额外 P2 状态。缺任一项不能称为完成。
 
+## 11. Spec–Plan 联动契约
+
+Spec 和 Plan 是同一个状态机的两个视图，不能各自定义一套阶段。
+
+- **Spec** 定义允许的状态转移、Hard Gate、PASS/FAIL/NOT_EVALUATED、owner、禁止跳转和完成条件。
+- **Plan** 只定义当前动作、证据路径、next_action、next_route 和 stop_reason。
+- Plan 不能创造 Spec 没有的状态或完成词。Spec 变化后，Plan 必须同步更新。
+- Plan 发现缺少规则时，先回 Spec 补规则，再回 Plan 写动作。
+
+### 统一阶段矩阵
+
+| stage_id | Spec 进入条件 | Plan 执行动作 | required output | 允许下一状态 | 缺口路由 |
+| --- | --- | --- | --- | --- | --- |
+| `A_PREP` | DRAFT，目标/Unit/预算明确 | UnitBrief、assets、coverage、typed refs、compiled request、preview approval | job_spec、approval hash、compiled hash | `B_GENERATE` | 回资产/Director/Reference，保持 PREPARED |
+| `B_GENERATE` | APPROVED 且 provider preflight fresh | 提交一个 unit、消费一个 permit、取回 MP4 | submit/fetch receipt、exact MP4 SHA | `C_UNIT_QC` | UNKNOWN recovery；known-no-effect 留档；成功进入 QC |
+| `C_UNIT_QC` | GENERATED 且媒体可重开 | 一次绑定 SHA 的 Unit QC，必要时单变量修复 | unit QC、state/audio receipt、motion advisory | `D_ASSEMBLE` 或回 `B_GENERATE` | evidence repair；同链两败换方向 |
+| `D_ASSEMBLE` | required units 已 UNIT_REVIEWED | timeline/HyperFrames、Assemble QC、assembled GMI、1x 人审 | final SHA、assembly/GMI/human receipt | `E_DELIVER` | assembly repair 或 bounded repair |
+| `E_DELIVER` | USER_ACCEPTED 或允许的 USER_WAIVED | canonical manifest、closeout；需要发布时再 activation | `DELIVERED_MEDIA` 或 P2 `ACTIVATED` | closeout / publish | canonical recovery |
+
+每次 Plan 更新必须写 `stage_id`、`current_gate`、`current_unit`、`current_artifact_sha`、`required_receipts`、`next_action`、`next_route`、`stop_reason`。
+
 ## 10. 审阅依据
 
 本 Spec 合并了成熟生产线事实，以及真实 Agy/Gemini 审阅和 Claude company2 审阅。Claude 审阅实际指出了激活顺序、DRAFT、USER_WAIVED、known-no-effect recovery、用户覆盖出口和 rough-cut/Final 分层问题，均已合并。
