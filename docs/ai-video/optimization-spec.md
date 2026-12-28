@@ -14,24 +14,27 @@ Related contract: `docs/ai-video/production-operating-contract.md`
 
 ## 2. 分层 Gate 矩阵
 
-每层只能返回 `PASS`、`FAIL` 或 `NOT_EVALUATED`。每层都必须记录 input、required receipt、PASS condition、FAIL condition、NOT_EVALUATED condition、next_route 和 owner。
+每层只能返回 `PASS`、`FAIL` 或 `NOT_EVALUATED`。每层必须记录 input、required receipt、owner、PASS condition、FAIL condition、NOT_EVALUATED condition、FAIL route 和 NOT_EVALUATED route。
 
-| 层 | 必需输入和回执 | PASS | FAIL | NOT_EVALUATED | 下一路由 |
-| --- | --- | --- | --- | --- | --- |
-| 项目/会话 | 用户目标、production unit、exact candidate、状态摘要 | 目标和下一真实媒体动作唯一可恢复 | 目标冲突或执行了禁止动作 | 缺状态摘要或上下文漂移 | 补摘要，停止扩展 Agent |
-| 资产 | Registry、Manifest、path、bytes、mime、size、SHA | canonical path containment 且 bytes/SHA 一致 | 错字节、篡改、非法路径 | 缺文件、来源不明、identity drift | 资产修复 |
-| 故事/状态意图 | approved story、角色、道具、open/close state | 角色、道具、状态、因果目标明确 | 故事因果与目标冲突 | 缺批准意图或状态定义 | 回 story/intent |
-| Director/Coverage | coverage、objective、open/close、visible change、camera、transition、constraints、rationale | 结构可执行且 validator 通过 | schema 或 unit 结构不成立 | 缺 coverage 或创作判断 | 回 Director |
-| Reference | typed roles、asset SHA、shot/unit binding、package、approval hash | identity、space、prop、action、performance、motion、terminal 职责完整 | 错 asset、角色绑定错、输入漂移 | 缺职责、approval、bytes、package | reference repair |
-| Prompt/Compile | model/version、reference order、native prompt、compiled request | compiled request 与实际 request 一致 | compiled drift、版本/token 错 | 缺编译、能力或实际 request | compile repair |
-| Provider/执行 | profile、capability、quote、reservation、intent、egress、one-use permit | 所有证据 fresh，同一 attempt 一次消费 | provider 明确拒绝或输入违规 | 任一前置项缺失 | 停在 PREPARED |
-| 媒体 | exact MP4、fetch receipt、duration、fps、resolution、audio | bytes 可解码且 fetch receipt 与 SHA 一致 | 解码失败、媒体损坏 | 缺 fetch、SHA、工具不可用 | 停止承接镜头 |
-| 状态/运动/音频 | transition refs、MotionEvidence、audio receipt | transition 绑定 SHA，required motion/audio 全 PASS | 当前媒体已证明不满足 | 缺 refs、过期、identity drift、工具不可用 | evidence repair 或 bounded repair |
-| GMI assembled | isolated exact video、assembled scope、context=false、model/seat/run provenance | SHA、来源、observations、verdict 全完整 | Gemini 明确 FAIL | runner 失败、缺 provenance、scope 不明 | agent repair |
-| 组装 | ResolvedTimeline、CompositionSpec、HyperFrames、assembly receipt | 接点、重复、逆向、字幕、声音连续 | 已证明组装错误 | 未渲染、receipt 缺失、工具不可用 | assembly repair |
-| 人审/激活 | final MP4、reviewer、viewed_at、full_playback、1x、audio、GO | fresh human GO 绑定 final SHA | 人工 NO-GO | 缺回执、过期、未完整观看 | bounded repair |
+| 层 | 必需输入和回执 | Owner | PASS | FAIL | NOT_EVALUATED | FAIL route | NOT_EVALUATED route |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 项目/会话 | 用户目标、production unit、exact candidate、状态摘要 | Parent | 目标和下一真实媒体动作唯一可恢复 | 目标冲突或执行禁止动作 | 缺状态摘要或上下文漂移 | 回用户方向，纠偏 | 补摘要，停止扩展 Agent |
+| 资产 | Registry、Manifest、path、bytes、mime、size、SHA | Registry/Asset owner | canonical path containment 且 bytes/SHA 一致 | 错字节、篡改、非法路径 | 缺文件、来源不明、identity drift | 资产隔离与修复 | evidence repair / 重新导入 |
+| 故事/状态意图 | approved story、角色、道具、open/close state | Parent + ProductionProject | 因果目标明确且封存 | 故事因果与目标冲突 | 缺批准意图或状态定义 | 回 story/intent | 补 authoring |
+| Director/Coverage | 剧情 coverage 或电商 `AdCreativePlan`、objective、open/close、visible change、camera、transition、constraints、rationale | Director | 对应领域结构可执行且 validator 通过 | schema、unit 或领域分支不成立 | 缺 coverage/AdCreativePlan 或创作判断 | 回 Director/Plan | 补导演证据 |
+| Reference | typed roles、asset SHA、shot/unit binding、package、approval hash | Reference owner | identity、space、prop、action、performance、motion、terminal 职责完整 | 错 asset、角色绑定错、输入漂移 | 缺职责、approval、bytes、package | reference repair | evidence repair，停在 PREPARED |
+| Prompt/Compile | model/version、reference order、native prompt、compiled request | Selected adapter | compiled request 与实际 request 一致 | compiled drift、版本/token 错 | 缺编译、能力或实际 request | compile repair | 补编译预检 |
+| Provider/执行 | profile、capability、quote、reservation、intent、egress、one-use permit | VideoGenerationService/Committer | 所有证据 fresh，同一 attempt 一次消费 | provider 明确拒绝或 known-no-effect | 任一前置项缺失或过期 | 保留失败并有界修复 | 停在 PREPARED |
+| Provider UNKNOWN | submit outcome、task id、permit 消费状态 | Committer/Recovery owner | 明确 known outcome | 明确 known-no-effect | 提交是否发生无法确认 | 进入 canonical recovery，禁止 retry | 进入 UNKNOWN_RECOVERY_REQUIRED |
+| 媒体 | exact MP4、fetch receipt、duration、fps、resolution、audio | Fetch/Media owner | bytes 可解码且 fetch receipt 与 SHA 一致 | 解码失败、媒体损坏 | 缺 fetch、SHA、工具不可用 | 停止承接镜头 | evidence repair |
+| 逐镜 video-analysis | exact MP4、Shot intent/rubric、required IDs、前序 end-state | Project-local video-analysis MCP | 每项 required analysis PASS 且绑定同一 SHA | 当前镜头已证明违反要求 | MCP 不可用、缺证、过期、SHA 漂移 | bounded repair 或 deterministic fallback | EVIDENCE_REPAIR_FIRST |
+| 状态/运动/音频 | transition refs、MotionEvidence、semantic audio receipt | QA/Continuity owner | transition 绑定 SHA，required motion/audio 全 PASS | 当前媒体已证明不满足 | 缺 refs、过期、identity drift、工具不可用 | 单变量 bounded repair；同链两次后 deterministic | EVIDENCE_REPAIR_FIRST |
+| GMI assembled | isolated exact video、assembled scope、context=false、model/seat/run provenance | GMI owner | SHA、来源、observations、verdict 全完整且 PASS | Gemini 明确 FAIL | runner 失败、缺 provenance、scope 不明 | agent repair；两次后 deterministic | EVIDENCE_REPAIR_FIRST |
+| 组装 | ResolvedTimeline、CompositionSpec、HyperFrames、assembly receipt | Composition owner | 接点、重复、逆向、字幕、声音连续 | 已证明组装错误 | 未渲染、receipt 缺失、工具不可用 | assembly repair | evidence repair |
+| 人工终审 | final MP4、reviewer、viewed_at、full_playback、1x、audio、GO | User review owner | fresh human GO 绑定 final SHA | 人工 NO-GO | 缺回执、过期、未完整观看 | bounded repair 或回 Director | 补人工 full playback，停在 REVIEWED |
+| 激活/交付 | all upstream receipts、Manifest、final acceptance | Unique committer | wrapper 通过且 canonical state 完整 | validation/activation 拒绝 | 上游任一证据未齐 | canonical recovery | 禁止直调 activation |
 
-`FAIL` 表示已有当前证据证明要求不满足。`NOT_EVALUATED` 表示缺证、过期、identity drift、工具不可用或无法判断。不能用投票、工程 PASS 或旧 receipt 代替。
+`FAIL` 表示当前证据已证明要求不满足。`NOT_EVALUATED` 表示缺证、过期、identity drift、工具不可用或无法判断。不能用投票、工程 PASS、旧 receipt 或 queue completed 代替。
 
 ## 3. 状态机与完成等级
 
@@ -41,7 +44,7 @@ Related contract: `docs/ai-video/production-operating-contract.md`
 
 ### SUBMITTED
 
-具备 durable intent、budget reservation、one-use permit、actual request hash 和 provider submit receipt。Provider unknown 不得进入 GENERATED。
+具备 durable intent、budget reservation、one-use permit、actual request hash 和 provider submit receipt。Provider UNKNOWN 不得进入 GENERATED。
 
 ### GENERATED
 
@@ -49,7 +52,7 @@ Related contract: `docs/ai-video/production-operating-contract.md`
 
 ### REVIEWED
 
-具备 per-shot video-analysis、state、motion、audio、assembled Gemini receipt，required 项全部 PASS。
+具备逐镜 video-analysis、state、motion、audio、assembled Gemini receipt，required 项全部 PASS。
 
 ### USER_ACCEPTED
 
@@ -59,7 +62,11 @@ Related contract: `docs/ai-video/production-operating-contract.md`
 
 ACTIVATED 只能由唯一 committer 通过 activation wrapper 产生。DELIVERED 还必须有 canonical manifest、playable final MP4、所有 receipt exact identity、final acceptance 和下一方向或 closeout。
 
-PREPARED、GENERATED、REVIEWED 都不能被称为完成。
+### 阻断状态
+
+`NOT_EVALUATED` 表示缺证或证据身份问题。`BLOCKED` 表示外部前置或权限阻塞。`UNKNOWN_RECOVERY_REQUIRED` 表示 Provider 执行态不明。`FAILED_KNOWN_NO_EFFECT` 和 `REJECTED` 表示已知失败并封存证据。
+
+PREPARED、GENERATED、REVIEWED、USER_ACCEPTED、ACTIVATED 都不能单独被称为项目完成。
 
 ## 4. 各层硬标准
 
@@ -90,6 +97,9 @@ PREPARED、GENERATED、REVIEWED 都不能被称为完成。
 必须覆盖：state receipt 跨媒体复用、generic reference 冒充 typed role、compiled request drift、手写 GMI PASS、sampled frames 冒充 full_av_1x、伪造 human GO、Provider unknown retry、queue completed 冒充视频质量 PASS。
 
 测试通过只能证明对应代码路径，不能替代真实媒体和人工观看。
+
+当前实现边界必须显式标注为 P1，而不能写成已存在的自动保护：HumanReviewGo 还缺 full_av_1x/audio_reviewed/freshness 校验，StateTransitionEvidence 和 MotionEvidence 还缺 artifact SHA，GmiBlindReview 还缺完整 model/seat/run provenance，AutoProductionInput 还缺结构化 audio receipt，state NOT_EVALUATED 仍需进入 evidence_gap，continuous queue 还缺 owner/claim token/lease/CAS。
+
 
 ## 6. 反过拟合和修复预算
 
@@ -140,4 +150,4 @@ P0 未稳定前不扩展 P1。P1 没有独立样本证据前不扩展 P2。
 
 ## 10. 审阅依据
 
-本 Spec 合并了前面成熟制作线的实际做法，以及 Claude 视角和 Antigravity/Gemini 视角对分层 Gate、receipt、hash、provenance 和完成定义的独立审阅意见。最终规范由 root 合并。
+本 Spec 合并了前面成熟制作线的实际做法，以及 Antigravity/Gemini 的真实 CLI 审阅意见和独立 Claude 视角审阅意见。真实 Antigravity/Gemini CLI 审阅已完成；Claude `work` CLI 本轮因 401 authentication failure 未形成真实外部审阅，不把它冒充为成功调用。最终规范由 root 合并。
