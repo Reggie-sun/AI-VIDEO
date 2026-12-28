@@ -80,6 +80,10 @@
 
 详细 surface、API 与禁止旁路只在 [matrix](docs/agent-primary-contract-matrix.md) 维护。工具成功不等于已激活、通过 QA 或已交付；外部 Skill 不拥有 Production runtime 或 canonical state（`runtime_skill_calls = 0`）；编排层只管理 Agent workflow state。
 
+## Context Compression Invariant
+
+创作或生产继续之前，必须读取 [AI-VIDEO 生产工作契约](docs/ai-video/production-operating-contract.md)。它固定当前目标、下一条真实媒体动作、exact candidate、已满足属性、阻塞、用户方向和禁止动作。上下文压缩不能改变下一步。
+
 ## Task Routing
 
 首次 creative prompt/contract/script 前读取 [Creative Routing And Preflight](.agent/context/control-plane-playbook.md#1-creative-skill-routing-and-preflight)，再实际读取匹配的 Skill 并说明选择及影响；其他工作按下表先读，操作与失败处理由各 Skill 独占。

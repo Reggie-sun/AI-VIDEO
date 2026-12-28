@@ -11,6 +11,8 @@
 
 ## 当前状态
 
+生产方向和上下文压缩后的恢复规则见 [AI-VIDEO 生产工作契约](production-operating-contract.md)。该契约优先保证下一条真实 MP4，再处理学习和工程扩展。
+
 质量 cohort 仍然冻结。当前候选必须先通过 assembled GMI、状态转移、运动、音频、原速带声人工 GO，才可以成为自动化基线。Provider dispatch 和 activation 继续使用现有门禁。
 
 桌面目录 `/home/reggie/文档/ChatGPT/AI-VIDEO` 只保留原始导出和历史归档。新的 workflow、Agent、审查和交接必须引用本目录中的仓库文件，不能从桌面路径推断当前真相。
