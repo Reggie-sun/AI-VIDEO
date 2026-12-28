@@ -10,6 +10,12 @@ Spec 定义长期规则。本 Plan 只定义最小生产顺序，砍掉重复验
 
 唯一北极星是下一条真实、可观看、正常速度、带声音的 MP4。
 
+## 2.0 测试模型
+
+当前测试和 pilot 默认模型：`Seedance 2.6 Flash`。
+
+它只作为测试执行模型，不代表生产资格或全局质量结论。每次测试仍需当前 capability、quote、reservation、intent、permit 和 exact MP4 Gate。更换模型或版本时，回到 A 定向备料，重新编译和批准。
+
 ## 2. 只保留 5 个 Hard Gate
 
 ### Gate 1 预览认可

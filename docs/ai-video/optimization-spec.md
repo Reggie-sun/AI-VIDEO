@@ -12,6 +12,17 @@ Related contract: `docs/ai-video/production-operating-contract.md`
 
 项目有三条线。交付线负责下一条真实 MP4。能力线从多个独立样本提炼能力，不阻塞单次交付。治理线负责资产、预算、permit、receipt、恢复和激活。
 
+## 2.1 测试模型与生产模型
+
+当前测试和 pilot 默认使用 **Seedance 2.6 Flash**。它用于验证 reference、coverage、request 编译、媒体落盘、Unit QC 和修复循环。
+
+测试模型通过不等于生产资格通过：
+
+- 测试模型的能力、价格、分辨率、音频和时长必须按当前 provider profile 重新核对。
+- 任何从测试模型得出的视觉或连续性结论，只对绑定的 exact artifact 有效，不能直接升级为全局能力。
+- 生产模型或版本变化时，必须重新编译 request、重核对 capability/quote/permit，并重新走对应 Gate。
+- 不允许因为测试模型已经通过而跳过 preview approval、provider preflight、exact MP4、Unit QC 或 human acceptance。
+
 ## 2. Gate 分类与三态
 
 - **Hard Gate** 失败会阻断后续依赖动作。资产身份、项目意图、Director/Coverage、Reference Approval、Prompt/Compile 核心绑定、Provider 前置、媒体落盘、单元内容与连续性、Final Assembly、assembled GMI、人审属于 Hard Gate。
