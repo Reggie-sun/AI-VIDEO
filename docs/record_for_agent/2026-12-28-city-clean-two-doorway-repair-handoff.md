@@ -31,13 +31,27 @@ Date: 2026-12-28
   - 禁止读取/回显 `.env`，禁止写入或记录原始 `userId`、`creditConfirmationToken`、cookie 或签名 URL。
   - 禁止触碰仓库内原有的无关 staged（`34,111` 个）与 unstaged/untracked 改动（见下节）。
 
-新会话开工最小必读清单：
+新会话开工最小必读清单（含全局 Spec/Plan，二者本身保持未改动，因本案例为 `LOCAL_ONLY`）：
 1. `AGENTS.md`
 2. `docs/ai-video/production-operating-contract.md`
-3. 本文（`docs/record_for_agent/2026-12-28-city-clean-two-doorway-repair-handoff.md`）
-4. `runs/city-clean-two-routeA-assembled-r3/project_state.json`
-5. `runs/city-clean-two-routeA-assembled-r3/city-clean-two-routeA-assembled-r3.mp4`
-6. `runs/city-clean-two-routeA-assembled-r3/review-frames/cut-boundaries.png`
+3. `docs/ai-video/optimization-spec.md`
+4. `docs/ai-video/optimization-plan.md`
+5. 本文（`docs/record_for_agent/2026-12-28-city-clean-two-doorway-repair-handoff.md`）
+6. `runs/city-clean-two-routeA-assembled-r3/project_state.json`
+7. `runs/city-clean-two-routeA-assembled-r3/city-clean-two-routeA-assembled-r3.mp4`
+8. `runs/city-clean-two-routeA-assembled-r3/review-frames/cut-boundaries.png`
+
+### Spec §11 / Plan §10 Unified Stage State
+
+- `stage_id`: `D_ASSEMBLE`（`GMI_REVIEWED` 已完成，待 `USER_ACCEPTED` / `USER_WAIVED` 后进入 `E_DELIVER`）
+- `current_gate`: `Gate 5 用户终审`（`GATE_5_HUMAN_1X_AV_REVIEW`）
+- `current_unit`: `city-clean-two-routeA-assembled-r3`
+- `current_artifact_sha`: `abc388acbdb34c9561de933aa1ca758c09b26e6e3f2d811e9b8ae850845262cd`
+- `required_receipts`: `resolved-timeline.json`、`render-report.json`、`receipts/cfr24-normalization.json`、`receipts/video-analysis.json`、`receipts/motion-evidence.json`、`receipts/audio-av-sync.json`、`receipts/state-transition.json`、`receipts/state-transition-evidence.json`、`receipts/gmi-blind-review-bound.json`、`receipts/auto-gate-decision.json`
+- `next_action`: 等待用户 1× 正常速度带声观看 `city-clean-two-routeA-assembled-r3.mp4` 并给出 `GO` 或具体时间点意见
+- `next_route`: `user_review`
+- `stop_reason`: `awaiting_human_1x_av_review`（不代签 `HumanReviewGo` / `USER_ACCEPTED` / `ACTIVATED`）
+- **全局 Spec/Plan 适用声明**：`docs/ai-video/optimization-spec.md` 与 `docs/ai-video/optimization-plan.md` 为跨项目 active 全局基线，本单案例修复按 Spec §5.2 / §6.2 / §8 标为 `LOCAL_ONLY`，**不得**因本案例改写全局 Spec/Plan/Skill/Provider profile。
 
 ## Purpose
 
@@ -133,6 +147,19 @@ Date: 2026-12-28
 
 - **成片评估**：`r3` 以零额外积分解决了用户指出的 `r2` 三维空间错位，并绕开了 `seedance_2.6_flash` 在空玄关入画段引发的白雏菊浮现穿帮；作为 480p 试片已具备进入 Gate 5 人工 1× 带声终审的完整证据链。
 - **自动学习评估（`distill-ai-video-learning`）**：**`no_candidate`**。原因：`shot1a-v2` 与 `shot1a-v3` 属于同一镜头同一开场锚点链的两次迭代，且在 `v2 → v3` 间同时改变了收束锚点（双手悬停 → 无人静置）、抓握提示与结尾退出描述（非单变量控制），尚不满足跨镜头 `TWO_INDEPENDENT_ATTEMPTS` 或严格 `CONTROLLED_MULTI_ARM` 准入阈值，故不新建占位 Learning Claim。待未来在另一独立镜头或严格单变量对照中复现后再评估提炼。
+
+### Spec §7.6 Round-End Process Decision
+
+- `decision`: `STOP`（终止 Shot 1A 空玄关 `seedance_2.6_flash` `m2v` 同类生成重试）→ `CONTINUE`（已切换 `0` 积分确定性 `r3` 并完成 Gate 4，当前停在 Gate 5 `user_review`）
+- `reason`: 同类状态链连续两次独立生成 `FAIL`（`shot1a-v2` + `shot1a-v3`，均为白雏菊松手浮现 + 停顿/定格）；按 Spec §6.3 / §7.4 与 Plan §6 / §9 执行 `deterministic_fallback_required`。
+- `evidence`: `runs/city-clean-two-routeA-shot1a-v3/receipts/auto-gate-decision.json`、`runs/city-clean-two-routeA-assembled-r3/receipts/gmi-blind-review-bound.json`、`runs/city-clean-two-routeA-assembled-r3/receipts/auto-gate-decision.json`。
+- `next_action`: 等待用户对 `r3`（SHA `abc388acbdb34c9561de933aa1ca758c09b26e6e3f2d811e9b8ae850845262cd`）做 Gate 5 1× 带声人工验收。
+- `removed_steps`: 停止第 3 次空玄关 `seedance_2.6_flash` `m2v` 生成重试；`MotionEvidence` 单镜量化保持 `Advisory`（不单独阻断固定锁镜 `shot1b`）。
+- **四道硬问题回答**：
+  1. 本轮产生了新 MP4 或新 required receipt 吗？是（新 `shot1a-v2`、`shot1a-v3`、`assembled-r3` MP4 及全套绑定回执）。
+  2. 哪个 Gate 的 `next_route` 发生了变化？`shot1a-v3` 的 Gate 3/auto-gate 变为 `deterministic_pipeline`；`assembled-r3` 的 Gate 4/auto-gate 变为 `user_review`（`ready_for_user_review`）。
+  3. 哪些步骤被合并、降级、停止或删除？停止同类 Shot 1A 第 3 次生成重试；单镜 `MotionEvidence` 降级保留 `Advisory`。
+  4. 下一条真实媒体动作是什么？用户 1× 带声审看 `r3` 后决定 `GO`（进入 `E_DELIVER` / 后续场次）、0 积分 `r4` 微调，或另起新方向方案。
 
 ## Remaining Risks Or Next Work
 
