@@ -251,3 +251,138 @@ def test_real_resolved_crossing_audio_is_necessary_but_not_semantic_proof(assemb
     finding["editing_review"]["sound_bridge"]["verdict"] = "not_evaluated"
     path.write_text(json.dumps(data))
     assert verify_assembly(**assembly, answers=path)["verdict"] == "not_evaluated"
+
+
+def _write_plan(
+    tmp_path: Path,
+    name: str,
+    assembly: dict,
+    *,
+    s1_close_facing=(0.0, 1.0, 0.0),
+    s2_open_facing=(0.0, 1.0, 0.0),
+    include_spatial=True,
+    count=None,
+    override_sha: str | None = None,
+    override_start_frame: int | None = None,
+    override_duration_delta: int = 0,
+    override_seg1_extra: int = 0,
+    override_total_frames: int | None = None,
+) -> Path:
+    from ai_video.production.models import ResolvedTimeline
+
+    timeline = ResolvedTimeline.model_validate_json(assembly["timeline"].read_bytes())
+    spans = list(timeline.visual_spans)
+    seg_count = count if count is not None else len(spans)
+
+    def sp(facing):
+        return dict(space_id="doorway", axis_side="right", actor_facing=list(facing),
+                    prop_zone="threshold_right", action_phase="lower")
+
+    segments = []
+    total = 0
+    for idx in range(seg_count):
+        span = spans[idx] if idx < len(spans) else spans[-1]
+        start_frame = span.trim_start_frame
+        dur = (span.trim_duration_frames or span.duration_frames)
+        if idx == 0 and override_start_frame is not None:
+            start_frame = override_start_frame
+        if idx == 0 and override_duration_delta:
+            dur += override_duration_delta
+        elif idx == 1 and override_duration_delta:
+            dur -= override_duration_delta
+        if idx == 0 and override_seg1_extra:
+            dur += override_seg1_extra
+        total += dur
+        seg = dict(
+            segment_id=f"seg{idx + 1}",
+            source_kind="dynamic_media",
+            source_path=f"assets/seg{idx + 1}.mp4",
+            source_sha256=(override_sha if (idx == 0 and override_sha) else span.asset_sha256),
+            start_frame=start_frame,
+            end_frame=start_frame + dur,
+            open_state="start" if idx == 0 else "mid",
+            close_state="mid" if idx < seg_count - 1 else "end",
+        )
+        if include_spatial:
+            seg["open_spatial"] = sp(s1_close_facing if idx == 0 else s2_open_facing)
+            seg["close_spatial"] = sp(s1_close_facing if idx == 0 else s2_open_facing)
+        segments.append(seg)
+    plan_path = tmp_path / name
+    plan_path.write_text(json.dumps(dict(
+        project_id="city",
+        target_duration_frames=(override_total_frames if override_total_frames is not None else total),
+        segments=segments,
+        required_final_state="end",
+    )))
+    return plan_path
+
+
+def test_verify_assembly_enforces_deterministic_spatial_plan(assembly, tmp_path, capsys):
+    import hashlib
+
+    ans_path, _ = answers(assembly, tmp_path)
+    compatible = _write_plan(tmp_path, "plan-compatible.json", assembly)
+    passed = verify_assembly(
+        **assembly, answers=ans_path, deterministic_plan=compatible, require_spatial_plan=True
+    )
+    assert passed["verdict"] == "pass"
+    assert passed["deterministic_plan_sha256"] == hashlib.sha256(compatible.read_bytes()).hexdigest()
+    assert passed["spatial_compatibility"] == {"verdict": "pass", "gaps": []}
+
+    missing_plan = verify_assembly(**assembly, answers=ans_path, require_spatial_plan=True)
+    assert missing_plan["verdict"] == "not_evaluated"
+    assert "missing_deterministic_spatial_plan" in missing_plan["spatial_compatibility"]["gaps"]
+
+    wrong_sha = _write_plan(tmp_path, "plan-sha.json", assembly, override_sha="f" * 64)
+    res_sha = verify_assembly(**assembly, answers=ans_path, deterministic_plan=wrong_sha)
+    assert res_sha["verdict"] == "fail"
+    assert "deterministic_plan_source_sha_mismatch:seg1" in res_sha["spatial_compatibility"]["gaps"]
+
+    wrong_start = _write_plan(tmp_path, "plan-start.json", assembly, override_start_frame=1)
+    res_start = verify_assembly(**assembly, answers=ans_path, deterministic_plan=wrong_start)
+    assert res_start["verdict"] == "fail"
+    assert "deterministic_plan_start_frame_mismatch:seg1" in res_start["spatial_compatibility"]["gaps"]
+
+    wrong_dur = _write_plan(
+        tmp_path, "plan-dur.json", assembly, override_duration_delta=1, override_total_frames=96
+    )
+    res_dur = verify_assembly(**assembly, answers=ans_path, deterministic_plan=wrong_dur)
+    assert res_dur["verdict"] == "fail"
+    assert "deterministic_plan_duration_mismatch:seg1" in res_dur["spatial_compatibility"]["gaps"]
+
+    wrong_total = _write_plan(
+        tmp_path, "plan-total.json", assembly, override_seg1_extra=3, override_total_frames=99
+    )
+    res_total = verify_assembly(**assembly, answers=ans_path, deterministic_plan=wrong_total)
+    assert res_total["verdict"] == "fail"
+    assert any("total_frames_mismatch" in gap for gap in res_total["spatial_compatibility"]["gaps"])
+
+    flipped = _write_plan(
+        tmp_path, "plan-flipped.json", assembly,
+        s1_close_facing=(1.0, 0.0, 0.0), s2_open_facing=(-1.0, 0.0, 0.0),
+    )
+    failed = verify_assembly(**assembly, answers=ans_path, deterministic_plan=flipped)
+    assert failed["verdict"] == "fail"
+    assert failed["spatial_compatibility"]["verdict"] == "fail"
+    assert any("actor facing flip" in gap for gap in failed["junction_review"]["evidence_gaps"])
+
+    missing_sp = _write_plan(tmp_path, "plan-missing.json", assembly, include_spatial=False)
+    unevaluated = verify_assembly(**assembly, answers=ans_path, deterministic_plan=missing_sp)
+    assert unevaluated["verdict"] == "not_evaluated"
+    assert unevaluated["spatial_compatibility"]["verdict"] == "not_evaluated"
+
+    wrong_count = _write_plan(tmp_path, "plan-count.json", assembly, count=3)
+    assert verify_assembly(**assembly, answers=ans_path, deterministic_plan=wrong_count)["verdict"] == "fail"
+
+    flags = [flag for name, value in assembly.items() for flag in ("--" + name.replace("_", "-"), str(value))]
+    out_file = tmp_path / "out" / "verify.json"
+    assert agent_harness.main(["verify-assembly", *flags, "--answers", str(ans_path),
+                               "--deterministic-plan", str(compatible), "--output", str(out_file)]) == 0
+    assert json.loads(out_file.read_text())["deterministic_plan_sha256"] == passed["deterministic_plan_sha256"]
+    capsys.readouterr()
+    # Non-overwriting contract matches prepare-assembly-review.
+    assert agent_harness.main(["verify-assembly", *flags, "--answers", str(ans_path),
+                               "--deterministic-plan", str(compatible), "--output", str(out_file)]) == 2
+    capsys.readouterr()
+    assert agent_harness.main(["verify-assembly", *flags, "--answers", str(ans_path),
+                               "--deterministic-plan", str(flipped)]) == 1

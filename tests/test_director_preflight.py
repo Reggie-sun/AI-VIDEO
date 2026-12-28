@@ -310,3 +310,54 @@ def test_no_unbound_points_or_actors(tmp_path, problem):
     path.write_text(json.dumps(marks))
     with pytest.raises(ValueError):
         inspect_draft(data, action_board=path, draft_bytes=json.dumps(data).encode())
+
+
+def test_rehearse_direction_flags_subject_facing_flip_and_unverified_axis():
+    def subj(forward):
+        return [{
+            "anchor_id": "father",
+            "poses": [{
+                "progress": t,
+                "center_m": [1, 0, 1],
+                "forward": forward,
+                "up": [0, 0, 1],
+                "half_extents_m": [0.2, 0.25, 0.85],
+            } for t in (0, 1)],
+        }]
+
+    data = draft()
+    row_b, row_a = data["shots"]
+    for row in (row_a, row_b):
+        rp = row["generation"]["generation_intent"]["reference_planning"]
+        rp["anchors"] = [{"anchor_id": "father", "role": "identity", "owner_id": "father", "purpose": "父亲朝向"}]
+    cam_a = row_a["generation"]["generation_intent"]["reference_planning"]["camera_references"][0]
+    cam_b = row_b["generation"]["generation_intent"]["reference_planning"]["camera_references"][0]
+    cam_a["subjects"] = subj([1, 0, 0])
+    cam_b["subjects"] = subj([1, 0, 0])
+    clean = inspect_draft(data)
+    assert not any("->" in gap for gap in clean["design_gaps"])
+    assert clean["cuts"][0]["subject_cuts"]["father"]["status"] == "consistent"
+    assert clean["cuts"][0]["axis_not_evaluated"] is False
+
+    cam_b["subjects"] = subj([-1, 0, 0])
+    flipped = inspect_draft(data)
+    assert "a->b:subject_facing_flip:father" in flipped["design_gaps"]
+
+    cam_b["axis"] = {**AXIS, "space_id": "different_room"}
+    unverified = inspect_draft(data)
+    assert "a->b:axis_continuity_not_evaluated" in unverified["design_gaps"]
+    assert "a->b:subject_cut_not_evaluated:father" in unverified["design_gaps"]
+
+    cam_b["axis"] = AXIS
+    cam_b["subjects"] = [{
+        "anchor_id": "father",
+        "poses": [{
+            "progress": t,
+            "center_m": [4.0, 0, 1],
+            "forward": [1, 0, 0],
+            "up": [0, 0, 1],
+            "half_extents_m": [0.2, 0.25, 0.85],
+        } for t in (0, 1)],
+    }]
+    jumped = inspect_draft(data)
+    assert "a->b:subject_position_jump:father" in jumped["design_gaps"]

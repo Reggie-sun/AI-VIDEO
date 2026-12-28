@@ -71,6 +71,9 @@ def main(argv: Sequence[str] | None = None, *, harness) -> int:
             assembly.add_argument("--output", type=Path, required=True)
         else:
             assembly.add_argument("--answers", type=Path)
+            assembly.add_argument("--deterministic-plan", type=Path)
+            assembly.add_argument("--require-spatial-plan", action="store_true")
+            assembly.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
 
     if args.command in {"prepare-assembly-review", "verify-assembly"}:
@@ -85,7 +88,18 @@ def main(argv: Sequence[str] | None = None, *, harness) -> int:
                 report = dict(verdict="not_evaluated", template=str(args.output),
                     production_acceptance="NOT_EVALUATED")
             else:
-                report = verify_assembly(**paths, answers=args.answers)
+                report = verify_assembly(
+                    **paths,
+                    answers=args.answers,
+                    deterministic_plan=args.deterministic_plan,
+                    require_spatial_plan=args.require_spatial_plan,
+                )
+                if args.output is not None:
+                    args.output.parent.mkdir(parents=True, exist_ok=True)
+                    with args.output.open("x", encoding="utf-8") as stream:
+                        stream.write(
+                            json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+                        )
         except (OSError, ValueError, KeyError):
             print(json.dumps(dict(verdict="not_evaluated", error="assembly_review_input_invalid",
                 production_acceptance="NOT_EVALUATED")))

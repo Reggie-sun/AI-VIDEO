@@ -23,6 +23,13 @@ def test_continue_queue_cli_persists_next_job(tmp_path):
             "source_kind": "dynamic_media", "verdict": "PASS",
             "blocking_findings": [], "time_ranges": [],
         },
+        "assembly_verification": {
+            "video_sha256": sha,
+            "verdict": "pass",
+            "timeline_sha256": "1" * 64,
+            "render_report_sha256": "2" * 64,
+            "answers_sha256": "3" * 64,
+        },
         "technical_media_pass": True,
         "repeated_failure_count": 0,
     }
@@ -55,6 +62,13 @@ def test_continue_queue_cli_rejects_overwriting_queue_with_report(tmp_path):
         "motion_evidence": {
             "source_kind": "dynamic_media", "verdict": "PASS",
             "blocking_findings": [], "time_ranges": [],
+        },
+        "assembly_verification": {
+            "video_sha256": "e" * 64,
+            "verdict": "pass",
+            "timeline_sha256": "1" * 64,
+            "render_report_sha256": "2" * 64,
+            "answers_sha256": "3" * 64,
         },
         "technical_media_pass": True,
         "repeated_failure_count": 0,

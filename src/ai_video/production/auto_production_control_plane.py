@@ -67,6 +67,33 @@ class MotionEvidence(BaseModel):
     time_ranges: tuple[str, ...] = ()
 
 
+class AssemblyVerificationEvidence(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    video_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    verdict: Literal["pass", "fail", "not_evaluated"]
+    timeline_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    render_report_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    answers_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    deterministic_plan_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    evidence_gaps: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def require_bound_pass(self) -> "AssemblyVerificationEvidence":
+        if self.verdict == "pass":
+            if self.evidence_gaps:
+                raise ValueError("assembly verification PASS cannot contain evidence_gaps")
+            if (
+                self.timeline_sha256 is None
+                or self.render_report_sha256 is None
+                or self.answers_sha256 is None
+            ):
+                raise ValueError(
+                    "assembly verification PASS requires timeline_sha256, render_report_sha256, and answers_sha256"
+                )
+        return self
+
+
 class AutoProductionInput(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -76,6 +103,8 @@ class AutoProductionInput(BaseModel):
     gmi_review: GmiBlindReview
     motion_evidence: MotionEvidence | None = None
     require_motion_evidence: bool = True
+    assembly_verification: AssemblyVerificationEvidence | None = None
+    require_assembly_verification: bool = True
     technical_media_pass: bool
     repeated_failure_count: int = Field(default=0, ge=0)
 
@@ -85,6 +114,8 @@ class AutoProductionInput(BaseModel):
             raise ValueError("auto production requires assembled GMI review")
         if not self.require_motion_evidence:
             raise ValueError("motion evidence cannot be disabled for auto production")
+        if not self.require_assembly_verification:
+            raise ValueError("assembly verification cannot be disabled for auto production")
         return self
 
 
@@ -105,6 +136,8 @@ def evaluate_auto_production(candidate: AutoProductionInput) -> AutoProductionDe
         blockers.append("required_review_scope_not_assembled")
     if not candidate.require_motion_evidence:
         blockers.append("motion_evidence_requirement_disabled")
+    if not candidate.require_assembly_verification:
+        blockers.append("assembly_verification_requirement_disabled")
     if candidate.gmi_review.verdict == "PASS" and candidate.gmi_review.blocking_findings:
         blockers.append("gmi_pass_has_blocking_findings")
     if candidate.gmi_review.verdict == "PASS" and not candidate.gmi_review.audience_observations:
@@ -127,6 +160,21 @@ def evaluate_auto_production(candidate: AutoProductionInput) -> AutoProductionDe
     if not candidate.technical_media_pass:
         blockers.append("technical_media_not_passed")
 
+    if candidate.require_assembly_verification and candidate.assembly_verification is None:
+        blockers.append("assembly_verification_missing")
+    if candidate.assembly_verification is not None:
+        assembly = candidate.assembly_verification
+        if assembly.video_sha256 != candidate.artifact_sha256:
+            blockers.append("assembly_verification_artifact_identity_mismatch")
+        if assembly.verdict == "not_evaluated":
+            blockers.append("assembly_verification_not_evaluated")
+            blockers.extend(f"assembly:{gap}" for gap in assembly.evidence_gaps)
+        elif assembly.verdict == "fail":
+            if assembly.evidence_gaps:
+                blockers.extend(f"assembly:{gap}" for gap in assembly.evidence_gaps)
+            else:
+                blockers.append("assembly:fail")
+
     for evidence in candidate.state_transitions:
         if evidence.verdict != "PASS":
             blockers.append(f"state_transition:{evidence.transition_id}:{evidence.verdict}")
@@ -148,6 +196,9 @@ def evaluate_auto_production(candidate: AutoProductionInput) -> AutoProductionDe
                     "gmi_review_scope_mismatch",
                     "motion_evidence_missing",
                     "motion:NOT_EVALUATED",
+                    "assembly_verification_missing",
+                    "assembly_verification_artifact_identity_mismatch",
+                    "assembly_verification_not_evaluated",
                 ))
                 for item in blockers
             )
@@ -160,7 +211,7 @@ def evaluate_auto_production(candidate: AutoProductionInput) -> AutoProductionDe
                 next_route="evidence_repair",
             )
         if candidate.repeated_failure_count >= 2 and any(
-            item.startswith(("gmi:", "state_transition:")) for item in blockers
+            item.startswith(("gmi:", "state_transition:", "assembly:")) for item in blockers
         ):
             return AutoProductionDecision(
                 decision="deterministic_fallback_required",

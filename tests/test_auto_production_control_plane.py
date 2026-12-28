@@ -1,6 +1,7 @@
 import pytest
 
 from ai_video.production.auto_production_control_plane import (
+    AssemblyVerificationEvidence,
     AutoProductionInput,
     GmiBlindReview,
     StateTransitionEvidence,
@@ -33,12 +34,23 @@ def review(verdict="PASS", **kwargs):
     )
 
 
+def passing_assembly(sha=SHA):
+    return AssemblyVerificationEvidence(
+        video_sha256=sha,
+        verdict="pass",
+        timeline_sha256="1" * 64,
+        render_report_sha256="2" * 64,
+        answers_sha256="3" * 64,
+    )
+
+
 def candidate(*, state="PASS", gmi="PASS", technical=True, repeats=0, **kwargs):
     return AutoProductionInput(
         artifact_sha256=SHA,
         state_transitions=(transition(state),),
         gmi_review=review(gmi, **kwargs),
         motion_evidence=MotionEvidence(source_kind="dynamic_media", verdict="PASS"),
+        assembly_verification=passing_assembly(),
         technical_media_pass=technical,
         repeated_failure_count=repeats,
     )
@@ -128,3 +140,68 @@ def test_gmi_not_evaluated_precedes_deterministic_fallback():
     result = evaluate_auto_production(candidate(gmi="NOT_EVALUATED", state="FAIL", repeats=2))
     assert result.decision == "not_evaluated"
     assert result.next_route == "evidence_repair"
+
+
+def test_assembly_verification_blocks_until_pass_with_matching_sha():
+    with pytest.raises(ValueError, match="cannot be disabled"):
+        AutoProductionInput(
+            artifact_sha256=SHA,
+            state_transitions=(transition(),),
+            gmi_review=review(),
+            motion_evidence=MotionEvidence(source_kind="dynamic_media", verdict="PASS"),
+            require_assembly_verification=False,
+            technical_media_pass=True,
+        )
+    disabled = candidate().model_copy(update={"require_assembly_verification": False})
+    res_disabled = evaluate_auto_production(disabled)
+    assert res_disabled.decision == "repair_required"
+    assert "assembly_verification_requirement_disabled" in res_disabled.blockers
+
+    with pytest.raises(ValueError, match="timeline_sha256"):
+        AssemblyVerificationEvidence(video_sha256=SHA, verdict="pass")
+
+    with pytest.raises(ValueError, match="cannot contain evidence_gaps"):
+        AssemblyVerificationEvidence(
+            video_sha256=SHA,
+            verdict="pass",
+            timeline_sha256="1" * 64,
+            render_report_sha256="2" * 64,
+            answers_sha256="3" * 64,
+            evidence_gaps=("stale_gap",),
+        )
+
+    missing = candidate().model_copy(update={"assembly_verification": None})
+    res = evaluate_auto_production(missing)
+    assert res.decision == "not_evaluated"
+    assert res.next_route == "evidence_repair"
+    assert "assembly_verification_missing" in res.blockers
+
+    mismatch = candidate().model_copy(update={
+        "assembly_verification": passing_assembly("b" * 64),
+    })
+    res = evaluate_auto_production(mismatch)
+    assert res.decision == "not_evaluated"
+    assert "assembly_verification_artifact_identity_mismatch" in res.blockers
+
+    not_eval = candidate().model_copy(update={
+        "assembly_verification": AssemblyVerificationEvidence(
+            video_sha256=SHA, verdict="not_evaluated", evidence_gaps=("missing_answers",)
+        ),
+    })
+    res = evaluate_auto_production(not_eval)
+    assert res.decision == "not_evaluated"
+    assert "assembly_verification_not_evaluated" in res.blockers
+
+    failed = candidate(repeats=2).model_copy(update={
+        "assembly_verification": AssemblyVerificationEvidence(
+            video_sha256=SHA, verdict="fail", evidence_gaps=("spatial_facing_flip",)
+        ),
+    })
+    res = evaluate_auto_production(failed)
+    assert res.decision == "deterministic_fallback_required"
+    assert res.next_route == "deterministic_pipeline"
+    assert "assembly:spatial_facing_flip" in res.blockers
+
+    res = evaluate_auto_production(candidate())
+    assert res.decision == "ready_for_user_review"
+    assert res.next_route == "user_review"

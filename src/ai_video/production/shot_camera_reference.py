@@ -3,7 +3,7 @@
 Samples describe a reference, never the output timeline or a provider camera API.
 Only the existing planner resolves media, and only the Director writes final prose.
 """
-from math import dist, hypot, isfinite
+from math import acos, degrees, dist, hypot, isfinite
 from typing import Annotated, Literal
 
 from pydantic import Field, StringConstraints, model_serializer, model_validator
@@ -148,20 +148,88 @@ class ShotCameraReference(StrictModel):
         return "on_axis" if "on_axis" in sides else sides.pop()
 
 
+def _shared_axis_endpoints(previous: ShotCameraReference, current: ShotCameraReference) -> bool:
+    """Return True iff both references share one space, collinear axes, and cut endpoints."""
+    a, b = previous.axis, current.axis
+    return bool(
+        a
+        and b
+        and a.space_id == b.space_id
+        and previous.poses
+        and current.poses
+        and previous.poses[-1].progress == 1
+        and current.poses[0].progress == 0
+        and all(a.side(point) == "on_axis" for point in (b.start_m, b.end_m))
+        and all(b.side(point) == "on_axis" for point in (a.start_m, a.end_m))
+    )
+
+
 def camera_cut(previous: ShotCameraReference, current: ShotCameraReference) -> str:
     """Compare endpoints only in a verified common frame, even for a reversed axis."""
-    a, b = previous.axis, current.axis
-    if (not a or not b or a.space_id != b.space_id
-            or not previous.poses or not current.poses
-            or previous.poses[-1].progress != 1 or current.poses[0].progress != 0
-            or any(a.side(point) != "on_axis" for point in (b.start_m, b.end_m))
-            or any(b.side(point) != "on_axis" for point in (a.start_m, a.end_m))):
+    if not _shared_axis_endpoints(previous, current):
         return "NOT_EVALUATED"
-    before = a.side(previous.poses[-1].position_m)
-    after = a.side(current.poses[0].position_m)
+    before = previous.axis.side(previous.poses[-1].position_m)
+    after = previous.axis.side(current.poses[0].position_m)
     if "on_axis" in (before, after):
         return "on_axis"
     return "same_side" if before == after else "crossing"
+
+
+def subject_cut_continuity(
+    previous: ShotCameraReference,
+    current: ShotCameraReference,
+    *,
+    max_facing_delta_deg: float = 90.0,
+    max_position_delta_m: float = 1.0,
+) -> dict[str, dict]:
+    """Compare facing vectors and positions of shared subjects across a cut."""
+    if not isfinite(max_facing_delta_deg) or not 0 < max_facing_delta_deg <= 180:
+        raise ValueError("max_facing_delta_deg must be in (0, 180]")
+    if not isfinite(max_position_delta_m) or max_position_delta_m < 0:
+        raise ValueError("max_position_delta_m must be finite and >= 0")
+    prev_tracks = {subject.anchor_id: subject for subject in previous.subjects}
+    curr_tracks = {subject.anchor_id: subject for subject in current.subjects}
+    shared_ids = [subject.anchor_id for subject in previous.subjects if subject.anchor_id in curr_tracks]
+    if not shared_ids:
+        return {}
+    if not _shared_axis_endpoints(previous, current):
+        return {
+            anchor_id: {
+                "status": "NOT_EVALUATED",
+                "reason": "missing_common_space_or_endpoints",
+                "facing_delta_deg": None,
+                "position_delta_m": None,
+            }
+            for anchor_id in shared_ids
+        }
+    axis = previous.axis
+    result: dict[str, dict] = {}
+    for anchor_id in shared_ids:
+        prev_pose = prev_tracks[anchor_id].poses[-1]
+        curr_pose = curr_tracks[anchor_id].poses[0]
+        dot = max(-1.0, min(1.0, sum(x * y for x, y in zip(prev_pose.forward, curr_pose.forward, strict=True))))
+        facing_delta_deg = round(degrees(acos(dot)), 4)
+        position_delta_m = round(dist(prev_pose.center_m, curr_pose.center_m), 4)
+        facing_flip = facing_delta_deg > max_facing_delta_deg
+        position_jump = position_delta_m > max_position_delta_m
+        status = (
+            "facing_flip"
+            if facing_flip
+            else ("position_jump" if position_jump else "consistent")
+        )
+        result[anchor_id] = {
+            "status": status,
+            "space_id": axis.space_id,
+            "facing_delta_deg": facing_delta_deg,
+            "max_facing_delta_deg": max_facing_delta_deg,
+            "position_delta_m": position_delta_m,
+            "max_position_delta_m": max_position_delta_m,
+            "facing_flip": facing_flip,
+            "position_jump": position_jump,
+            "previous_axis_side": axis.side(prev_pose.center_m),
+            "current_axis_side": axis.side(curr_pose.center_m),
+        }
+    return result
 
 
 # Exact tokens the native compilers already accept as a locked or unauthored camera.
@@ -196,6 +264,22 @@ def camera_checks(intent, *, bound_sha=None):
         measured = camera.sampled_motion()
         axis = camera.axis_observation()
         cut = camera_cut(cameras[i - 1], camera) if i else "NOT_EVALUATED"
+        subject_cut = subject_cut_continuity(cameras[i - 1], camera) if i else {}
+        enforce_subject_cut = bool(
+            i
+            and (
+                cameras[i - 1].axis is not None
+                or camera.axis is not None
+                or intent.axis_continuity.crossing_policy == "forbid"
+            )
+        )
+        for anchor_id, row in subject_cut.items():
+            if row.get("facing_flip"):
+                gaps.append(f"SUBJECT_FACING_FLIP:{key}:{anchor_id}")
+            if row.get("position_jump"):
+                gaps.append(f"SUBJECT_POSITION_JUMP:{key}:{anchor_id}")
+            if row["status"] == "NOT_EVALUATED" and enforce_subject_cut:
+                gaps.append(f"SUBJECT_CUT_NOT_EVALUATED:{key}:{anchor_id}")
         if measured:
             if (locked or endpoint.position_lock) and measured["translation"]:
                 gaps.append(f"CAMERA_POSITION_LOCK_CONFLICT:{key}")
@@ -219,6 +303,7 @@ def camera_checks(intent, *, bound_sha=None):
             "sampled_motion": measured or "NOT_EVALUATED",
             "sampled_axis_side": axis,
             "cut_from_previous": cut,
+            "subject_cut_from_previous": subject_cut or "NOT_EVALUATED",
             "start_pose": camera.poses[0].model_dump(mode="json") if camera.poses else None,
             "last_pose": camera.poses[-1].model_dump(mode="json") if camera.poses else None,
             "axis": camera.axis.model_dump(mode="json") if camera.axis else None,

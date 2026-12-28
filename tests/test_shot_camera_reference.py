@@ -363,3 +363,115 @@ def test_jimeng_compiler_binds_camera_path_and_rejects_action_substitution(monke
     assert compiled.request.media_bindings[0].asset_id == "asset-whitebox"
     assert provider.compile_request(action_bound, requirement).outcome == "unsupported"
     assert provider._transport.uploads == []
+
+
+def test_subject_cut_continuity_detects_facing_flip_and_missing_space():
+    from ai_video.production.reference_authoring import reference_authoring_issues
+    from ai_video.production.shot_camera_reference import subject_cut_continuity
+
+    def subj(forward, t_values):
+        return [{
+            "anchor_id": "father",
+            "poses": [{
+                "progress": t,
+                "center_m": [1, 0, 1],
+                "forward": forward,
+                "up": [0, 0, 1],
+                "half_extents_m": [0.2, 0.25, 0.85],
+            } for t in t_values],
+        }]
+
+    a = ShotCameraReference.model_validate(
+        camera(segment_id="a", axis=AXIS, poses=[pose(0), pose(1)], subjects=subj([1, 0, 0], [0, 1]))
+    )
+    flipped = ShotCameraReference.model_validate(
+        camera(segment_id="b", axis=AXIS, poses=[pose(0), pose(1)], subjects=subj([-1, 0, 0], [0, 1]))
+    )
+    turned_90 = ShotCameraReference.model_validate(
+        camera(segment_id="b", axis=AXIS, poses=[pose(0), pose(1)], subjects=subj([0, 1, 0], [0, 1]))
+    )
+    other_space = ShotCameraReference.model_validate(
+        camera(
+            segment_id="b",
+            axis={**AXIS, "space_id": "other"},
+            poses=[pose(0), pose(1)],
+            subjects=subj([1, 0, 0], [0, 1]),
+        )
+    )
+    missing_endpoint = ShotCameraReference.model_validate(
+        camera(segment_id="b", axis=AXIS, poses=[pose(0.5)], subjects=subj([1, 0, 0], [0.5]))
+    )
+
+    flip_report = subject_cut_continuity(a, flipped)
+    assert flip_report["father"]["status"] == "facing_flip"
+    assert flip_report["father"]["facing_delta_deg"] == 180.0
+    assert subject_cut_continuity(a, turned_90)["father"]["status"] == "consistent"
+    assert subject_cut_continuity(a, turned_90)["father"]["facing_delta_deg"] == 90.0
+    assert subject_cut_continuity(a, other_space)["father"]["status"] == "NOT_EVALUATED"
+    assert subject_cut_continuity(a, missing_endpoint)["father"]["status"] == "NOT_EVALUATED"
+    with pytest.raises(ValueError, match="max_facing_delta_deg"):
+        subject_cut_continuity(a, flipped, max_facing_delta_deg=0)
+
+    father_anchor = [{"anchor_id": "father", "role": "identity", "owner_id": "father", "purpose": "父亲身份与朝向"}]
+    directed_flip = intent(
+        structure="multi_shot",
+        segment_ids=["a", "b"],
+        anchors=father_anchor,
+        camera_references=[a.model_dump(mode="json"), flipped.model_dump(mode="json")],
+    )
+    assert "SUBJECT_FACING_FLIP:b:father" in select_reference_inputs(directed_flip, ())[1]
+    assert any(
+        "SUBJECT_FACING_FLIP:b:father" in issue
+        for issue in reference_authoring_issues(directed_flip, ecommerce=True)
+    )
+    directed_unknown = intent(
+        structure="multi_shot",
+        segment_ids=["a", "b"],
+        anchors=father_anchor,
+        camera_references=[a.model_dump(mode="json"), other_space.model_dump(mode="json")],
+    )
+    assert "SUBJECT_CUT_NOT_EVALUATED:b:father" in select_reference_inputs(directed_unknown, ())[1]
+
+    no_axis_a = ShotCameraReference.model_validate(
+        camera(segment_id="a", poses=[pose(0), pose(1)], subjects=subj([1, 0, 0], [0, 1]))
+    )
+    no_axis_b = ShotCameraReference.model_validate(
+        camera(segment_id="b", poses=[pose(0), pose(1)], subjects=subj([1, 0, 0], [0, 1]))
+    )
+    no_axis_forbid = intent(
+        structure="multi_shot",
+        segment_ids=["a", "b"],
+        anchors=father_anchor,
+        camera_references=[no_axis_a.model_dump(mode="json"), no_axis_b.model_dump(mode="json")],
+    ).model_copy(update={"axis_continuity": AxisContinuity(crossing_policy="forbid")})
+    assert "SUBJECT_CUT_NOT_EVALUATED:b:father" in select_reference_inputs(no_axis_forbid, ())[1]
+
+    jumped = ShotCameraReference.model_validate(
+        camera(
+            segment_id="b",
+            axis=AXIS,
+            poses=[pose(0), pose(1)],
+            subjects=[{
+                "anchor_id": "father",
+                "poses": [{
+                    "progress": t,
+                    "center_m": [3.5, 0, 1],
+                    "forward": [1, 0, 0],
+                    "up": [0, 0, 1],
+                    "half_extents_m": [0.2, 0.25, 0.85],
+                } for t in (0, 1)],
+            }],
+        )
+    )
+    jump_report = subject_cut_continuity(a, jumped)
+    assert jump_report["father"]["status"] == "position_jump"
+    assert jump_report["father"]["position_jump"] is True
+    directed_jump = intent(
+        structure="multi_shot",
+        segment_ids=["a", "b"],
+        anchors=father_anchor,
+        camera_references=[a.model_dump(mode="json"), jumped.model_dump(mode="json")],
+    )
+    assert "SUBJECT_POSITION_JUMP:b:father" in select_reference_inputs(directed_jump, ())[1]
+    with pytest.raises(ValueError, match="max_position_delta_m"):
+        subject_cut_continuity(a, jumped, max_position_delta_m=-0.1)

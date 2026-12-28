@@ -9,20 +9,26 @@ evidence_index_version: "1"
 
 Date: 2026-12-28
 
+## Supersession Notice — 2026-12-28 (User NO-GO + Codex Audit)
+
+- **`r3` 已被用户正式否决（`HUMAN_REVIEW = FAIL`）**：`runs/city-clean-two-routeA-assembled-r3/city-clean-two-routeA-assembled-r3.mp4`（SHA-256 `abc388acbdb34c9561de933aa1ca758c09b26e6e3f2d811e9b8ae850845262cd`）在 **Cut 1** 存在 **180° 空间朝向跳切**（`shot1a-v1 f0..f35` 父亲背对红门朝右看鞋架 → `shot1a-v3 f69..f107` 父亲正对红门蹲在门内；用户截图证据 `media_1798492131068_ea695cda.jpg` vs `media_1798492144741_e5275712.jpg`）。`r3` 现已冻结为 `diagnostic_only_user_rejected`，不再推进 `USER_ACCEPTED`。
+- **独立 OpenAI Codex 只读审查结论（`1228-131904-codex-0d53`）**：报告 `.omc/xh/runs/1228-131904-codex-0d53/result.md` 指出 4 处真实 runtime 接线缺口（跨镜 `SubjectPose.forward` 朝向比较缺失、`DeterministicSegment` 无空间兼容校验、`agent_harness_assembly.verify_assembly` 未绑定确定性空间计划、`run_assembled_gmi_gate.py` 未在 GMI 前强制执行 Gate 4 `verify_assembly` 与源 SHA 校验），并抓出 `runs/city-clean-two-routeA-assembled-r3/receipts/state-transition-evidence.json` 中 `source_shas.shot1a_v3` 存在 **63 字符拼写漂移**（`59319d95` 缺 `9`）。
+- **替换后的执行路线**：本文下方关于“`r3` 已解决空间并等待 Gate 5”的旧结论已被本通知取代（历史测量与回执按原样保留供审计）。先完成上述 4 处 canonical runtime 接线修复与回归验证，再构建同轴、无空玄关突变的新离线候选 `runs/city-clean-two-routeA-spatial-v4/`。
+
 ## New-Session Handoff Summary
 
 按 `docs/ai-video/production-operating-contract.md` 的上下文恢复契约，新会话开工可直接从此摘要接手：
 
-- **当前目标**：完成 `city-clean-two` 雨夜门口鞋链修复片（取鞋到干燥门槛地面 → 脱白鞋穿黄白雏菊拖鞋 → 干湿分离跨门槛并稳步收束）的 **Gate 5（1× 正常速度带声人工终审）**，并按用户反馈推进后续动作。
-- **下一条真实媒体动作**：等待用户 1× 带声观看最新成片 `runs/city-clean-two-routeA-assembled-r3/city-clean-two-routeA-assembled-r3.mp4` 并给出 **`GO`** 或具体时间点修改意见。在用户表态前，不自动提交任何新付费生成、不升档分辨率、不修改已有源片或旧目录。
-- **当前 exact candidate 和 SHA**：`runs/city-clean-two-routeA-assembled-r3/city-clean-two-routeA-assembled-r3.mp4`（便捷副本：`/home/reggie/.gemini/antigravity/brain/02bc4fae-42fa-4396-926d-6ff5d732a8fe/city-clean-two-routeA-assembled-r3.mp4`）；SHA-256 `abc388acbdb34c9561de933aa1ca758c09b26e6e3f2d811e9b8ae850845262cd`；`2,729,444` bytes；`8.750s` / `210` frames / `854x480` / CFR `24/1` / AAC `48000 Hz` stereo。
+- **当前目标（已更新 — 2026-12-28）**：`r3` 已被用户否决（`HUMAN_REVIEW = FAIL`），当前目标为修复 canonical runtime 的跨镜空间/朝向门禁与 Gate 4 `verify_assembly` 接线，然后建立同轴、无空玄关突变的新离线候选 `runs/city-clean-two-routeA-spatial-v4/`。
+- **下一条真实媒体动作（已更新 — 2026-12-28）**：先完成 runtime 修复、回归验证、独立 Codex 复审和 `spatial-v4` 离线 `director_preflight`；在 `spatial-v4` Gate 1 预览获批前，不提交任何新付费生成、不升档分辨率、不修改已有源片或旧目录。
+- **历史 `r3` 产物（已冻结 `diagnostic_only_user_rejected`，仅作审计参考）**：`runs/city-clean-two-routeA-assembled-r3/city-clean-two-routeA-assembled-r3.mp4`（便捷副本：`/home/reggie/.gemini/antigravity/brain/02bc4fae-42fa-4396-926d-6ff5d732a8fe/city-clean-two-routeA-assembled-r3.mp4`）；SHA-256 `abc388acbdb34c9561de933aa1ca758c09b26e6e3f2d811e9b8ae850845262cd`；`2,729,444` bytes；`8.750s` / `210` frames / `854x480` / CFR `24/1` / AAC `48000 Hz` stereo。
 - **必须保留的已满足属性**：
   1. 三维玄关几何与规范图 `02.png` 及 `shot1b` 100% 对齐：斜向暗红门槛 `\`、左侧湿冷室外水泥地、左铰链内开暗红木门、右侧开阔无遮挡干燥花斑水磨石地面、两只黄灯芯绒白雏菊拖鞋严格水平朝右 `→`（鞋跟朝左、白雏菊鞋头朝右）。
   2. 全片 4 鞋严格守恒（2 只小白鞋留在门外行李箱旁，2 只黄雏菊拖鞋穿在脚上留在门内干燥地面），无白袜踩湿地、无黄拖鞋出湿地。
   3. 两处切点音画连续（`r3` 底噪均衡至 `-33.0 dBFS` 并加 `200ms` J-cut 交叉淡化，Cut 1 50ms 最大步跳 `3.44 dB`，Cut 2 `3.16 dB`，峰值 `-6.38 dBFS`），无白雏菊突变、无尾部双手半空定格、无脚跟晃动。
   4. `shot1a`、`shot1a-v2`、`shot1a-v3`、`shot1b`、`assembled`、`assembled-r2`、`unit01`、`unit01-r2` 全部作为不可变历史保留。
-- **当前 blockers**：无技术或盲审 blocker（`auto-gate-decision.json` 为 `ready_for_user_review`、`blockers: []`）；唯一待决门禁为 **`human_1x_av_review = NOT_EVALUATED`**（需用户本人 1× 带声裁决）。
-- **最近一次用户方向**：先选路线 A（`"A"`）并授权中间预览/预检审批（`"你自己批准就好"`，不含最终人工终审）；观看 `r2` 后指出 **`"明显空间位置不对"`**（附 `shot1a-v1` 与 `shot1b` 对比截图）；当前要求把本会话结果直接写成文档以便新会话继续完成任务。
+- **当前 blockers（已更新 — 2026-12-28）**：`r3` 在 Cut 1 存在 180° 空间朝向跳切（`human_1x_av_review = FAIL` / User NO-GO），且 `r3` 缺少 `verify-assembly` 回执、`receipts/state-transition-evidence.json` 含 63 字符 `shot1a_v3` SHA 漂移；以下原 `ready_for_user_review` 描述均为历史 pre-NO-GO 状态。
+- **最近一次用户方向（已更新 — 2026-12-28）**：观看 `r3` 后指出 **`"空间关系还是有问题，为什么开始的时候还是背对着门，然后一放就变成正对门了"`** 并要求 **`"让codex审查别问我"`**；此前路线 A（`"A"`）、中间审批（`"你自己批准就好"`）与 `r2` 否决（`"明显空间位置不对"`）保留作历史背景。
 - **下一步明确禁止做什么**：
   - 禁止伪造或代签 `HumanReviewGo` / `USER_ACCEPTED` / `ACTIVATED`。
   - 禁止跨 SHA 迁移任何 GMI、state、motion、audio 或 human receipt。
@@ -43,14 +49,14 @@ Date: 2026-12-28
 
 ### Spec §11 / Plan §10 Unified Stage State
 
-- `stage_id`: `D_ASSEMBLE`（`GMI_REVIEWED` 已完成，待 `USER_ACCEPTED` / `USER_WAIVED` 后进入 `E_DELIVER`）
-- `current_gate`: `Gate 5 用户终审`（`GATE_5_HUMAN_1X_AV_REVIEW`）
-- `current_unit`: `city-clean-two-routeA-assembled-r3`
+- `stage_id`: `D_ASSEMBLE`（`r3` 已被用户否决，历史 `GMI_REVIEWED -> user_review` 结论已失效）
+- `current_gate`: `GATE_5_USER_NO_GO`（历史记录：原为 `GATE_5_HUMAN_1X_AV_REVIEW`）
+- `current_unit`: `city-clean-two-routeA-assembled-r3`（`diagnostic_only_user_rejected`）
 - `current_artifact_sha`: `abc388acbdb34c9561de933aa1ca758c09b26e6e3f2d811e9b8ae850845262cd`
-- `required_receipts`: `resolved-timeline.json`、`render-report.json`、`receipts/cfr24-normalization.json`、`receipts/video-analysis.json`、`receipts/motion-evidence.json`、`receipts/audio-av-sync.json`、`receipts/state-transition.json`、`receipts/state-transition-evidence.json`、`receipts/gmi-blind-review-bound.json`、`receipts/auto-gate-decision.json`
-- `next_action`: 等待用户 1× 正常速度带声观看 `city-clean-two-routeA-assembled-r3.mp4` 并给出 `GO` 或具体时间点意见
-- `next_route`: `user_review`
-- `stop_reason`: `awaiting_human_1x_av_review`（不代签 `HumanReviewGo` / `USER_ACCEPTED` / `ACTIVATED`）
+- `required_receipts`: `resolved-timeline.json`、`render-report.json`、`receipts/cfr24-normalization.json`、`receipts/video-analysis.json`、`receipts/motion-evidence.json`、`receipts/audio-av-sync.json`、`receipts/state-transition.json`、`receipts/state-transition-evidence.json`（含 `shot1a_v3` 63 字符拼写漂移）、`receipts/gmi-blind-review-bound.json`、`receipts/auto-gate-decision.json`（缺少 `verify-assembly` 回执）
+- `next_action`: 完成 runtime 跨镜空间/朝向与 Gate 4 接线修复后，构建同轴 `runs/city-clean-two-routeA-spatial-v4/` 离线预检
+- `next_route`: `runtime_spatial_gate_fix_then_spatial_v4`
+- `stop_reason`: `user_no_go_cut1_180deg_facing_flip`（不代签 `HumanReviewGo` / `USER_ACCEPTED` / `ACTIVATED`）
 - **全局 Spec/Plan 适用声明**：`docs/ai-video/optimization-spec.md` 与 `docs/ai-video/optimization-plan.md` 为跨项目 active 全局基线，本单案例修复按 Spec §5.2 / §6.2 / §8 标为 `LOCAL_ONLY`，**不得**因本案例改写全局 Spec/Plan/Skill/Provider profile。
 
 ## Purpose
@@ -62,13 +68,13 @@ Date: 2026-12-28
 ## Current Runtime Truth
 
 - **来源失败基线**：`artifacts/ai-video-quality/city/city-clean-two-24fps-preview.mp4`（SHA-256 `39e2d5eae5a25c8fc84c853f510e3980594c027074ea565b6441c5fece5d44fe`），既有 Gemini 盲审回执 `/tmp/city-clean-two-gmi-agy07-bound.json` 判 `FAIL`。
-- **最新待验收成片（`r3`）**：
+- **历史待验收成片（`r3`）`[历史记录：已被 2026-12-28 用户 NO-GO 取代]`**：
   - 路径：`runs/city-clean-two-routeA-assembled-r3/city-clean-two-routeA-assembled-r3.mp4`
   - SHA-256：`abc388acbdb34c9561de933aa1ca758c09b26e6e3f2d811e9b8ae850845262cd`（`2,729,444` bytes）
   - 规格：`8.750s`，`210` frames，`854x480`（`480p` 试片档，未升档 `1080p`），CFR `24/1`，AAC `48000 Hz` stereo
   - 时间线指纹：`9605d2b7748c51cc46cc702338bd39a22f8772182b523fdeb16f4f23d953b125`
-  - `auto-gate-decision.json`：`ready_for_user_review`（`blockers: []`，`next_route: "user_review"`）
-  - **`human_1x_av_review`**：`NOT_EVALUATED`
+  - 历史 `auto-gate-decision.json`：`ready_for_user_review`（`[历史记录]` 当时未强制接入 `verify-assembly`）
+  - **`human_1x_av_review`**：**`FAIL`（User NO-GO，Cut 1 180° 空间朝向跳切）**
 - **锁定工具与 Provider 基线**：
   - 视频生成：`dreamina-canvas 1.6.1` CLI，`account_sha256: 72af2f312b64012199e6eb0453d72b268e08bc104629637afcc59d36f50e3bbe`，模型 `seedance_2.6_flash`（`multimodal` / `m2v`，`480p`，`16:9`，`native_audio=true`）
   - 参考生图：Antigravity 内建 `image-generator`（`0` 即梦积分）
@@ -96,7 +102,7 @@ Date: 2026-12-28
 | `city-clean-two-routeA-assembled-r2` | HyperFrames `r2` 10.625s (255f) | `dd1323a57cfe53811063363a4502cbaf797e1bf215ccb98f863710a36302ac15` | 3,570,120 | `467115a9352173dd728473137c2a99cae65e15cef07b3519c6cc4a1e79a652a4` | `0` / `0.0` | `PASS` | `ready_for_user_review` | rejected by user (`"明显空间位置不对"`) |
 | `city-clean-two-routeA-shot1a-v2` | Shot 1A v2 5s `m2v` | `dff626a2b4692b7169994bf06900e2583f3575936b3d5089c45e604d9e9f12a8` | 4,111,741 | `1c2c7866-b26f-4f5c-ad88-7bebf7b46510` | `10` / `10.0` | `FAIL` | `repair_required` | historical (fail #1: daisy pop-in + mid-air freeze) |
 | `city-clean-two-routeA-shot1a-v3` | Shot 1A v3 5s `m2v` | `2aa623050adf8ad65f9212e8959319d953e65ccf109b619b17c9f3f9ebc47fff` | 4,304,735 | `d9a70211-c954-43a8-b4ba-2dd4f01443be` | `10` / `10.0` | `FAIL` | `deterministic_fallback_required` | active partial source (`r3` clip 2: `f69..f107`) |
-| `city-clean-two-routeA-assembled-r3` | HyperFrames `r3` 8.750s (210f) | `abc388acbdb34c9561de933aa1ca758c09b26e6e3f2d811e9b8ae850845262cd` | 2,729,444 | `9605d2b7748c51cc46cc702338bd39a22f8772182b523fdeb16f4f23d953b125` | `0` / `0.0` | `PASS` | `ready_for_user_review` | **active candidate (awaiting Gate 5)** |
+| `city-clean-two-routeA-assembled-r3` | HyperFrames `r3` 8.750s (210f) | `abc388acbdb34c9561de933aa1ca758c09b26e6e3f2d811e9b8ae850845262cd` | 2,729,444 | `9605d2b7748c51cc46cc702338bd39a22f8772182b523fdeb16f4f23d953b125` | `0` / `0.0` | `PASS` | `ready_for_user_review` (historical) | **rejected by user (`diagnostic_only_user_rejected`)** |
 
 - `*`：`unit01-r2` 实时报价为 `12` 积分；账户余额差 `610.0` 系共享账号并发扣费所致，非本单实际报价。Route A 全链路实际报价与实扣合计为 `10 + 16 + 10 + 10 + 0 = 46.0` 积分。
 - `**`：`shot1b` 因固定低机位锁镜，单镜 `MotionEvidence` 为 `0.725 / 0.203`（`Advisory FAIL`），而整片合成 `r1` / `r2` / `r3` 的 `MotionEvidence` 均通过。
@@ -139,34 +145,39 @@ Date: 2026-12-28
   - `receipts/audio-av-sync.json`：全片均方根 `-33.17 dBFS`、峰值 `-6.38 dBFS`；Cut 1（`1.500s`）50ms 最大步跳 `3.44 dB`，Cut 2（`3.125s`）`3.16 dB`
   - `receipts/state-transition.json` 与 `receipts/state-transition-evidence.json`：严格 6 字段 schema，`4/4 PASS`，`technical_media_pass: true`
   - `receipts/gmi-blind-review-bound.json`：全片隔离盲审 **`PASS`**（`blocking_findings: []`，`context_provided: false`，`artifact_sha256` 绑定 `abc388ac...`）
-  - `receipts/auto-gate-decision.json`：`decision: "ready_for_user_review"`，`blockers: []`，`next_route: "user_review"`
+  - `receipts/auto-gate-decision.json`：`[历史记录：pre-NO-GO，当时未强制接入 verify-assembly]` `decision: "ready_for_user_review"`，`blockers: []`，`next_route: "user_review"`
+  - `project_state.json`（当前真值）：`current_gate: "GATE_5_USER_NO_GO"`，`verdicts.human_1x_av_review: "FAIL"`（Cut 1 180° 空间朝向跳切），并记录 `receipts/state-transition-evidence.json` 中 `source_shas.shot1a_v3` 的 63 字符拼写漂移（缺 `9`）及缺失 `verify-assembly` 回执
   - 人工核对图：`review-frames/cut-boundaries.png`、`review-frames/assembled-r3-contact-strip.png`
 - **证明层边界**：以上全部为技术、分析器、确定性渲染及隔离 AI 盲审（GMI）证据，**不构成** `human_1x_av_review`、`HumanReviewGo`、`USER_ACCEPTED` 或 `ACTIVATED`。
 
 ## Assessment
 
-- **成片评估**：`r3` 以零额外积分解决了用户指出的 `r2` 三维空间错位，并绕开了 `seedance_2.6_flash` 在空玄关入画段引发的白雏菊浮现穿帮；作为 480p 试片已具备进入 Gate 5 人工 1× 带声终审的完整证据链。
+- **成片评估**`[历史记录：已被 2026-12-28 用户 NO-GO 取代]`：原评估认为 `r3` 以零额外积分解决了 `r2` 三维空间错位并可进入 Gate 5；用户观看后证实 Cut 1 存在 180° 空间朝向跳切（背对门 → 正对门），原结论已作废，仅保留历史测量与回执。
 - **自动学习评估（`distill-ai-video-learning`）**：**`no_candidate`**。原因：`shot1a-v2` 与 `shot1a-v3` 属于同一镜头同一开场锚点链的两次迭代，且在 `v2 → v3` 间同时改变了收束锚点（双手悬停 → 无人静置）、抓握提示与结尾退出描述（非单变量控制），尚不满足跨镜头 `TWO_INDEPENDENT_ATTEMPTS` 或严格 `CONTROLLED_MULTI_ARM` 准入阈值，故不新建占位 Learning Claim。待未来在另一独立镜头或严格单变量对照中复现后再评估提炼。
 
 ### Spec §7.6 Round-End Process Decision
 
-- `decision`: `STOP`（终止 Shot 1A 空玄关 `seedance_2.6_flash` `m2v` 同类生成重试）→ `CONTINUE`（已切换 `0` 积分确定性 `r3` 并完成 Gate 4，当前停在 Gate 5 `user_review`）
-- `reason`: 同类状态链连续两次独立生成 `FAIL`（`shot1a-v2` + `shot1a-v3`，均为白雏菊松手浮现 + 停顿/定格）；按 Spec §6.3 / §7.4 与 Plan §6 / §9 执行 `deterministic_fallback_required`。
-- `evidence`: `runs/city-clean-two-routeA-shot1a-v3/receipts/auto-gate-decision.json`、`runs/city-clean-two-routeA-assembled-r3/receipts/gmi-blind-review-bound.json`、`runs/city-clean-two-routeA-assembled-r3/receipts/auto-gate-decision.json`。
-- `next_action`: 等待用户对 `r3`（SHA `abc388acbdb34c9561de933aa1ca758c09b26e6e3f2d811e9b8ae850845262cd`）做 Gate 5 1× 带声人工验收。
+- `decision`: `STOP`（终止 `r3` 推进及空玄关 `seedance_2.6_flash` `m2v` 同类生成重试；历史记录曾标 `CONTINUE -> user_review`，已被用户 NO-GO 取代）→ `CONTINUE`（先修 canonical runtime 空间/朝向与 Gate 4 接线，再建同轴 `spatial-v4`）
+- `reason`: `[历史记录]` 原以两次同类生成 `FAIL` 触发 `r3`；现因用户 NO-GO（Cut 1 180° 朝向跳切）与 Codex 审查（`1228-131904-codex-0d53`）确认 runtime 接线缺口，转入流程修复后再生成新候选。
+- `evidence`: `runs/city-clean-two-routeA-shot1a-v3/receipts/auto-gate-decision.json`、`runs/city-clean-two-routeA-assembled-r3/receipts/gmi-blind-review-bound.json`、`runs/city-clean-two-routeA-assembled-r3/project_state.json`、`.omc/xh/runs/1228-131904-codex-0d53/result.md`。
+- `next_action`: 完成 runtime 接线修复、验证与 Codex 复审，然后运行 `runs/city-clean-two-routeA-spatial-v4/` 离线 `director_preflight`。
 - `removed_steps`: 停止第 3 次空玄关 `seedance_2.6_flash` `m2v` 生成重试；`MotionEvidence` 单镜量化保持 `Advisory`（不单独阻断固定锁镜 `shot1b`）。
 - **四道硬问题回答**：
   1. 本轮产生了新 MP4 或新 required receipt 吗？是（新 `shot1a-v2`、`shot1a-v3`、`assembled-r3` MP4 及全套绑定回执）。
-  2. 哪个 Gate 的 `next_route` 发生了变化？`shot1a-v3` 的 Gate 3/auto-gate 变为 `deterministic_pipeline`；`assembled-r3` 的 Gate 4/auto-gate 变为 `user_review`（`ready_for_user_review`）。
+  2. 哪个 Gate 的 `next_route` 发生了变化？`[历史记录已被 NO-GO 取代]` `shot1a-v3` 变为 `deterministic_pipeline`；`assembled-r3` 曾标 `user_review`，现因用户 NO-GO 改为 `runtime_spatial_gate_fix_then_spatial_v4`。
   3. 哪些步骤被合并、降级、停止或删除？停止同类 Shot 1A 第 3 次生成重试；单镜 `MotionEvidence` 降级保留 `Advisory`。
-  4. 下一条真实媒体动作是什么？用户 1× 带声审看 `r3` 后决定 `GO`（进入 `E_DELIVER` / 后续场次）、0 积分 `r4` 微调，或另起新方向方案。
+  4. 下一条真实媒体动作是什么？`[历史记录已被 NO-GO 取代]` 原为等待用户对 `r3` 判定 `GO` 或做 `r4` 微调；现改为先完成 canonical runtime 空间/朝向与 Gate 4 修复，再运行 `runs/city-clean-two-routeA-spatial-v4/` 离线 `director_preflight`。
 
 ## Remaining Risks Or Next Work
 
-- **新会话三分支路线**：
-  1. **用户 Gate 5 判定 `GO`**：记录真实人工审片回执（保留 `r3` SHA 绑定），再按用户决定推进是否升档 `1080p` 或进入下一场镜头；完成前不执行 `activation` / `promotion`。
-  2. **用户提出小幅剪辑/节奏/音量微调**：复用现有三段源片做 0 积分 HyperFrames `r4`（确保 `total_frames % 3 == 0` 且同步重跑直看 + GMI）。
-  3. **用户明确要求保留完整连续“放下过程”（不接受省略剪辑）**：**禁止**重复空玄关 `seedance_2.6_flash` `m2v` 路径；应重新规划单变量方案（如切换模式/机位/更强白雏菊前置控制）或评估其他已授权模型，并重新执行 `preview_approval`。
+- **当前执行路线（post-NO-GO）**：
+  1. 完成 canonical runtime 跨镜朝向/位置、确定性段空间兼容与 Gate 4 `verify_assembly` 接线修复并提交推送。
+  2. 构建同轴、无空玄关突变的 `runs/city-clean-two-routeA-spatial-v4/` 离线 `director_preflight` 与确定性计划正负例校验。
+  3. 通过 Gate 1 预览审批后，再发起单次有界 Shot 2 生成与 Gate 3 → Gate 4 → GMI → Gate 5 流程。
+- **`[已作废的历史分支]`（原 `r3` 路线，仅留档）**：
+  1. ~~用户 Gate 5 判定 `GO` 升档 `1080p`~~（已被用户 NO-GO 否决）。
+  2. ~~复用 `r3` 三段源片做 0 积分 `r4` 微调~~（Cut 1 本身存在 180° 空间朝向跳切，禁止继续在 `r3` 上微调）。
+  3. ~~保留原空玄关 `seedance_2.6_flash` `m2v` 路径~~（连续两次同类失败，已永久停止）。
 - **已知非阻断细项与风险**：
   - `shot1b` 低帮白袜边在抽出白运动鞋时视觉上略显高出踝骨（固有源片特征）。
   - `r3` 为 `480p` 试片规格，未升档。
@@ -197,3 +208,4 @@ Date: 2026-12-28
 | cc2-r3-gmi | timeline:9605d2b7748c51cc46cc702338bd39a22f8772182b523fdeb16f4f23d953b125 | city-clean-two-routeA-assembly | assembled-r3 | hyperframes-3shot-elliptical | abc388acbdb34c9561de933aa1ca758c09b26e6e3f2d811e9b8ae850845262cd | GMI_BLIND_REVIEW | PASS | NONE | NEW_ATTEMPT | NONE | runs/city-clean-two-routeA-assembled-r3/receipts/gmi-blind-review-bound.json |
 | cc2-r3-state | timeline:9605d2b7748c51cc46cc702338bd39a22f8772182b523fdeb16f4f23d953b125 | city-clean-two-routeA-assembly | assembled-r3 | hyperframes-3shot-elliptical | abc388acbdb34c9561de933aa1ca758c09b26e6e3f2d811e9b8ae850845262cd | TECHNICAL_STATE | PASS | NONE | SAME_EVIDENCE_NEW_PROOF_LAYER | cc2-r3-gmi | runs/city-clean-two-routeA-assembled-r3/receipts/state-transition.json |
 | cc2-r3-human | timeline:9605d2b7748c51cc46cc702338bd39a22f8772182b523fdeb16f4f23d953b125 | city-clean-two-routeA-assembly | assembled-r3 | hyperframes-3shot-elliptical | abc388acbdb34c9561de933aa1ca758c09b26e6e3f2d811e9b8ae850845262cd | HUMAN_REVIEW | NOT_EVALUATED | NONE | SAME_EVIDENCE_NEW_PROOF_LAYER | cc2-r3-gmi | runs/city-clean-two-routeA-assembled-r3/project_state.json |
+| cc2-r3-human-nogo | timeline:9605d2b7748c51cc46cc702338bd39a22f8772182b523fdeb16f4f23d953b125 | city-clean-two-routeA-assembly | assembled-r3 | hyperframes-3shot-elliptical | abc388acbdb34c9561de933aa1ca758c09b26e6e3f2d811e9b8ae850845262cd | HUMAN_REVIEW | FAIL | SPATIAL_FACING_FLIP | CONCLUSION_SUPERSEDED | cc2-r3-human | runs/city-clean-two-routeA-assembled-r3/project_state.json |

@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from ai_video.production.auto_production_control_plane import (
+    AssemblyVerificationEvidence,
     AutoProductionDecision,
     AutoProductionInput,
     evaluate_auto_production,
@@ -43,9 +45,18 @@ def validate_and_activate_with_auto_gate(
     candidate: AutoProductionInput,
     validate_kwargs: dict[str, Any] | None = None,
     human_go: HumanReviewGo | None = None,
+    assembly_verifier: Callable[[], AssemblyVerificationEvidence] | None = None,
 ) -> AutoProductionActivationResult:
-    """Gate validation/activation after exact media and GMI review."""
+    """Gate validation/activation after exact media, assembly, and GMI review."""
 
+    if assembly_verifier is not None:
+        live_evidence = assembly_verifier()
+        candidate = candidate.model_copy(
+            update={
+                "assembly_verification": live_evidence,
+                "require_assembly_verification": True,
+            }
+        )
     decision = evaluate_auto_production(candidate)
     if decision.decision != "ready_for_user_review":
         return AutoProductionActivationResult(

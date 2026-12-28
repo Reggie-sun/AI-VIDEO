@@ -1,4 +1,5 @@
 from ai_video.production.auto_production_control_plane import (
+    AssemblyVerificationEvidence,
     AutoProductionInput,
     GmiBlindReview,
     MotionEvidence,
@@ -27,6 +28,13 @@ def candidate(*, state="PASS", gmi="PASS", repeats=0):
             audience_observations=("viewer follows the action",) if gmi == "PASS" else (),
         ),
         motion_evidence=MotionEvidence(source_kind="dynamic_media", verdict="PASS"),
+        assembly_verification=AssemblyVerificationEvidence(
+            video_sha256=SHA,
+            verdict="pass",
+            timeline_sha256="1" * 64,
+            render_report_sha256="2" * 64,
+            answers_sha256="3" * 64,
+        ),
         technical_media_pass=True,
         repeated_failure_count=repeats,
     )

@@ -12,6 +12,7 @@ from ai_video.production.reference_authoring import reference_authoring_issues
 from ai_video.production.shot_camera_reference import (
     camera_checks,
     camera_cut,
+    subject_cut_continuity,
 )
 from ai_video.production.video_requirement import GenerationIntent
 
@@ -133,8 +134,13 @@ def _rehearse_cut(a, b, reports, intents):
     before, after = reports[a], reports[b]
     left, right = intents[a].reference_planning, intents[b].reference_planning
     observation = _UNKNOWN
+    subject_cuts = {}
+    axis_declared = False
     if left and right and left.camera_references and right.camera_references:
-        observation = camera_cut(left.camera_references[-1], right.camera_references[0])
+        prev_cam, curr_cam = left.camera_references[-1], right.camera_references[0]
+        observation = camera_cut(prev_cam, curr_cam)
+        subject_cuts = subject_cut_continuity(prev_cam, curr_cam)
+        axis_declared = prev_cam.axis is not None or curr_cam.axis is not None
     policy = intents[b].axis_continuity.crossing_policy
     previous, current = before["coverage_unit"], after["coverage_unit"]
     return {
@@ -145,6 +151,9 @@ def _rehearse_cut(a, b, reports, intents):
         "conflict": observation == "crossing" and policy == "forbid"
         if observation in {"same_side", "crossing"}
         else None,
+        "axis_not_evaluated": bool(observation == _UNKNOWN and policy == "forbid" and axis_declared),
+        "axis_declared": axis_declared,
+        "subject_cuts": subject_cuts,
         "exit": previous["close_state"] if isinstance(previous, dict) else _UNKNOWN,
         "transition": previous["transition_out"]
         if isinstance(previous, dict)
@@ -303,6 +312,18 @@ def rehearse_direction(
         for c in cuts
         if c["conflict"]
     )
+    for c in cuts:
+        cut_label = f"{c['from_occurrence']}->{c['to_occurrence']}"
+        if c.get("axis_not_evaluated"):
+            gaps.append(f"{cut_label}:axis_continuity_not_evaluated")
+        enforce_subject_cut = c["incoming_policy"] == "forbid" or bool(c.get("axis_declared"))
+        for anchor_id, row in c.get("subject_cuts", {}).items():
+            if row.get("facing_flip"):
+                gaps.append(f"{cut_label}:subject_facing_flip:{anchor_id}")
+            if row.get("position_jump"):
+                gaps.append(f"{cut_label}:subject_position_jump:{anchor_id}")
+            if row["status"] == "NOT_EVALUATED" and enforce_subject_cut:
+                gaps.append(f"{cut_label}:subject_cut_not_evaluated:{anchor_id}")
     return {
         "scope": "offline_drama_rehearsal",
         "composition_order": list(order),
