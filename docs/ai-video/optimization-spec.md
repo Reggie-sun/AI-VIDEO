@@ -68,6 +68,77 @@ ACTIVATED 只能由唯一 committer 通过 activation wrapper 产生。DELIVERED
 
 PREPARED、GENERATED、REVIEWED、USER_ACCEPTED、ACTIVATED 都不能单独被称为项目完成。
 
+## 4. 阶段推进与反过拟合门
+
+项目按阶段推进，不能因为某一层 PASS 就跳过阶段。每个阶段都必须记录 `current_stage`、`entry_evidence`、`exit_evidence`、`next_action` 和 `stop_reason`。
+
+| 阶段 | 目标 | 进入条件 | 进入下一阶段的条件 | 失败时 | 不能做什么 |
+| --- | --- | --- | --- | --- | --- |
+| S0 目标锁定 | 明确这次要交付的一个 unit 或短片 | 用户方向、输出规格、验收人、预算边界已记录 | 有唯一 unit、success question、stop condition | 回用户方向 | 不开大规模 Agent，不提交 Provider |
+| S1 资产与导演准备 | 把动作变成可执行的 coverage 和 reference package | asset identity、story/intent、coverage、typed refs 已存在 | preview approval、compiled request、provider preflight 全齐 | 回资产/Director/Reference | 不生成，不用旧 approval |
+| S2 有界生成 | 产生一条真实 exact MP4 | fresh profile、quote、reservation、intent、permit 已齐 | MP4 落盘、fetch receipt、SHA、解码 metadata 齐全 | 保留失败片，记录 known outcome | 不批量提交，不自动重试 |
+| S3 单元审查 | 判断这个 unit 是否满足动作目标 | exact MP4 已存在 | video-analysis、state、motion、audio、Gemini 全部 required PASS | evidence repair 或 bounded repair | 不承接依赖它的下一镜 |
+| S4 有界修复 | 只修复一个可归因失败 | S3 有明确 FAIL，或证据缺口可定位 | 新 exact MP4 重新走 S2/S3 | 同链第二次独立失败后转 S5 或 deterministic | 不继续改同一 prompt，不迁移旧回执 |
+| S5 独立复现 | 验证能力能否离开单一候选 | 一个 unit 已 PASS，且已有新独立目标 | 至少 3 个独立样本同一能力通过 | 记录局部成功，不能升级共享能力 | 不把同一母参考/同一状态链算独立 |
+| S6 组装与整片审看 | 验证时间线、接点和全片声画 | required units 已 PASS | ResolvedTimeline/HyperFrames、assembled Gemini、full playback human GO 全齐 | 回组装或 bounded repair | 不把单镜 PASS 代替整片 |
+| S7 能力采纳 | 把经验写入共享 workflow | 3 个独立样本通过且无回归 | 回归测试、Spec/Skill 更新、review 完成 | 保持 advisory，不能标 ADOPTED | 不因单例修改全局规则 |
+
+### 4.1 什么时候算进入下一阶段
+
+进入下一阶段必须同时满足以下四项：
+
+1. 本阶段 required receipts 全部存在。
+2. required receipts 绑定同一 exact artifact 或明确的阶段输入 hash。
+3. 没有未关闭的 FAIL、NOT_EVALUATED、UNKNOWN 或 stale receipt。
+4. `next_action` 指向下一个真实媒体动作，而不是新的泛化审计。
+
+“测试通过”“queue completed”“工程模块完成”“Agent 报告说 ready”都不能单独触发阶段转换。
+
+### 4.2 什么时候算过拟合
+
+满足任一项，就把结果标记为 `LOCAL_ONLY`，不得升级为共享能力：
+
+- 多个样本共用同一 source bytes、同一母参考、同一状态链或同一旧 receipt。
+- 同一次尝试同时修改 prompt、参考、时长、机位和表演，无法归因。
+- 只有一个候选通过，其他候选没有独立 exact MP4。
+- 通过结论依赖 stale、跨 SHA、手写或无法重开的回执。
+- 通过技术运动量化来替代动作连续、承重、状态闭合或声画语义。
+- 通过 montage/rough cut 证明单镜连续动作。
+- 在没有新 MP4 的情况下，只增加 Agent、审计、queue 或代码层。
+- 同一失败链超过两次修复仍未改变失败模式。
+
+### 4.3 什么时候必须换方向
+
+出现以下任一条件，停止当前链的同类修复：
+
+- 同一 state chain 两次独立 FAIL。
+- 连续两次失败都来自同一类瞬移、逆向、换物体或人物身份漂移。
+- 修复成本已经高于一个新 5–8 秒单元的完整验证成本。
+- 当前候选需要同时改三项以上变量才能有希望通过。
+- 当前候选的 reference、permit、source identity 或故事状态已经无法重开。
+
+换方向后，保留旧片和失败证据，把旧候选标为 `diagnostic_only`，重新进入 S0。
+
+### 4.4 进度的唯一计算方式
+
+项目进度只按以下事件计算：
+
+- 新 exact MP4 生成
+- 新 exact MP4 完成 required Gate
+- 新独立样本通过
+- assembled final 通过 full playback
+- user accepted / activated / delivered
+
+以下事件不增加交付进度：
+
+- 新增 Agent
+- 新增 receipt 模板
+- 新增 queue 状态
+- 新增测试但没有对应真实媒体
+- 重跑同一审计
+- 把 PREPARED、GENERATED 或 REVIEWED 说成完成
+
+
 ## 4. 各层硬标准
 
 ### 资产层
