@@ -166,6 +166,22 @@ D 终审交付
 
 `ACTIVATED` 是额外的发布/入库状态，不是创作主线完成的前提。
 
+## 9. 优化运行中的停止与删除规则
+
+阶段完成时不默认继续。先做一次流程决策：
+
+| 决策 | 触发条件 | 处理 |
+| --- | --- | --- |
+| CONTINUE | 会产生新 MP4、新 required receipt 或解除明确 blocker | 执行 next_action |
+| COMBINE | 两个步骤输入、结论和 next_route 相同 | 合并 owner 和 receipt |
+| ADVISORY | 只产生诊断，不改变 next_route | 降级，不阻断交付 |
+| STOP | 两次没有新媒体/证据，或同链两次 FAIL/UNKNOWN | 记录 stop_reason，切 bounded repair/deterministic/新 unit |
+| REMOVE | 两个周期没有影响 next_route，或被另一 receipt 完整覆盖 | 退役 active 步骤，保留历史证据 |
+
+任何新增 Gate、Agent、queue 状态或测试，必须先回答它会阻断什么真实失败、产出什么新证据、何时可以删除。无法回答就不加入 active workflow。
+
+每轮优化必须记录 `decision`、`reason`、`evidence`、`next_action`、`removed_steps`。没有新 MP4或 required receipt 的轮次不计入项目进度。
+
 ## 9. 当前状态文件
 
 每次会话只维护一份 `project_state.json`，至少包含：

@@ -140,6 +140,58 @@ GMI 工具不可用时，可以生成 `UNVERIFIED_REVIEW_ONLY` 供用户判断�
 
 同一 state chain 两次独立 FAIL；连续出现同类瞬移/逆向/换物体/身份漂移；修复成本超过新 5–8 秒单元；需要同时改三项以上变量；reference/permit/source identity/故事状态无法重开。旧片标记 `diagnostic_only`，保留证据，重新进入 S0。
 
+## 7. 优化过程中必须做的停止/合并/降级/删除判断
+
+优化不是把所有步骤都执行一遍。每完成一个阶段或收到一份新证据，必须做一次流程决策，并记录 `decision`、`reason`、`evidence`、`next_action` 和 `removed_steps`。
+
+### 7.1 继续（CONTINUE）
+
+只有在新增步骤会产生新的 exact MP4、新的 required receipt、或能解除当前明确 blocker 时才继续。
+
+### 7.2 合并（COMBINE）
+
+两个步骤检查同一输入、给出同一结论、失败后走同一路由时合并为一个 owner 和一个 receipt。典型例子是逐镜 video-analysis、state 和单元级音频，统一为 Unit QC。
+
+### 7.3 降级（ADVISORY）
+
+步骤只提供评分、观察、建议或模型解释，却不会改变 next_route 时，降为 Advisory。Advisory 可以失败，但不能阻断真实媒体，也不能升级为 PASS。
+
+### 7.4 停止（STOP）
+
+出现以下任一项，停止当前步骤链并切换到明确 next_route：
+
+- 两次运行没有产生新媒体或新证据。
+- 同一 state chain 连续两次独立 FAIL。
+- 新步骤只增加 Agent、queue、receipt 模板或审计文字。
+- 结果依赖 stale、跨 SHA、unknown 或不可重开的输入。
+- 当前步骤无法改变生产状态，却继续消耗时间、预算或上下文。
+- 继续执行会绕过 asset、permit、UNKNOWN 或人工验收底线。
+
+停止必须产生一个 `stop_reason`，不能停在无主的等待状态。
+
+### 7.5 删除或退役（REMOVE / RETIRE）
+
+以下对象必须从 active workflow 删除或标记 retired，原始 evidence 保留在 archive：
+
+- 连续两个周期没有改变 next_route 的 Gate。
+- 已被另一个 receipt 完整覆盖的重复格式。
+- 只服务单个候选、不能跨独立样本复用的特殊规则。
+- 已被新 workflow 取代的阶段名、状态名或 queue action。
+- 只产生工程 PASS、没有真实媒体或 required receipt 的 Agent 任务。
+
+删除前必须写 `replacement` 和 `removal_reason`。删除的是 active workflow 步骤，不是历史 MP4、失败片或原始回执。
+
+### 7.6 每轮优化的硬问题
+
+每轮结束必须回答：
+
+1. 这轮产生了新 MP4 或新 required receipt 吗？
+2. 哪个 Gate 的 next_route 发生了变化？
+3. 哪些步骤被合并、降级、停止或删除？
+4. 下一条真实媒体动作是什么？
+
+如果四个问题不能回答，优化轮次不计入项目进度。
+
 ## 7. 测试要求
 
 每层需要 PASS、FAIL、缺字段、错 SHA、stale receipt 夹具，适用时加入 path drift、source replacement、工具不可用。必须覆盖跨媒体 state、generic reference、compiled drift、手写 GMI、sampled frames 冒充 full playback、伪造 human GO、UNKNOWN retry、queue completed 冒充质量 PASS，以及状态机转换测试。
