@@ -12,6 +12,7 @@ from pydantic import AliasChoices, BaseModel, Field, ValidationError
 
 from ai_video.errors import AiVideoError
 from ai_video.production.director_preflight import rehearse_direction
+from ai_video.production.director_handoff import DirectorHandoffDraft
 
 _Id = Annotated[str, Field(pattern=r"^[A-Za-z0-9._:/-]{1,256}$")]
 _Coord = Annotated[float, Field(strict=True, allow_inf_nan=False)]
@@ -165,10 +166,20 @@ def main(argv=None):
     parser.add_argument("draft", type=Path, help="local JSON only, no provider calls")
     parser.add_argument("--alignment", type=Path, help="check local reference frames against stage marks")
     parser.add_argument("--action-board", type=Path, help="Pinned reference and marked action points")
+    parser.add_argument(
+        "--handoff-contract",
+        type=Path,
+        required=True,
+        help="director-handoff/v1 JSON required before the draft can proceed",
+    )
     args = parser.parse_args(argv)
     try:
         raw = args.draft.read_bytes()
         data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique)
+        if args.handoff_contract is not None:
+            DirectorHandoffDraft.model_validate(
+                json.loads(args.handoff_contract.read_text(encoding="utf-8"))
+            )
         report = inspect_draft(data, action_board=args.action_board, draft_bytes=raw)
         if args.alignment is not None:
             from scripts.director_alignment import check_frames
