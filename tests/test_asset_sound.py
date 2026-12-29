@@ -95,6 +95,36 @@ def test_voice_delivery_profile_binds_language_and_reference_to_routed_speaker()
     assert report["gaps"] == ["ASSET_SOUND_VOICE_DELIVERY_SPEAKER_MISMATCH:shot:chen"]
 
 
+def test_audio_chain_carries_explicit_missing_rights_without_breaking_legacy_shape():
+    profile = _delivery_profile(
+        rights_record_id="rights-voice-lee", rights_evidence_status="MISSING"
+    )
+    assert profile.model_dump(mode="json")["rights_evidence_status"] == "MISSING"
+
+    speaker = {
+        **_speaker(),
+        "rights_record_id": "rights-voice-lee",
+        "rights_evidence_status": "MISSING",
+    }
+    layer = {
+        "source_id": "rain",
+        "asset_id": "rain-bed",
+        "rights_record_id": "rights-rain-bed",
+        "rights_evidence_status": "MISSING",
+    }
+    sound = AssetSound(speakers=[speaker], ambience=[layer], voice_delivery_profile=profile)
+    payload = sound.model_dump(mode="json")
+    assert payload["speakers"][0]["rights_record_id"] == "rights-voice-lee"
+    assert payload["ambience"][0]["rights_evidence_status"] == "MISSING"
+
+    with pytest.raises(ValidationError, match="rights_record_id"):
+        _delivery_profile(rights_evidence_status="PASS")
+    with pytest.raises(ValidationError, match="rights_record_id"):
+        AssetSound(speakers=[{**_speaker(), "rights_evidence_status": "PASS"}])
+    with pytest.raises(ValidationError, match="rights_record_id"):
+        AssetSound(ambience=[{"source_id": "rain", "rights_evidence_status": "PASS"}])
+
+
 def test_voice_delivery_controls_can_change_per_shot_but_identity_binding_cannot():
     reference = "a" * 64
     route = _route(

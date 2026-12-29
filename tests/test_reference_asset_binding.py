@@ -56,6 +56,17 @@ def test_reference_asset_binding_rejects_conflicts_and_tampering():
         ReferenceAssetBinding.reopen(payload)
 
 
+def test_reference_asset_binding_carries_explicit_rights_status_and_fails_closed():
+    missing = binding(rights_record_id="rights-hero", rights_evidence_status="MISSING")
+    payload = missing.model_dump(mode="json")
+    assert payload["rights_record_id"] == "rights-hero"
+    assert payload["rights_evidence_status"] == "MISSING"
+    assert ReferenceAssetBinding.reopen(payload) == missing
+
+    with pytest.raises(ValidationError, match="rights_record_id"):
+        binding(rights_evidence_status="PASS")
+
+
 def test_selection_binding_is_optional_and_legacy_intent_shape_is_unchanged():
     legacy = ReferencePlanningIntent(selections=(ReferenceSelection(need_id="hero", asset_id="hero"),))
     assert legacy.model_dump(mode="json")["selections"] == [{"need_id": "hero", "asset_id": "hero"}]

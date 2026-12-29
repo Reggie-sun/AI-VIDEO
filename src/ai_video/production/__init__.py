@@ -396,6 +396,12 @@ from ai_video.production.state_commit import (
     prepare_dependency_graph_transition,
     recover_production_state,
 )
+from ai_video.production.rights_ledger import (
+    RightsEvidenceStatus,
+    RightsLedger,
+    RightsOriginType,
+    RightsRecord,
+)
 
 __all__ = [
     "ActivateRenderStateRequest",
@@ -415,6 +421,10 @@ __all__ = [
     "AudioKind",
     "AssetRecord",
     "AssetRegistrySnapshot",
+    "RightsEvidenceStatus",
+    "RightsLedger",
+    "RightsOriginType",
+    "RightsRecord",
     "BeginRenderAttemptRequest",
     "Character",
     "CaptionAssetMetadata",

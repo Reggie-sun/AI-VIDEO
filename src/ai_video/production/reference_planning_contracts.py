@@ -25,6 +25,7 @@ from ai_video.production.subject_view_coverage import SubjectView
 
 Identifier = Annotated[str, Field(pattern=r"^[A-Za-z0-9._:/-]{1,256}$")]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+RightsEvidenceStatus = Literal["PASS", "MISSING", "NOT_EVALUATED", "CONFLICT"]
 
 
 class ReferenceRole(str, Enum):
@@ -141,6 +142,8 @@ class ReferenceAssetBinding(StrictModel):
     transfers: tuple[Text, ...] = ()
     must_not_transfer: tuple[Text, ...] = ()
     native_role: Identifier
+    rights_record_id: Identifier | None = None
+    rights_evidence_status: RightsEvidenceStatus = "MISSING"
     content_hash: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
     @property
@@ -161,6 +164,14 @@ class ReferenceAssetBinding(StrictModel):
 
         return self.lineage_parent_sha
 
+    @model_serializer(mode="wrap")
+    def _serialize_legacy_rights_shape(self, handler):
+        payload = handler(self)
+        if self.rights_record_id is None and self.rights_evidence_status == "MISSING":
+            payload.pop("rights_record_id", None)
+            payload.pop("rights_evidence_status", None)
+        return payload
+
     @field_validator(
         "allowed_properties",
         "forbidden_properties",
@@ -176,6 +187,8 @@ class ReferenceAssetBinding(StrictModel):
 
     @model_validator(mode="after")
     def _validate_contract_and_seal(self) -> "ReferenceAssetBinding":
+        if self.rights_evidence_status == "PASS" and self.rights_record_id is None:
+            raise ValueError("rights PASS requires rights_record_id")
         for label, values in (
             ("allowed_properties", self.allowed_properties),
             ("forbidden_properties", self.forbidden_properties),

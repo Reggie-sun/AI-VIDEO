@@ -4,7 +4,7 @@ Registry owns media identity. Voice routing owns speech and exact reference evid
 These planning hints neither bind a track nor attest to the resulting sound.
 """
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field, StringConstraints, model_serializer, model_validator
 
@@ -28,6 +28,7 @@ _Language = Annotated[
 _DeliveryControl = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=256)
 ]
+RightsEvidenceStatus = Literal["PASS", "MISSING", "NOT_EVALUATED", "CONFLICT"]
 
 
 class VoiceDeliveryProfile(StrictModel):
@@ -49,10 +50,22 @@ class VoiceDeliveryProfile(StrictModel):
     pace: _DeliveryControl | None = None
     pause: _DeliveryControl | None = None
     delivery: _DeliveryControl | None = None
+    rights_record_id: _Id | None = None
+    rights_evidence_status: RightsEvidenceStatus = "MISSING"
     content_hash: _Digest
+
+    @model_serializer(mode="wrap")
+    def _serialize_legacy_rights_shape(self, handler):
+        payload = handler(self)
+        if self.rights_record_id is None and self.rights_evidence_status == "MISSING":
+            payload.pop("rights_record_id", None)
+            payload.pop("rights_evidence_status", None)
+        return payload
 
     @model_validator(mode="after")
     def _content_hash(self):
+        if self.rights_evidence_status == "PASS" and self.rights_record_id is None:
+            raise ValueError("rights PASS requires rights_record_id")
         expected = canonical_sha256(
             self.model_dump(mode="json", exclude={"content_hash"})
         )
@@ -92,6 +105,22 @@ class SoundSpeaker(StrictModel):
     voice_id: str | None = Field(default=None, pattern=r"^\S(.*\S)?$")
     reference_asset_id: _VoiceKey | None = None
     reference_sha256: _Digest | None = None
+    rights_record_id: _Id | None = None
+    rights_evidence_status: RightsEvidenceStatus = "MISSING"
+
+    @model_serializer(mode="wrap")
+    def _serialize_legacy_rights_shape(self, handler):
+        payload = handler(self)
+        if self.rights_record_id is None and self.rights_evidence_status == "MISSING":
+            payload.pop("rights_record_id", None)
+            payload.pop("rights_evidence_status", None)
+        return payload
+
+    @model_validator(mode="after")
+    def _rights_binding(self):
+        if self.rights_evidence_status == "PASS" and self.rights_record_id is None:
+            raise ValueError("rights PASS requires rights_record_id")
+        return self
 
     @model_validator(mode="after")
     def _paired_reference(self):
@@ -105,6 +134,22 @@ class SoundLayer(StrictModel):
 
     source_id: _Id
     asset_id: _Id | None = None
+    rights_record_id: _Id | None = None
+    rights_evidence_status: RightsEvidenceStatus = "MISSING"
+
+    @model_serializer(mode="wrap")
+    def _serialize_legacy_rights_shape(self, handler):
+        payload = handler(self)
+        if self.rights_record_id is None and self.rights_evidence_status == "MISSING":
+            payload.pop("rights_record_id", None)
+            payload.pop("rights_evidence_status", None)
+        return payload
+
+    @model_validator(mode="after")
+    def _rights_binding(self):
+        if self.rights_evidence_status == "PASS" and self.rights_record_id is None:
+            raise ValueError("rights PASS requires rights_record_id")
+        return self
 
 
 class AssetSound(StrictModel):
@@ -189,6 +234,12 @@ def _speaker_rows(sound, routing, dialogue, occurrence, gaps):
             "voice_id": identity.voice_id if identity else None,
             "reference_asset_id": identity.reference_asset_id if identity else None,
             "reference_sha256": identity.reference_sha256 if identity else None,
+            "rights_record_id": (
+                getattr(identity, "rights_record_id", None) if identity else None
+            ),
+            "rights_evidence_status": (
+                getattr(identity, "rights_evidence_status", None) if identity else None
+            ),
         })
     return speakers
 
@@ -373,4 +424,15 @@ def sound_registry_gaps(shots: dict, assets: dict) -> list[str]:
                     gaps.append(f"ASSET_SOUND_KIND_MISMATCH:{label}")
                 if group == "speakers" and source["reference_sha256"] != asset.sha256:
                     gaps.append(f"ASSET_SOUND_REFERENCE_SHA256_MISMATCH:{label}")
+                rights_record_id = source.get("rights_record_id")
+                rights_status = source.get("rights_evidence_status")
+                if rights_record_id is not None and rights_status != "PASS":
+                    gaps.append(f"ASSET_SOUND_RIGHTS_{rights_status}:{label}")
+        profile = shot.get("voice_delivery_profile")
+        if isinstance(profile, dict) and profile.get("rights_record_id") is not None:
+            status = profile.get("rights_evidence_status")
+            if status != "PASS":
+                gaps.append(
+                    f"ASSET_SOUND_RIGHTS_{status}:{occurrence}:voice_delivery_profile"
+                )
     return gaps
