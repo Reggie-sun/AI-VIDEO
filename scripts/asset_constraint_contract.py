@@ -1,0 +1,667 @@
+"""Audit and compile the authored asset-layer constraints for one Shot.
+
+The asset package used to carry rich constraints in the director rehearsal while
+the adapter snapshot only carried a short hand-written summary.  This module is
+the boundary check between those two surfaces.  It is deliberately offline and
+does not submit, upload, or mutate a provider request.
+
+The compiler keeps authored text intact, adds timing and source provenance, and
+returns a report that can be attached to a preview approval.  A request is
+blocked when the selected prompt is stale, reference bytes drift, or a required
+constraint is absent from the request.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Iterable, Mapping
+
+
+_STALE_TOKENS = (
+    "stale",
+    "recompile",
+    "not_compiled",
+    "invalidated",
+    "authored_not_recompiled",
+    "needs_recompile",
+)
+_PLACEHOLDERS = {"", "none", "null", "unknown", "not_evaluated", "pending"}
+_FRESH_STATE_TOKENS = {"current", "fresh", "compiled", "ready_for_preview", "ready"}
+
+
+def canonical_json(value: Any) -> bytes:
+    return json.dumps(
+        value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+
+
+def sha256_json(value: Any) -> str:
+    return hashlib.sha256(canonical_json(value)).hexdigest()
+
+
+def _clean(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    value = value.strip()
+    return value if value and value.lower() not in _PLACEHOLDERS else None
+
+
+def _norm(value: str) -> str:
+    return re.sub(r"\s+", " ", value).strip().casefold()
+
+
+def _valid_sha256(value: Any) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+
+
+@dataclass(frozen=True)
+class ConstraintAtom:
+    constraint_id: str
+    source_path: str
+    text: str
+    category: str
+    required: bool = True
+    markers: tuple[str, ...] = ()
+
+
+def _add(
+    atoms: list[ConstraintAtom],
+    seen: set[tuple[str, str]],
+    *,
+    source_path: str,
+    text: Any,
+    category: str,
+    required: bool = True,
+    markers: Iterable[str] = (),
+) -> None:
+    value = _clean(text)
+    if value is None:
+        return
+    key = (source_path, _norm(value))
+    if key in seen:
+        return
+    seen.add(key)
+    atoms.append(
+        ConstraintAtom(
+            constraint_id=source_path,
+            source_path=source_path,
+            text=value,
+            category=category,
+            required=required,
+            markers=tuple(m for m in markers if _clean(m)),
+        )
+    )
+
+
+def _add_mapping_fields(
+    atoms: list[ConstraintAtom],
+    seen: set[tuple[str, str]],
+    mapping: Mapping[str, Any] | None,
+    prefix: str,
+    category: str,
+    fields: Iterable[str],
+) -> None:
+    if not isinstance(mapping, Mapping):
+        return
+    for field in fields:
+        value = mapping.get(field)
+        if isinstance(value, bool):
+            if value:
+                _add(
+                    atoms,
+                    seen,
+                    source_path=f"{prefix}.{field}",
+                    text=f"{field}=true",
+                    category=category,
+                )
+        elif isinstance(value, (list, tuple)):
+            for index, item in enumerate(value):
+                _add(
+                    atoms,
+                    seen,
+                    source_path=f"{prefix}.{field}[{index}]",
+                    text=item,
+                    category=category,
+                )
+        else:
+            _add(
+                atoms,
+                seen,
+                source_path=f"{prefix}.{field}",
+                text=value,
+                category=category,
+            )
+
+
+def _row_for_unit(draft: Mapping[str, Any], unit_id: str) -> Mapping[str, Any]:
+    rows = draft.get("rows")
+    if not isinstance(rows, list):
+        raise ValueError("director draft must contain a rows array")
+    for row in rows:
+        if not isinstance(row, Mapping):
+            continue
+        shot = row.get("shot")
+        if isinstance(shot, Mapping) and (
+            row.get("occurrence_id") == unit_id
+            or shot.get("shot_id") == unit_id
+        ):
+            return row
+    raise ValueError(f"unknown occurrence or shot id: {unit_id}")
+
+
+def _preflight_for_unit(
+    preflight: Mapping[str, Any] | None, row: Mapping[str, Any]
+) -> Mapping[str, Any] | None:
+    if not isinstance(preflight, Mapping):
+        return None
+    shots = preflight.get("shots")
+    if not isinstance(shots, Mapping):
+        return None
+    occurrence = row.get("occurrence_id")
+    shot_id = (row.get("shot") or {}).get("shot_id")
+    return shots.get(occurrence) or shots.get(shot_id)
+
+
+def collect_constraints(
+    draft: Mapping[str, Any],
+    *,
+    unit_id: str,
+    preflight: Mapping[str, Any] | None = None,
+    typed_package: Mapping[str, Any] | None = None,
+) -> tuple[ConstraintAtom, ...]:
+    """Collect constraints from the authored draft and rehearsal evidence.
+
+    This function does not infer creative choices.  It only promotes text that
+    already exists in an authored source into explicit, traceable atoms.
+    """
+
+    row = _row_for_unit(draft, unit_id)
+    shot = row.get("shot") if isinstance(row.get("shot"), Mapping) else {}
+    generation = (
+        row.get("generation") if isinstance(row.get("generation"), Mapping) else {}
+    )
+    intent = (
+        generation.get("generation_intent")
+        if isinstance(generation.get("generation_intent"), Mapping)
+        else {}
+    )
+    atoms: list[ConstraintAtom] = []
+    seen: set[tuple[str, str]] = set()
+
+    _add(atoms, seen, source_path=f"rows[{unit_id}].shot.intent", text=shot.get("intent"), category="authored_intent")
+    for index, value in enumerate(shot.get("continuity_constraints", ()) or ()):
+        _add(
+            atoms,
+            seen,
+            source_path=f"rows[{unit_id}].shot.continuity_constraints[{index}]",
+            text=value,
+            category="continuity",
+        )
+    for index, role in enumerate(shot.get("required_asset_roles", ()) or ()):
+        if not isinstance(role, Mapping):
+            continue
+        _add(
+            atoms,
+            seen,
+            source_path=f"rows[{unit_id}].shot.required_asset_roles[{index}].role",
+            text=role.get("role"),
+            category="reference_duty",
+        )
+        for asset_index, asset_id in enumerate(role.get("asset_ids", ()) or ()):
+            _add(
+                atoms,
+                seen,
+                source_path=f"rows[{unit_id}].shot.required_asset_roles[{index}].asset_ids[{asset_index}]",
+                text=asset_id,
+                category="reference_duty",
+            )
+
+    _add_mapping_fields(
+        atoms,
+        seen,
+        intent.get("open_state"),
+        f"rows[{unit_id}].generation.generation_intent.open_state",
+        "state",
+        ("state_text",),
+    )
+    _add_mapping_fields(
+        atoms,
+        seen,
+        intent.get("close_state"),
+        f"rows[{unit_id}].generation.generation_intent.close_state",
+        "state",
+        ("state_text", "required_change"),
+    )
+    for name, fields, category in (
+        ("identity_continuity", ("preservation", "allowed_variation"), "identity"),
+        ("scene_continuity", ("time_of_day", "mood", "state_constraints"), "scene"),
+        ("space_continuity", ("subject_position", "screen_direction", "entrance_state", "exit_state", "crossing_policy"), "space"),
+        ("axis_continuity", ("camera_axis", "framing_continuity", "crossing_policy"), "axis"),
+        ("subject_action", ("start_state", "progression"), "action"),
+        ("motion_envelope", ("onset", "peak", "settle", "direction", "amplitude_class"), "motion"),
+        ("pacing", ("cadence", "tempo_class", "shot_duration_seconds"), "timing"),
+        ("camera_intent", ("movement", "stability", "framing_intent"), "camera"),
+        ("camera_endpoint", ("start_framing", "end_framing", "position_lock", "orientation_lock"), "camera"),
+    ):
+        _add_mapping_fields(
+            atoms,
+            seen,
+            intent.get(name),
+            f"rows[{unit_id}].generation.generation_intent.{name}",
+            category,
+            fields,
+        )
+    endpoint = (intent.get("subject_action") or {}).get("endpoint")
+    _add_mapping_fields(
+        atoms,
+        seen,
+        endpoint,
+        f"rows[{unit_id}].generation.generation_intent.subject_action.endpoint",
+        "action",
+        ("state_text", "required_change"),
+    )
+
+    performance = intent.get("performance_intent")
+    _add_mapping_fields(
+        atoms,
+        seen,
+        performance,
+        f"rows[{unit_id}].generation.generation_intent.performance_intent",
+        "performance",
+        ("trigger", "visible_response", "gaze_target", "body_behavior", "hand_behavior", "terminal_performance_state"),
+    )
+    if isinstance(performance, Mapping):
+        for actor_index, actor in enumerate(performance.get("character_directions", ()) or ()):
+            if not isinstance(actor, Mapping):
+                continue
+            prefix = f"rows[{unit_id}].generation.generation_intent.performance_intent.character_directions[{actor_index}]"
+            _add_mapping_fields(atoms, seen, actor, prefix, "performance", ("character_id", "screen_identity", "role", "visibility", "offscreen_reason"))
+            for beat_index, beat in enumerate(actor.get("beats", ()) or ()):
+                if not isinstance(beat, Mapping):
+                    continue
+                _add_mapping_fields(
+                    atoms,
+                    seen,
+                    beat,
+                    f"{prefix}.beats[{beat_index}]",
+                    "performance",
+                    ("phase", "trigger", "emotion", "intensity", "facial_expression", "gaze_target", "breathing", "body_behavior"),
+                )
+
+    dialogue = intent.get("dialogue_intent")
+    if isinstance(dialogue, Mapping) and dialogue.get("mode") not in (None, "none"):
+        _add_mapping_fields(
+            atoms,
+            seen,
+            dialogue,
+            f"rows[{unit_id}].generation.generation_intent.dialogue_intent",
+            "dialogue",
+            ("language", "speaker_id", "verbatim_text", "start_seconds", "end_seconds", "on_screen", "response_obligation"),
+        )
+    music = intent.get("music_intent")
+    if isinstance(music, Mapping) and music.get("mode") != "none":
+        _add_mapping_fields(atoms, seen, music, f"rows[{unit_id}].generation.generation_intent.music_intent", "audio", ("mode", "instrumentation", "tempo_rhythm", "dynamics"))
+
+    rehearsal = _preflight_for_unit(preflight, row)
+    if isinstance(rehearsal, Mapping):
+        coverage = rehearsal.get("coverage_unit")
+        if isinstance(coverage, Mapping):
+            for index, constraint_id in enumerate(coverage.get("constraint_ids", ()) or ()):
+                _add(atoms, seen, source_path=f"director-preflight.shots.{row.get('occurrence_id')}.coverage_unit.constraint_ids[{index}]", text=constraint_id, category="coverage")
+        for index, event in enumerate(rehearsal.get("events", ()) or ()):
+            if not isinstance(event, Mapping) or event.get("priority") != "required":
+                continue
+            prefix = f"director-preflight.shots.{row.get('occurrence_id')}.events[{index}]"
+            _add(atoms, seen, source_path=f"{prefix}.visual_state", text=event.get("visual_state"), category="event", markers=(f"{event.get('event_id')}@{event.get('at_seconds')}s",))
+            _add(atoms, seen, source_path=f"{prefix}.purpose", text=event.get("purpose"), category="event")
+        camera = rehearsal.get("camera")
+        if isinstance(camera, Mapping):
+            for name in ("intent", "endpoint", "staging", "axis"):
+                value = camera.get(name)
+                if isinstance(value, Mapping):
+                    _add_mapping_fields(atoms, seen, value, f"director-preflight.shots.{row.get('occurrence_id')}.camera.{name}", "camera", value.keys())
+
+    if isinstance(typed_package, Mapping):
+        shot_id = (shot or {}).get("shot_id")
+        timeline = (typed_package.get("dialogue_timeline_contract") or {}).get("units", {})
+        if isinstance(timeline, Mapping) and isinstance(timeline.get(shot_id), list):
+            for index, item in enumerate(timeline[shot_id]):
+                if isinstance(item, Mapping):
+                    prefix = f"typed-reference-package.dialogue_timeline_contract.units.{shot_id}[{index}]"
+                    _add_mapping_fields(atoms, seen, item, prefix, "dialogue_timeline", ("start", "end", "speaker_id", "kind", "text", "on_screen"))
+        sound = (typed_package.get("sound_performance_units") or {}).get(shot_id)
+        if isinstance(sound, Mapping):
+            prefix = f"typed-reference-package.sound_performance_units.{shot_id}"
+            _add_mapping_fields(atoms, seen, sound, prefix, "audio", ("native_sound_required", "ambience", "mechanical"))
+            for index, speaker in enumerate(sound.get("speakers", ()) or ()):
+                if not isinstance(speaker, Mapping):
+                    continue
+                _add_mapping_fields(atoms, seen, speaker, f"{prefix}.speakers[{index}]", "dialogue", ("speaker_id", "language", "script_text", "on_screen"))
+            for index, control in enumerate(sound.get("delivery_controls", ()) or ()):
+                if isinstance(control, Mapping):
+                    _add_mapping_fields(atoms, seen, control, f"{prefix}.delivery_controls[{index}]", "audio", control.keys())
+
+    return tuple(atoms)
+
+
+def _display_line(atom: ConstraintAtom) -> str:
+    marker = f" [{', '.join(atom.markers)}]" if atom.markers else ""
+    return f"- {atom.text}{marker}"
+
+
+def compile_constraint_prompt(
+    *,
+    base_prompt: str,
+    atoms: Iterable[ConstraintAtom],
+    unit_id: str,
+) -> tuple[str, tuple[dict[str, Any], ...]]:
+    """Create a provider-neutral prose block without dropping authored facts."""
+
+    atoms = tuple(atoms)
+    lines = [
+        base_prompt.strip(),
+        "",
+        f"[Asset layer contract · unit {unit_id}]",
+        "以下约束来自已声明的导演与资产输入，必须完整保留。不得用概述替代时间、状态、表演、镜头、对白或声音要求。",
+    ]
+    emitted: set[str] = set()
+    for category in ("authored_intent", "state", "event", "performance", "camera", "axis", "space", "action", "timing", "dialogue_timeline", "dialogue", "audio", "continuity", "reference_duty", "coverage", "identity", "scene", "motion"):
+        group = [atom for atom in atoms if atom.category == category]
+        if not group:
+            continue
+        lines.append(f"{category} constraints:")
+        for atom in group:
+            key = _norm(atom.text)
+            if key in emitted:
+                continue
+            emitted.add(key)
+            lines.append(_display_line(atom))
+    prompt = "\n".join(lines).strip() + "\n"
+    coverage = tuple(
+        {
+            "constraint_id": atom.constraint_id,
+            "source_path": atom.source_path,
+            "category": atom.category,
+            "required": atom.required,
+            "text": atom.text,
+            "markers": list(atom.markers),
+            "status": "EXPRESSED",
+        }
+        for atom in atoms
+    )
+    return prompt, coverage
+
+
+def _asset_sha_by_id(asset_manifest: Mapping[str, Any] | None) -> dict[str, str]:
+    if not isinstance(asset_manifest, Mapping):
+        return {}
+    result: dict[str, str] = {}
+    for item in asset_manifest.get("assets", ()) or ():
+        if isinstance(item, Mapping) and isinstance(item.get("asset_id"), str) and isinstance(item.get("sha256"), str):
+            result[item["asset_id"]] = item["sha256"]
+    return result
+
+
+def audit_selected_compile(
+    *,
+    draft: Mapping[str, Any],
+    selected_compile: Mapping[str, Any],
+    atoms: Iterable[ConstraintAtom],
+    asset_manifest: Mapping[str, Any] | None = None,
+    typed_package: Mapping[str, Any] | None = None,
+    expected_asset_ids: Iterable[str] = (),
+) -> dict[str, Any]:
+    """Audit an existing selected request against source atoms and exact bytes."""
+
+    atoms = tuple(atoms)
+    prompt = ((selected_compile.get("request_projection") or {}).get("native_prompt") or "")
+    normalized_prompt = _norm(prompt)
+    coverage = []
+    missing = []
+    for atom in atoms:
+        expressed = _norm(atom.text) in normalized_prompt
+        if not expressed and atom.markers:
+            expressed = all(_norm(marker) in normalized_prompt for marker in atom.markers)
+        row = {
+            "constraint_id": atom.constraint_id,
+            "source_path": atom.source_path,
+            "category": atom.category,
+            "required": atom.required,
+            "text": atom.text,
+            "markers": list(atom.markers),
+            "status": "EXPRESSED" if expressed else "MISSING_FROM_REQUEST",
+        }
+        coverage.append(row)
+        if atom.required and not expressed:
+            missing.append(atom.constraint_id)
+
+    reasons: list[str] = []
+    stale_values: list[str] = []
+    for path, value in (
+        ("status", selected_compile.get("status")),
+        ("compile_freshness", selected_compile.get("compile_freshness")),
+        ("asset_layer_compile.status", (selected_compile.get("asset_layer_compile") or {}).get("status")),
+        ("asset_layer_compile.compile_freshness", (selected_compile.get("asset_layer_compile") or {}).get("compile_freshness")),
+        ("dialogue_timeline_status", selected_compile.get("dialogue_timeline_status")),
+    ):
+        value_text = _clean(value)
+        if value_text and any(token in value_text.casefold() for token in _STALE_TOKENS):
+            stale_values.append(f"{path}={value_text}")
+    if stale_values:
+        reasons.append("STALE_COMPILE")
+    if not atoms:
+        reasons.append("NO_AUTHORED_CONSTRAINTS")
+    if not _clean(prompt):
+        reasons.append("EMPTY_NATIVE_PROMPT")
+    state_values = [
+        selected_compile.get("status"),
+        selected_compile.get("compile_freshness"),
+        (selected_compile.get("asset_layer_compile") or {}).get("status"),
+        (selected_compile.get("asset_layer_compile") or {}).get("compile_freshness"),
+    ]
+    present_states = [_clean(value) for value in state_values if _clean(value)]
+    if not present_states:
+        reasons.append("COMPILE_STATE_MISSING")
+    elif any(
+        value.casefold() not in _FRESH_STATE_TOKENS
+        and not any(token in value.casefold() for token in _STALE_TOKENS)
+        for value in present_states
+    ):
+        reasons.append("COMPILE_STATE_UNKNOWN")
+    if missing:
+        reasons.append("MISSING_FROM_REQUEST")
+
+    expected_sha = _asset_sha_by_id(asset_manifest)
+    manifest_sha_invalid = [
+        item.get("asset_id")
+        for item in (asset_manifest.get("assets", ()) if isinstance(asset_manifest, Mapping) else ())
+        if isinstance(item, Mapping) and isinstance(item.get("asset_id"), str)
+        and not _valid_sha256(item.get("sha256"))
+    ]
+    if manifest_sha_invalid:
+        reasons.append("ASSET_MANIFEST_SHA_INVALID")
+    request_projection = selected_compile.get("request_projection")
+    refs = request_projection.get("reference_order") if isinstance(request_projection, Mapping) else None
+    if not isinstance(refs, list):
+        refs = []
+        reasons.append("REFERENCE_ORDER_INVALID")
+    ref_drift: list[dict[str, str]] = []
+    for ref in refs:
+        if not isinstance(ref, Mapping):
+            ref_drift.append({"asset_id": "<invalid>", "selected_sha256": "INVALID", "actual_sha256": "INVALID"})
+            continue
+        asset_id = ref.get("asset_id")
+        selected_sha = ref.get("asset_sha256")
+        actual_sha = expected_sha.get(asset_id)
+        if not actual_sha:
+            ref_drift.append({"asset_id": asset_id, "selected_sha256": selected_sha, "actual_sha256": "MISSING"})
+        elif not _valid_sha256(selected_sha) or selected_sha != actual_sha:
+            ref_drift.append({"asset_id": asset_id, "selected_sha256": selected_sha, "actual_sha256": actual_sha})
+    if ref_drift:
+        reasons.append("REFERENCE_SHA_DRIFT")
+    selected_asset_ids = {
+        ref.get("asset_id") for ref in refs if isinstance(ref, Mapping) and isinstance(ref.get("asset_id"), str)
+    }
+    expected_asset_ids = {item for item in expected_asset_ids if isinstance(item, str)}
+    missing_assets = sorted(expected_asset_ids - selected_asset_ids)
+    if missing_assets:
+        reasons.append("REFERENCE_BINDING_MISSING")
+
+    package_hash = typed_package.get("package_hash") if isinstance(typed_package, Mapping) else None
+    selected_hash = selected_compile.get("reference_package_hash")
+    if not _valid_sha256(package_hash) or not _valid_sha256(selected_hash):
+        reasons.append("REFERENCE_PACKAGE_HASH_MISSING_OR_INVALID")
+    elif package_hash != selected_hash:
+        reasons.append("REFERENCE_PACKAGE_HASH_DRIFT")
+
+    return {
+        "decision": "blocked" if reasons else "pass",
+        "can_submit": not reasons,
+        "reasons": list(dict.fromkeys(reasons)),
+        "stale_values": stale_values,
+        "missing_constraint_ids": missing,
+        "reference_sha_drift": ref_drift,
+        "missing_reference_asset_ids": missing_assets,
+        "reference_package_hash": {"selected": selected_hash, "current": package_hash},
+        "constraint_coverage": coverage,
+        "source_atom_count": len(atoms),
+        "expressed_constraint_count": sum(item["status"] == "EXPRESSED" for item in coverage),
+    }
+
+
+class AssetConstraintBlocked(ValueError):
+    """Raised when a constraint audit cannot authorize a submission."""
+
+
+def require_submit_allowed(report: Mapping[str, Any]) -> None:
+    """Fail closed for callers that are about to submit a provider request."""
+
+    if report.get("can_submit") is not True or report.get("decision") != "pass":
+        blockers = report.get("blockers") or report.get("reasons") or ("UNKNOWN",)
+        raise AssetConstraintBlocked("asset constraint gate blocked submission: " + ", ".join(map(str, blockers)))
+
+
+def _expected_asset_ids(draft: Mapping[str, Any], unit_id: str) -> tuple[str, ...]:
+    row = _row_for_unit(draft, unit_id)
+    shot = row.get("shot") if isinstance(row.get("shot"), Mapping) else {}
+    values: list[str] = []
+    for role in shot.get("required_asset_roles", ()) or ():
+        if isinstance(role, Mapping):
+            values.extend(item for item in role.get("asset_ids", ()) or () if isinstance(item, str))
+    return tuple(dict.fromkeys(values))
+
+
+def audit_package(
+    *,
+    draft: Mapping[str, Any],
+    preflight: Mapping[str, Any],
+    typed_package: Mapping[str, Any],
+    selected_compile: Mapping[str, Any],
+    asset_manifest: Mapping[str, Any],
+    unit_id: str,
+) -> dict[str, Any]:
+    atoms = collect_constraints(
+        draft,
+        unit_id=unit_id,
+        preflight=preflight,
+        typed_package=typed_package,
+    )
+    expected_asset_ids: set[str] = set()
+    raw_expected_asset_ids = _expected_asset_ids(draft, unit_id)
+    for asset in asset_manifest.get("assets", ()) or ():
+        if not isinstance(asset, Mapping):
+            continue
+        if asset.get("artifact_path") in raw_expected_asset_ids and isinstance(asset.get("asset_id"), str):
+            expected_asset_ids.add(asset["asset_id"])
+    expected_asset_ids.update(item for item in raw_expected_asset_ids if item not in {
+        asset.get("artifact_path")
+        for asset in asset_manifest.get("assets", ())
+        if isinstance(asset, Mapping)
+    })
+    selected = audit_selected_compile(
+        draft=draft,
+        selected_compile=selected_compile,
+        atoms=atoms,
+        asset_manifest=asset_manifest,
+        typed_package=typed_package,
+        expected_asset_ids=expected_asset_ids,
+    )
+    compiled_prompt, compiled_coverage = compile_constraint_prompt(
+        base_prompt=((selected_compile.get("request_projection") or {}).get("native_prompt") or ""),
+        atoms=atoms,
+        unit_id=unit_id,
+    )
+    missing_categories = sorted({atom.category for atom in atoms if atom.required and not atom.text})
+    return {
+        "schema_version": "asset-constraint-audit/1",
+        "unit_id": unit_id,
+        "source_hashes": {
+            "director_draft": sha256_json(draft),
+            "director_preflight": sha256_json(preflight),
+            "typed_reference_package": sha256_json(typed_package),
+            "selected_compile": sha256_json(selected_compile),
+            "asset_manifest": sha256_json(asset_manifest),
+        },
+        "decision": "blocked" if selected["reasons"] else "pass",
+        "can_submit": selected["can_submit"],
+        "blockers": selected["reasons"],
+        "missing_categories": missing_categories,
+        "source_atom_count": len(atoms),
+        "selected_compile_audit": selected,
+        "compiled_prompt": compiled_prompt,
+        "constraint_coverage": list(compiled_coverage),
+        "next_action": "recompile_selected_adapter_request_and_obtain_fresh_preview_approval" if selected["reasons"] else "bind_preview_approval_to_this_constraint_contract",
+    }
+
+
+def _load(path: Path) -> dict[str, Any]:
+    value = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(value, dict):
+        raise ValueError(f"expected JSON object: {path}")
+    return value
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--draft", type=Path, required=True)
+    parser.add_argument("--preflight", type=Path, required=True)
+    parser.add_argument("--typed-package", type=Path, required=True)
+    parser.add_argument("--selected-compile", type=Path, required=True)
+    parser.add_argument("--asset-manifest", type=Path, required=True)
+    parser.add_argument("--unit", required=True)
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args(argv)
+    try:
+        report = audit_package(
+            draft=_load(args.draft),
+            preflight=_load(args.preflight),
+            typed_package=_load(args.typed_package),
+            selected_compile=_load(args.selected_compile),
+            asset_manifest=_load(args.asset_manifest),
+            unit_id=args.unit,
+        )
+    except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+        report = {
+            "schema_version": "asset-constraint-audit/1",
+            "unit_id": args.unit,
+            "decision": "blocked",
+            "can_submit": False,
+            "blockers": [f"INPUT_INVALID:{type(exc).__name__}"],
+            "error": str(exc),
+            "next_action": "repair_input_files_and_rerun_offline_gate",
+        }
+    serialized = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+    if args.output:
+        args.output.write_text(serialized, encoding="utf-8")
+    else:
+        print(serialized, end="")
+    return 0 if report["can_submit"] else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
