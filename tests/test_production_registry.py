@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+import struct
+import zlib
 
 import pytest
 
@@ -28,7 +30,7 @@ ONE_HASH = "1" * 64
 def make_record(root: Path, artifact_path: str | Path = "assets/files/hero.png") -> AssetRecord:
     stored = Path(artifact_path)
     target = root / stored if not stored.is_absolute() and ".." not in stored.parts else None
-    payload = b"hero-image"
+    payload = _png_payload()
     if target is not None:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(payload)
@@ -51,6 +53,25 @@ def make_record(root: Path, artifact_path: str | Path = "assets/files/hero.png")
         input_fingerprint=ZERO_HASH,
         creation_receipt_id="receipt-image-hero-1",
         usage_license="test-only",
+    )
+
+
+def _png_payload(width: int = 1, height: int = 1) -> bytes:
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(data))
+            + kind
+            + data
+            + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+        )
+
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    row = b"\x00" + (b"\x11\x22\x33\xff" * width)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", ihdr)
+        + chunk(b"IDAT", zlib.compress(row * height))
+        + chunk(b"IEND", b"")
     )
 
 
@@ -108,8 +129,42 @@ def test_registry_loads_verified_local_asset(tmp_path):
     assert asset_paths["image-hero-1"].is_relative_to(tmp_path.resolve())
 
 
+@pytest.mark.parametrize(
+    "record_update",
+    [
+        {"mime_type": "image/jpeg"},
+        {"width": 2},
+        {"height": 2},
+    ],
+)
+def test_registry_reopens_image_png_metadata_against_bytes(tmp_path, record_update):
+    path = write_registry(tmp_path, record_update=record_update)
+    with pytest.raises(AiVideoError, match="image metadata"):
+        load(path, tmp_path)
+
+
+def test_registry_rejects_image_bytes_that_are_not_png(tmp_path):
+    record = make_record(tmp_path)
+    payload = b"not-a-png"
+    target = tmp_path / record.artifact_path
+    target.write_bytes(payload)
+    changed = record.model_copy(
+        update={"sha256": hashlib.sha256(payload).hexdigest(), "size_bytes": len(payload)}
+    )
+    path = write_snapshot(
+        tmp_path,
+        AssetRegistrySnapshot(
+            revision_id=ZERO_HASH,
+            content_hash=ZERO_HASH,
+            assets=(changed,),
+        ),
+    )
+    with pytest.raises(AiVideoError, match="image bytes"):
+        load(path, tmp_path)
+
+
 def test_registry_21_verifies_audio_probe_against_typed_metadata(tmp_path):
-    loaded, _ = make_p4_composition_fixture(tmp_path)
+    loaded, _ = make_p4_composition_fixture(tmp_path, decodable_pngs=True)
     audio = next(item for item in loaded.registry.assets if item.audio_metadata is not None)
     assert audio.audio_metadata is not None
     changed = audio.model_copy(
@@ -136,7 +191,7 @@ def test_registry_21_verifies_audio_probe_against_typed_metadata(tmp_path):
 
 @pytest.mark.parametrize("mismatch", ["track", "style"])
 def test_registry_21_verifies_caption_bytes_metadata_and_style(tmp_path, mismatch):
-    loaded, _ = make_p4_composition_fixture(tmp_path)
+    loaded, _ = make_p4_composition_fixture(tmp_path, decodable_pngs=True)
     caption = next(item for item in loaded.registry.assets if item.caption_metadata is not None)
     assert caption.caption_metadata is not None
     if mismatch == "track":
@@ -170,7 +225,7 @@ def test_registry_21_verifies_caption_bytes_metadata_and_style(tmp_path, mismatc
 
 
 def test_registry_21_recomputes_caption_timing_fingerprint(tmp_path):
-    loaded, _ = make_p4_composition_fixture(tmp_path)
+    loaded, _ = make_p4_composition_fixture(tmp_path, decodable_pngs=True)
     caption = next(item for item in loaded.registry.assets if item.caption_metadata is not None)
     assert caption.caption_metadata is not None
     caption_path = tmp_path / caption.artifact_path

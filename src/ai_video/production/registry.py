@@ -11,9 +11,11 @@ from pydantic import ValidationError
 from ai_video.errors import AiVideoError, ErrorCode
 from ai_video.production.captions import _canonical_track_bytes, caption_timing_fingerprint
 from ai_video.production.hashing import canonical_sha256, verify_artifact_hash
+from ai_video.production.image_bytes import measure_png_bytes
 from ai_video.production.models import (
     AssetRecord,
     AssetRegistrySnapshot,
+    AssetType,
     CaptionTrack,
 )
 from ai_video.production.paths import (
@@ -87,11 +89,31 @@ def _verify_asset(record: AssetRecord, root: Path, asset_root: Path) -> Path:
         raise _invalid(f"Asset size mismatch: {record.asset_id}", str(resolved))
     if hashlib.sha256(payload).hexdigest() != record.sha256:
         raise _invalid(f"Asset hash mismatch: {record.asset_id}", str(resolved))
+    if record.asset_type is AssetType.IMAGE:
+        _verify_image_asset(record, payload)
     if record.audio_metadata is not None:
         _verify_audio_asset(record, payload)
     if record.caption_metadata is not None:
         _verify_caption_asset(record, payload, root)
     return resolved
+
+
+def _verify_image_asset(record: AssetRecord, payload: bytes) -> None:
+    if record.mime_type != "image/png":
+        raise _invalid(f"Asset image metadata is invalid: {record.asset_id}")
+    try:
+        measured = measure_png_bytes(payload)
+    except AiVideoError as exc:
+        raise _invalid(
+            f"Asset image bytes could not be verified: {record.asset_id}",
+            exc.user_message,
+        ) from exc
+    if (record.mime_type, record.width, record.height) != (
+        measured.mime_type,
+        measured.width,
+        measured.height,
+    ):
+        raise _invalid(f"Asset image metadata does not match bytes: {record.asset_id}")
 
 
 def _verify_audio_asset(record: AssetRecord, payload: bytes) -> None:

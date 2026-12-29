@@ -547,7 +547,7 @@ def write_production_project(
 
     asset_path = root / "assets/files/hero.png"
     asset_path.parent.mkdir(parents=True, exist_ok=True)
-    asset_path.write_bytes(b"fixture-hero-image")
+    asset_path.write_bytes(_p7_png(width=1, height=1, rgba=bytes((0x22, 0x33, 0x44, 0xFF))))
     asset = AssetRecord(
         asset_id="image-hero-1",
         asset_type=AssetType.IMAGE,
@@ -755,21 +755,17 @@ def write_and_load_multi_shot_project(
         if Path(filename).name != filename:
             raise ValueError("composition fixture filenames must be basenames")
         asset_path = root / "assets/files" / filename
-        payload = (
-            _p7_png(
-                width=1,
-                height=1,
-                rgba=bytes(
-                    (
-                        (0x20 * index) % 0x100,
-                        (0x30 * index) % 0x100,
-                        (0x40 * index) % 0x100,
-                        0xFF,
-                    )
-                ),
-            )
-            if decodable_pngs
-            else b"\x89PNG\r\n\x1a\n" + f"fixture-raster-{index}".encode()
+        payload = _p7_png(
+            width=1,
+            height=1,
+            rgba=bytes(
+                (
+                    (0x20 * index) % 0x100,
+                    (0x30 * index) % 0x100,
+                    (0x40 * index) % 0x100,
+                    0xFF,
+                )
+            ),
         )
         asset_path.write_bytes(payload)
         assets.append(

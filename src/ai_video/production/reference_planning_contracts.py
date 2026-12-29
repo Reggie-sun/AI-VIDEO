@@ -1,14 +1,24 @@
 """Authored Shot semantics and derived reference advice, not asset/state authority."""
 
+from collections.abc import Mapping
 from enum import Enum
+from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import Field, StringConstraints, field_validator, model_validator, model_serializer
+from pydantic import (
+    AliasChoices,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+    model_serializer,
+)
 
 from ai_video.production.artifact_contracts import StrictModel
 from ai_video.production.asset_interaction import AssetInteraction
 from ai_video.production.asset_sound import AssetSound
 from ai_video.production.asset_state import AssetState
+from ai_video.production.hashing import canonical_sha256
 from .prop_scale_contract import PropScaleEvidence
 from ai_video.production.shot_camera_reference import ShotCameraReference
 from ai_video.production.subject_view_coverage import SubjectView
@@ -98,16 +108,150 @@ class ReferenceAnchor(StrictModel):
         return self
 
 
+class ReferenceAssetBinding(StrictModel):
+    """Exact bytes and bounded duties for one selected reference asset.
+
+    This is an authoring-side lineage contract.  It records the source bytes,
+    optional parent lineage, and the properties that may or may not transfer
+    through a reference.  Provider adapters consume their own projections;
+    this model intentionally has no submission or transport behavior.
+    """
+
+    schema_version: Literal["reference-asset-binding/1"] = "reference-asset-binding/1"
+    asset_id: Identifier
+    asset_sha256: str = Field(
+        pattern=r"^[0-9a-f]{64}$",
+        validation_alias=AliasChoices("asset_sha256", "asset_sha", "sha256"),
+    )
+    role: ReferenceRole
+    source_path: Text
+    source_sha: str = Field(
+        pattern=r"^[0-9a-f]{64}$",
+        validation_alias=AliasChoices("source_sha", "source_sha256"),
+    )
+    lineage_parent_sha: Annotated[
+        str | None,
+        Field(
+            pattern=r"^[0-9a-f]{64}$",
+            validation_alias=AliasChoices("lineage_parent_sha", "lineage_parent_sha256"),
+        ),
+    ] = None
+    allowed_properties: tuple[Text, ...] = ()
+    forbidden_properties: tuple[Text, ...] = ()
+    transfers: tuple[Text, ...] = ()
+    must_not_transfer: tuple[Text, ...] = ()
+    native_role: Identifier
+    content_hash: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+    @property
+    def asset_sha(self) -> str:
+        """Compatibility view for handoffs that abbreviate ``asset_sha256``."""
+
+        return self.asset_sha256
+
+    @property
+    def source_sha256(self) -> str:
+        """Compatibility view using the repository's usual SHA-256 spelling."""
+
+        return self.source_sha
+
+    @property
+    def lineage_parent_sha256(self) -> str | None:
+        """Compatibility view using the repository's usual SHA-256 spelling."""
+
+        return self.lineage_parent_sha
+
+    @field_validator(
+        "allowed_properties",
+        "forbidden_properties",
+        "transfers",
+        "must_not_transfer",
+        mode="before",
+    )
+    @classmethod
+    def _coerce_single_property(cls, value):
+        # Authoring handoffs historically used one prose string for these
+        # fields; the sealed contract stores an ordered tuple.
+        return (value,) if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def _validate_contract_and_seal(self) -> "ReferenceAssetBinding":
+        for label, values in (
+            ("allowed_properties", self.allowed_properties),
+            ("forbidden_properties", self.forbidden_properties),
+            ("transfers", self.transfers),
+            ("must_not_transfer", self.must_not_transfer),
+        ):
+            if len(values) != len(set(values)):
+                raise ValueError(f"{label} must be unique")
+        if set(self.allowed_properties) & set(self.forbidden_properties):
+            raise ValueError("allowed_properties and forbidden_properties must be disjoint")
+        if set(self.transfers) & set(self.must_not_transfer):
+            raise ValueError("transfers and must_not_transfer must be disjoint")
+        expected = canonical_sha256(self.model_dump(mode="json", exclude={"content_hash"}))
+        if self.content_hash != expected:
+            raise ValueError("reference asset binding content_hash does not match")
+        return self
+
+    @classmethod
+    def create(cls, **values: object) -> "ReferenceAssetBinding":
+        """Create a content-addressed binding from its semantic fields."""
+
+        data = dict(values)
+        data.setdefault("schema_version", "reference-asset-binding/1")
+        # Accept the abbreviated names used by authoring handoffs while
+        # serializing the canonical fields above.
+        for canonical, aliases in (
+            ("asset_sha256", ("asset_sha", "sha256")),
+            ("source_sha", ("source_sha256",)),
+            ("lineage_parent_sha", ("lineage_parent_sha256",)),
+        ):
+            if canonical not in data:
+                for alias in aliases:
+                    if alias in data:
+                        data[canonical] = data.pop(alias)
+                        break
+        if isinstance(data.get("role"), str):
+            data["role"] = ReferenceRole(data["role"])
+        if isinstance(data.get("source_path"), Path):
+            data["source_path"] = str(data["source_path"])
+        for field in (
+            "allowed_properties",
+            "forbidden_properties",
+            "transfers",
+            "must_not_transfer",
+        ):
+            if isinstance(data.get(field), str):
+                data[field] = (data[field],)
+        data.pop("content_hash", None)
+        provisional = cls.model_construct(**data, content_hash="0" * 64)
+        body = provisional.model_dump(mode="json", exclude={"content_hash"})
+        return cls.model_validate({**body, "content_hash": canonical_sha256(body)})
+
+    @classmethod
+    def reopen(
+        cls, payload: bytes | str | Mapping[str, object]
+    ) -> "ReferenceAssetBinding":
+        """Reopen a serialized binding and revalidate its exact content hash."""
+
+        if isinstance(payload, Mapping):
+            return cls.model_validate(payload)
+        return cls.model_validate_json(payload)
+
+
 class ReferenceSelection(StrictModel):
     need_id: Identifier
     asset_id: Identifier
     subject_view: SubjectView | None = None
+    binding: ReferenceAssetBinding | None = None
 
     @model_serializer(mode="wrap")
     def _serialize(self, handler):
         payload = handler(self)
         if self.subject_view is None:
             payload.pop("subject_view", None)
+        if self.binding is None:
+            payload.pop("binding", None)
         return payload
 
 
@@ -220,6 +364,9 @@ class ReferencePlanningIntent(StrictModel):
         needs = [s.need_id for s in self.selections]
         if len(set(needs)) != len(needs):
             raise ValueError("select at most one exact asset per reference need")
+        for selection in self.selections:
+            if selection.binding is not None and selection.binding.asset_id != selection.asset_id:
+                raise ValueError("reference selection binding asset ID must match selection")
         if self.asset_state:
             order = {event.event_id: i for i, event in enumerate(self.events)}
             indices = [order.get(change.event_id, -1) for change in self.asset_state.changes]

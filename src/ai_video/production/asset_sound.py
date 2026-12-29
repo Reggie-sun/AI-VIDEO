@@ -6,14 +6,82 @@ These planning hints neither bind a track nor attest to the resulting sound.
 
 from typing import Annotated
 
-from pydantic import Field, model_validator
+from pydantic import Field, StringConstraints, model_serializer, model_validator
 
 from ai_video.production.artifact_contracts import StrictModel
+from ai_video.production.hashing import canonical_sha256
 from ai_video.production.voice_routing_contracts import VoiceMode, VoiceRoutingRequirement
 
 _Id = Annotated[str, Field(pattern=r"^[A-Za-z0-9._:/-]{1,256}$")]
 _VoiceKey = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$")]
 _Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+_Language = Annotated[
+    str,
+    Field(
+        pattern=(
+            r"^[a-z]{2,3}(?:-[A-Z][a-z]{3})?"
+            r"(?:-(?:[A-Z]{2}|[0-9]{3}))?"
+            r"(?:-(?:[A-Za-z0-9]{5,8}|[0-9][A-Za-z0-9]{3}))*$"
+        )
+    ),
+]
+_DeliveryControl = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=256)
+]
+
+
+class VoiceDeliveryProfile(StrictModel):
+    """Immutable asset-layer delivery controls for one already-routed speaker.
+
+    ``VoiceRoutingRequirement`` remains the owner of route mode, script text,
+    consistency and speaker inventory. This profile only carries the optional
+    Dreamina-style delivery controls and the exact reference bytes they bind.
+    ``content_hash`` is the semantic hash of the complete profile excluding the
+    hash field itself, so a serialized profile can be reopened without trust in
+    the caller's in-memory object.
+    """
+
+    speaker_id: _VoiceKey
+    language: _Language
+    reference_sha256: _Digest
+    tone: _DeliveryControl | None = None
+    emotion: _DeliveryControl | None = None
+    pace: _DeliveryControl | None = None
+    pause: _DeliveryControl | None = None
+    delivery: _DeliveryControl | None = None
+    content_hash: _Digest
+
+    @model_validator(mode="after")
+    def _content_hash(self):
+        expected = canonical_sha256(
+            self.model_dump(mode="json", exclude={"content_hash"})
+        )
+        if self.content_hash != expected:
+            raise ValueError("voice delivery profile content_hash does not match")
+        return self
+
+    def expected_content_hash(self) -> str:
+        return canonical_sha256(
+            self.model_dump(mode="json", exclude={"content_hash"})
+        )
+
+    @classmethod
+    def create(cls, **values):
+        data = dict(values)
+        data.pop("content_hash", None)
+        provisional = cls.model_construct(**data, content_hash="0" * 64)
+        data["content_hash"] = canonical_sha256(
+            provisional.model_dump(mode="json", exclude={"content_hash"})
+        )
+        return cls.model_validate(data)
+
+    @classmethod
+    def reopen(cls, value):
+        """Revalidate a serialized profile and its hash before use."""
+        payload = (
+            value.model_dump(mode="python") if isinstance(value, cls) else dict(value)
+        )
+        return cls.model_validate(payload)
 
 
 class SoundSpeaker(StrictModel):
@@ -45,11 +113,24 @@ class AssetSound(StrictModel):
     mechanical: tuple[SoundLayer, ...] = ()
     native_sound_required: bool = Field(default=False, strict=True)
     silence: bool = Field(default=False, strict=True)
+    voice_delivery_profile: VoiceDeliveryProfile | None = None
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler):
+        payload = handler(self)
+        # Keep the pre-profile AssetSound wire shape byte-for-byte compatible.
+        if self.voice_delivery_profile is None:
+            payload.pop("voice_delivery_profile", None)
+        return payload
 
     @model_validator(mode="after")
     def _unambiguous(self):
         if self.silence and (
-            self.speakers or self.ambience or self.mechanical or self.native_sound_required
+            self.speakers
+            or self.ambience
+            or self.mechanical
+            or self.native_sound_required
+            or self.voice_delivery_profile
         ):
             raise ValueError("silence conflicts with audible sound requirements")
         if len({s.role_id for s in self.speakers}) != len(self.speakers):
@@ -138,6 +219,48 @@ def _source_gaps(sound, generation, routing, dialogue, occurrence):
     return gaps
 
 
+def _voice_delivery_gaps(sound, routing, occurrence):
+    """Bind optional delivery controls to an existing routed speaker identity."""
+    profile = sound.voice_delivery_profile
+    if profile is None:
+        return []
+    routed = next(
+        (speaker for speaker in routing.speakers if speaker.speaker_id == profile.speaker_id),
+        None,
+    ) if routing else None
+    declared = next(
+        (speaker for speaker in sound.speakers if speaker.speaker_id == profile.speaker_id),
+        None,
+    )
+    if routing and routed is None:
+        return [
+            f"ASSET_SOUND_VOICE_DELIVERY_SPEAKER_MISMATCH:{occurrence}:{profile.speaker_id}"
+        ]
+    if not routing and sound.speakers and declared is None:
+        return [
+            f"ASSET_SOUND_VOICE_DELIVERY_SPEAKER_MISMATCH:{occurrence}:{profile.speaker_id}"
+        ]
+    gaps = []
+    if routed is not None:
+        if profile.language != routed.language:
+            gaps.append(
+                f"ASSET_SOUND_VOICE_DELIVERY_LANGUAGE_MISMATCH:{occurrence}:{profile.speaker_id}"
+            )
+        if profile.reference_sha256 != routed.reference_sha256:
+            gaps.append(
+                f"ASSET_SOUND_VOICE_DELIVERY_REFERENCE_MISMATCH:{occurrence}:{profile.speaker_id}"
+            )
+    elif (
+        declared is not None
+        and declared.reference_sha256 is not None
+        and profile.reference_sha256 != declared.reference_sha256
+    ):
+        gaps.append(
+            f"ASSET_SOUND_VOICE_DELIVERY_REFERENCE_MISMATCH:{occurrence}:{profile.speaker_id}"
+        )
+    return gaps
+
+
 def sound_report(rows: list[tuple[str, AssetSound | None, dict | str | None]]) -> dict:
     """Compare against the first binding, including nonadjacent occurrences.
 
@@ -146,19 +269,24 @@ def sound_report(rows: list[tuple[str, AssetSound | None, dict | str | None]]) -
     silence. A supplied voice route remains authoritative for speaker identity.
     """
     shots, gaps = {}, []
-    roles, speakers, voices, sources = {}, {}, {}, {}
+    roles, speakers, voices, sources, delivery_bindings = {}, {}, {}, {}, {}
     for occurrence, intent, generation in rows:
         if occurrence in shots:
             raise ValueError(f"duplicate asset sound occurrence: {occurrence}")
         if isinstance(generation, str):
             generation = {"audio_need": generation}
         generation = generation or {}
-        sound = intent or AssetSound()
+        sound = (
+            AssetSound.model_validate(intent)
+            if isinstance(intent, dict)
+            else intent or AssetSound()
+        )
         raw_routing = generation.get("voice_routing")
         routing = (VoiceRoutingRequirement.model_validate(raw_routing)
                    if raw_routing is not None else None)
         dialogue = _dialogue_ids(generation, routing, occurrence, gaps)
         gaps.extend(_source_gaps(sound, generation, routing, dialogue, occurrence))
+        gaps.extend(_voice_delivery_gaps(sound, routing, occurrence))
         people = _speaker_rows(sound, routing, dialogue, occurrence, gaps)
         for person in people:
             role, speaker = person["role_id"], person["speaker_id"]
@@ -181,6 +309,14 @@ def sound_report(rows: list[tuple[str, AssetSound | None, dict | str | None]]) -
                     gaps.append(f"ASSET_SOUND_VOICE_MISSING:{key}")
             elif voices.setdefault(speaker, identity) != identity:
                 gaps.append(f"ASSET_SOUND_VOICE_CHANGED:{key}")
+        profile = sound.voice_delivery_profile
+        if profile is not None:
+            delivery_identity = (profile.language, profile.reference_sha256)
+            prior = delivery_bindings.setdefault(profile.speaker_id, delivery_identity)
+            if prior != delivery_identity:
+                gaps.append(
+                    f"ASSET_SOUND_VOICE_DELIVERY_BINDING_CHANGED:{occurrence}:{profile.speaker_id}"
+                )
         for kind, layers in (("AMBIENCE", sound.ambience), ("MECHANICAL", sound.mechanical)):
             for layer in layers:
                 label = f"{occurrence}:{layer.source_id}"
@@ -198,6 +334,10 @@ def sound_report(rows: list[tuple[str, AssetSound | None, dict | str | None]]) -
             "mechanical": [layer.model_dump(mode="json") for layer in sound.mechanical],
             "actual_quality": "NOT_EVALUATED",
         }
+        if sound.voice_delivery_profile is not None:
+            shots[occurrence]["voice_delivery_profile"] = (
+                sound.voice_delivery_profile.model_dump(mode="json")
+            )
     return {"gaps": gaps, "shots": shots}
 
 

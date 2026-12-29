@@ -5,7 +5,8 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from ai_video.production.asset_sound import AssetSound, sound_report
+from ai_video.production.asset_sound import AssetSound, VoiceDeliveryProfile, sound_report
+from ai_video.production.hashing import canonical_sha256
 from ai_video.production.reference_planning_contracts import ReferencePlanningIntent
 from ai_video.production.voice_routing_contracts import VoiceRoutingRequirement
 
@@ -19,6 +20,127 @@ def _route(**changes):
                "consistency": "cross_shot_fixed", "voice_id": "v1", **changes}
     voice = VoiceRoutingRequirement(mode="separate_required", speakers=(speaker,))
     return {"audio_need": voice.audio_need, "voice_routing": voice.model_dump(mode="json")}
+
+
+def _delivery_profile(**changes):
+    values = {
+        "speaker_id": "lee",
+        "language": "zh-Hans-CN",
+        "reference_sha256": "a" * 64,
+        "tone": "warm",
+        "emotion": "calm",
+        "pace": "measured",
+        "pause": "brief",
+        "delivery": "natural conversational delivery",
+    }
+    values.update(changes)
+    return VoiceDeliveryProfile.create(**values)
+
+
+def test_voice_delivery_profile_is_content_addressed_and_reopens_strictly():
+    profile = _delivery_profile()
+    assert profile.content_hash == canonical_sha256(profile.model_dump(mode="json"))
+    reopened = VoiceDeliveryProfile.reopen(profile.model_dump(mode="json"))
+    assert reopened == profile
+
+    altered = profile.model_dump(mode="json")
+    altered["emotion"] = "urgent"
+    with pytest.raises(ValidationError, match="content_hash"):
+        VoiceDeliveryProfile.reopen(altered)
+
+    altered = profile.model_dump(mode="json")
+    altered["content_hash"] = "f" * 64
+    with pytest.raises(ValidationError, match="content_hash"):
+        VoiceDeliveryProfile.reopen(altered)
+
+
+def test_voice_delivery_profile_is_optional_without_changing_legacy_asset_sound_shape():
+    legacy = AssetSound(speakers=[_speaker()]).model_dump(mode="json")
+    assert "voice_delivery_profile" not in legacy
+
+    profile = _delivery_profile()
+    enriched = AssetSound(voice_delivery_profile=profile).model_dump(mode="json")
+    assert enriched["voice_delivery_profile"] == profile.model_dump(mode="json")
+
+
+def test_voice_delivery_profile_binds_language_and_reference_to_routed_speaker():
+    reference = "a" * 64
+    route = _route(
+        language="zh-Hans-CN",
+        reference_asset_id="voice-ref",
+        reference_sha256=reference,
+    )
+    profile = _delivery_profile(reference_sha256=reference)
+    report = sound_report([("shot", AssetSound(voice_delivery_profile=profile), route)])
+    assert report["gaps"] == []
+    assert report["shots"]["shot"]["voice_delivery_profile"] == profile.model_dump(mode="json")
+    serialized = {"voice_delivery_profile": profile.model_dump(mode="json")}
+    assert not sound_report([("serialized", serialized, route)])["gaps"]
+
+    mismatch = _delivery_profile(language="en-US", reference_sha256=reference)
+    report = sound_report([("shot", AssetSound(voice_delivery_profile=mismatch), route)])
+    assert report["gaps"] == ["ASSET_SOUND_VOICE_DELIVERY_LANGUAGE_MISMATCH:shot:lee"]
+
+    mismatch = _delivery_profile(reference_sha256="b" * 64)
+    report = sound_report([("shot", AssetSound(voice_delivery_profile=mismatch), route)])
+    assert report["gaps"] == ["ASSET_SOUND_VOICE_DELIVERY_REFERENCE_MISMATCH:shot:lee"]
+    declared = _speaker(reference_asset_id="voice-ref", reference_sha256=reference)
+    report = sound_report(
+        [("shot", AssetSound(speakers=[declared], voice_delivery_profile=mismatch), route)]
+    )
+    assert report["gaps"] == ["ASSET_SOUND_VOICE_DELIVERY_REFERENCE_MISMATCH:shot:lee"]
+
+    mismatch = _delivery_profile(speaker_id="chen")
+    report = sound_report([("shot", AssetSound(speakers=[_speaker()], voice_delivery_profile=mismatch), None)])
+    assert report["gaps"] == ["ASSET_SOUND_VOICE_DELIVERY_SPEAKER_MISMATCH:shot:chen"]
+
+
+def test_voice_delivery_controls_can_change_per_shot_but_identity_binding_cannot():
+    reference = "a" * 64
+    route = _route(
+        language="zh-Hans-CN",
+        reference_asset_id="voice-ref",
+        reference_sha256=reference,
+    )
+    first = AssetSound(voice_delivery_profile=_delivery_profile(emotion="calm"))
+    second = AssetSound(voice_delivery_profile=_delivery_profile(emotion="urgent"))
+    report = sound_report([("one", first, route), ("two", second, route)])
+    assert report["gaps"] == []
+
+    changed = AssetSound(voice_delivery_profile=_delivery_profile(reference_sha256="b" * 64))
+    changed_route = _route(
+        language="zh-Hans-CN",
+        reference_asset_id="voice-ref-2",
+        reference_sha256="b" * 64,
+    )
+    report = sound_report([("one", first, route), ("two", changed, changed_route)])
+    assert "ASSET_SOUND_VOICE_DELIVERY_BINDING_CHANGED:two:lee" in report["gaps"]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"language": "Chinese"},
+        {"speaker_id": "bad id"},
+        {"reference_sha256": None},
+        {"tone": " "},
+        {"content_hash": "f" * 64},
+    ],
+)
+def test_voice_delivery_profile_rejects_unsealed_or_invalid_controls(changes):
+    values = {
+        "speaker_id": "lee",
+        "language": "zh-Hans-CN",
+        "reference_sha256": "a" * 64,
+        "tone": "warm",
+    }
+    values.update(changes)
+    if "content_hash" in changes:
+        with pytest.raises(ValidationError, match="content_hash"):
+            VoiceDeliveryProfile.model_validate(values)
+    else:
+        with pytest.raises(ValidationError):
+            VoiceDeliveryProfile.create(**values)
 
 
 def test_legacy_and_undeclared_shots_do_not_invent_silence_or_an_asset():
@@ -183,6 +305,7 @@ def test_native_requirement_cannot_be_satisfied_by_other_tracks_or_implicit_fall
 @pytest.mark.parametrize("bad", [
     {"silence": "true"}, {"silence": True, "native_sound_required": True},
     {"silence": True, "speakers": [_speaker()]}, {"speakers": [_speaker(voice_id=" ")]},
+    {"silence": True, "voice_delivery_profile": _delivery_profile()},
     {"speakers": [_speaker(reference_asset_id="voice")]},
     {"speakers": [_speaker(reference_asset_id="voice", reference_sha256="invalid")]},
     {"speakers": [_speaker(), _speaker(speaker_id="chen")]},
@@ -226,7 +349,7 @@ def _canvas_sound(registry, sound, route=None, *, preceding=None):
 def test_canvas_sound_checks_exact_registry_entries_without_binding_tracks(tmp_path):
     from production_project_factory import make_p4_composition_fixture
 
-    loaded, _ = make_p4_composition_fixture(tmp_path)
+    loaded, _ = make_p4_composition_fixture(tmp_path, decodable_pngs=True)
     registry = loaded.registry
     assets = {asset.asset_id: asset for asset in registry.assets}
     sound = {
@@ -258,7 +381,7 @@ def test_canvas_sound_checks_exact_registry_entries_without_binding_tracks(tmp_p
 def test_canvas_sound_uses_routed_reference_and_does_not_require_an_asset_for_native(tmp_path):
     from production_project_factory import make_p4_composition_fixture
 
-    loaded, _ = make_p4_composition_fixture(tmp_path)
+    loaded, _ = make_p4_composition_fixture(tmp_path, decodable_pngs=True)
     registry = loaded.registry
     narration = next(a for a in registry.assets if a.asset_id == "voice-narration")
     route = _route(voice_id=None, reference_asset_id=narration.asset_id,
