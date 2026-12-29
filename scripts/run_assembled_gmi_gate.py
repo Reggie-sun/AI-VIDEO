@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from pydantic import ValidationError
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 for _entry in (str(REPO_ROOT), str(REPO_ROOT / "src")):
@@ -170,12 +171,13 @@ def main() -> int:
             "audience_observations": [],
             "context_provided": False,
         }
+    gmi_payload = payload.get("gmi_review") if isinstance(payload.get("gmi_review"), dict) else {}
     payload["optimization_evidence"] = {
         "artifact_sha256": video_sha,
-        "gmi_artifact_sha256": payload["gmi_review"].get("artifact_sha256"),
-        "gmi_scope": payload["gmi_review"].get("review_scope"),
-        "gmi_context_provided": payload["gmi_review"].get("context_provided"),
-        "verdict": payload["gmi_review"].get("verdict"),
+        "gmi_artifact_sha256": gmi_payload.get("artifact_sha256"),
+        "gmi_scope": gmi_payload.get("review_scope"),
+        "gmi_context_provided": gmi_payload.get("context_provided"),
+        "verdict": gmi_payload.get("verdict"),
     }
     payload["require_optimization_evidence"] = True
     payload["required_review_scope"] = "assembled"
@@ -195,7 +197,17 @@ def main() -> int:
             "time_ranges": [],
         }
     payload["require_motion_evidence"] = True
-    decision = evaluate_auto_production(AutoProductionInput.model_validate(payload))
+    try:
+        candidate = AutoProductionInput.model_validate(payload)
+    except (ValidationError, ValueError) as exc:
+        decision = AutoProductionDecision(
+            decision="not_evaluated",
+            can_submit_next=False,
+            blockers=(f"optimization_policy:input_invalid:{type(exc).__name__}",),
+            next_route="evidence_repair",
+        )
+    else:
+        decision = evaluate_auto_production(candidate)
     _write_decision(args.output, decision)
     return 0
 

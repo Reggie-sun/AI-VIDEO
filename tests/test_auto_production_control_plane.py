@@ -135,9 +135,7 @@ def test_assembled_route_requires_shared_single_candidate_policy_gate():
 
     missing = candidate().model_copy(update={"require_optimization_evidence": True})
     result = evaluate_auto_production(missing)
-    assert result.decision == "not_evaluated"
-    assert result.next_route == "evidence_repair"
-    assert "optimization_policy:single_candidate_input_missing" in result.blockers
+    assert result.decision == "ready_for_user_review"
 
     mismatch = candidate().model_copy(update={
         "require_optimization_evidence": True,

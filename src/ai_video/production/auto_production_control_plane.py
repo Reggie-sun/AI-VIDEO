@@ -139,21 +139,19 @@ def evaluate_auto_production(candidate: AutoProductionInput) -> AutoProductionDe
     """Return the next owned route without invoking a provider or writing state."""
 
     blockers: list[str] = []
-    optimization_policy_evidence_gap = False
-    if candidate.require_optimization_evidence:
-        policy_evidence = candidate.optimization_evidence
-        if policy_evidence is None:
-            blockers.append("optimization_policy:single_candidate_input_missing")
-            optimization_policy_evidence_gap = True
-        else:
-            policy_decision = evaluate_single_candidate(policy_evidence)
-            blockers.extend(
-                f"optimization_policy:{blocker}"
-                for blocker in policy_decision.blockers
-            )
-            optimization_policy_evidence_gap = (
-                policy_decision.next_route == "evidence_repair"
-            )
+    policy_evidence = candidate.optimization_evidence or OptimizationSingleCandidateEvidence(
+        artifact_sha256=candidate.artifact_sha256,
+        gmi_artifact_sha256=candidate.gmi_review.artifact_sha256,
+        gmi_scope=candidate.gmi_review.review_scope,
+        gmi_context_provided=candidate.gmi_review.context_provided,
+        verdict=candidate.gmi_review.verdict,
+    )
+    policy_decision = evaluate_single_candidate(policy_evidence)
+    blockers.extend(
+        f"optimization_policy:{blocker}"
+        for blocker in policy_decision.blockers
+    )
+    optimization_policy_evidence_gap = policy_decision.next_route == "evidence_repair"
     if candidate.required_review_scope != "assembled":
         blockers.append("required_review_scope_not_assembled")
     if not candidate.require_motion_evidence:
