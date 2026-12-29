@@ -37,6 +37,7 @@ def candidate(verdict="PASS"):
             answers_sha256="3" * 64,
         ),
         technical_media_pass=True,
+        require_optimization_evidence=False,
     )
 
 

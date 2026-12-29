@@ -150,7 +150,7 @@ GMI 工具不可用时，可以生成 `UNVERIFIED_REVIEW_ONLY` 供用户判断�
 - PASS 候选的 Gemini receipt 必须绑定同一 exact artifact SHA 和 blind assembled scope。负例不得复用 PASS artifact SHA。
 - Gemini 继续保持 blind。它只返回当前 exact assembled MP4 的结构化观察，过拟合和采纳判断在 Gemini 之外完成。
 
-标准入口是 `python scripts/quality_cohort_admission.py <matrix.json> --required-styles 0 --required-shot-classes 2 --c2-evidence <c2.json>`。没有该门的 `can_adopt=true` 结果，不得更新共享 Spec/Skill 或标记 `ADOPTED`。
+标准入口是 `python scripts/quality_cohort_admission.py <matrix.json> --required-styles 3 --required-shot-classes 2 --c2-evidence <c2.json>`。省略这两个参数时，CLI 仍使用 `required_styles=3` 和 `required_shot_classes=2` 的运行时默认值。没有该门的 `can_adopt=true` 结果，不得更新共享 Spec/Skill 或标记 `ADOPTED`。
 
 assembled control-plane 的 `run_assembled_gmi_gate.py` 和 live `auto_production_gate.py` 会自动设置 `require_optimization_evidence=true`。`evaluate_auto_production()` 在现有 GMI、assembly、motion、state 路由前调用 `evaluate_single_candidate`，缺失或漂移统一进入 `evidence_repair`。这条主链不接受手动跳过该门的 assembled 结果。
 

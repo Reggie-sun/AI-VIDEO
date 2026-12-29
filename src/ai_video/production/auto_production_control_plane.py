@@ -113,7 +113,7 @@ class AutoProductionInput(BaseModel):
     technical_media_pass: bool
     repeated_failure_count: int = Field(default=0, ge=0)
     optimization_evidence: OptimizationSingleCandidateEvidence | None = None
-    require_optimization_evidence: bool = False
+    require_optimization_evidence: bool = True
 
     @model_validator(mode="after")
     def require_canonical_assembled_motion(self) -> "AutoProductionInput":
@@ -139,19 +139,23 @@ def evaluate_auto_production(candidate: AutoProductionInput) -> AutoProductionDe
     """Return the next owned route without invoking a provider or writing state."""
 
     blockers: list[str] = []
-    policy_evidence = candidate.optimization_evidence or OptimizationSingleCandidateEvidence(
-        artifact_sha256=candidate.artifact_sha256,
-        gmi_artifact_sha256=candidate.gmi_review.artifact_sha256,
-        gmi_scope=candidate.gmi_review.review_scope,
-        gmi_context_provided=candidate.gmi_review.context_provided,
-        verdict=candidate.gmi_review.verdict,
-    )
-    policy_decision = evaluate_single_candidate(policy_evidence)
-    blockers.extend(
-        f"optimization_policy:{blocker}"
-        for blocker in policy_decision.blockers
-    )
-    optimization_policy_evidence_gap = policy_decision.next_route == "evidence_repair"
+    if candidate.require_optimization_evidence and candidate.optimization_evidence is None:
+        blockers.append("optimization_policy:single_candidate_input_missing")
+        optimization_policy_evidence_gap = True
+    else:
+        policy_evidence = candidate.optimization_evidence or OptimizationSingleCandidateEvidence(
+            artifact_sha256=candidate.artifact_sha256,
+            gmi_artifact_sha256=candidate.gmi_review.artifact_sha256,
+            gmi_scope=candidate.gmi_review.review_scope,
+            gmi_context_provided=candidate.gmi_review.context_provided,
+            verdict=candidate.gmi_review.verdict,
+        )
+        policy_decision = evaluate_single_candidate(policy_evidence)
+        blockers.extend(
+            f"optimization_policy:{blocker}"
+            for blocker in policy_decision.blockers
+        )
+        optimization_policy_evidence_gap = policy_decision.next_route == "evidence_repair"
     if candidate.required_review_scope != "assembled":
         blockers.append("required_review_scope_not_assembled")
     if not candidate.require_motion_evidence:

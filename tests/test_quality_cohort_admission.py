@@ -266,6 +266,20 @@ def test_malformed_nested_receipt_fails_closed_without_traceback():
     assert any("candidate:0:invalid" in blocker for blocker in decision.blockers)
 
 
+def test_non_object_candidate_fails_closed_without_traceback():
+    decision = evaluate_quality_cohort(matrix(["malformed"]))
+    assert decision.decision == "blocked"
+    assert "candidate:0:invalid:non_object" in decision.blockers
+
+
+def test_malformed_nested_receipt_is_rejected_even_with_top_level_fields():
+    raw = candidate(1, shot_class="closeup")
+    raw.update({"gmi": None, "state": {}, "motion": {}, "audio": {}, "technical": {}, "human_review": {}})
+    decision = evaluate_quality_cohort(matrix([raw]))
+    assert decision.decision == "blocked"
+    assert any("candidate:0:invalid:ValueError" in blocker for blocker in decision.blockers)
+
+
 def test_failure_baseline_still_requires_blind_exact_gmi_binding():
     candidates = admitted_candidates()
     candidates[-1]["gmi_artifact_sha256"] = "0" * 64

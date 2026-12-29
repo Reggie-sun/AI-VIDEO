@@ -204,7 +204,7 @@ D 终审交付
 
 `src/ai_video/production/optimization_policy.py` 是 C1/C2 的唯一机器策略 owner。cloud 生成、Gemini 盲审和 Codex/owner 只能写入候选证据，不能绕过 validator 直接采纳。
 
-标准执行入口是 `python scripts/quality_cohort_admission.py <matrix.json> --required-styles 0 --required-shot-classes 2 --c2-evidence <c2.json>`。只有输出中的 `can_adopt=true`、匹配的 `capability_id`、`change_digest`、`policy_version`、`policy_digest` 和当前 `cohort_digest` 同时成立，并且五类 C2 receipt hash 都存在，才可以更新共享 Spec/Skill。缺字段、artifact 或 source/reference/state chain 复用、没有 held-out 样本、rubric 不一致或没有失败基线时，validator 必须 fail closed。
+标准执行入口是 `python scripts/quality_cohort_admission.py <matrix.json> --required-styles 3 --required-shot-classes 2 --c2-evidence <c2.json>`。省略这两个参数时，CLI 仍使用 `required_styles=3` 和 `required_shot_classes=2` 的运行时默认值。只有输出中的 `can_adopt=true`、匹配的 `capability_id`、`change_digest`、`policy_version`、`policy_digest` 和当前 `cohort_digest` 同时成立，并且五类 C2 receipt hash 都存在，才可以更新共享 Spec/Skill。缺字段、artifact 或 source/reference/state chain 复用、没有 held-out 样本、rubric 不一致或没有失败基线时，validator 必须 fail closed。
 
 Gemini 继续只看隔离的 exact assembled MP4。它的结果由外部 control plane 绑定 SHA 后再进入 C1/C2 validator，不能把 Gemini 的 PASS 当成能力采纳。
 

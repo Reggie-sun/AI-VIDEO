@@ -80,6 +80,8 @@ GMI 的输出至少包含 `verdict`、`blocking_findings`、`time_ranges` 和 `a
 
 Agent 也可以通过 `PYTHONPATH=src:. .venv/bin/python scripts/auto_production_gate.py <input.json>` 运行同一判定。CLI 只读取输入并输出决策，不触发提交、取回、渲染或激活。
 
+`auto_production_gate` 和 `run_assembled_gmi_gate` 的退出码为 0 只表示已写出结构化决策。调用方必须检查 `decision` 和 `next_route`，因为 `not_evaluated` 与 `repair_required` 都不是质量通过结论。输入错误不能产生 `ready_for_user_review`。
+
 GMI 结果通过 `scripts/ingest_gmi_blind_review.py <exact-video> <gmi-review.json>` 绑定。适配器会重新计算视频 SHA、拒绝错媒体、拒绝带上下文的审查，并只输出可交给控制平面的盲审字段。
 
 持续生产可用 `scripts/run_gmi_blind_review.py <exact-video> --output <review.json>` 直接启动隔离 Gemini 盲审。Runner 只把一个 exact 视频复制到临时目录，调用 GMI，解析其结构化结果并重新绑定 SHA；它不把项目目录或生产上下文暴露给 GMI。

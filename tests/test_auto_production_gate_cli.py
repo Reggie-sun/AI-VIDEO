@@ -23,6 +23,13 @@ def test_auto_production_gate_cli_returns_deterministic_fallback(tmp_path):
             "audience_observations": ["the action repeats"],
             "context_provided": False,
         },
+        "optimization_evidence": {
+            "artifact_sha256": sha,
+            "gmi_artifact_sha256": sha,
+            "gmi_scope": "assembled",
+            "gmi_context_provided": False,
+            "verdict": "FAIL",
+        },
         "motion_evidence": {
             "source_kind": "dynamic_media",
             "verdict": "PASS",
@@ -74,11 +81,19 @@ def test_auto_production_gate_cli_blocks_unverified_json_pass_and_accepts_live_v
         }],
         "gmi_review": {
             "artifact_sha256": sha,
+            "review_scope": "assembled",
             "verdict": "PASS",
             "blocking_findings": [],
             "time_ranges": [],
             "audience_observations": ["clear action"],
             "context_provided": False,
+        },
+        "optimization_evidence": {
+            "artifact_sha256": sha,
+            "gmi_artifact_sha256": sha,
+            "gmi_scope": "assembled",
+            "gmi_context_provided": False,
+            "verdict": "PASS",
         },
         "motion_evidence": {
             "source_kind": "dynamic_media",

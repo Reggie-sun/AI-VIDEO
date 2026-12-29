@@ -54,6 +54,7 @@ def candidate(*, state="PASS", gmi="PASS", technical=True, repeats=0, **kwargs):
         assembly_verification=passing_assembly(),
         technical_media_pass=technical,
         repeated_failure_count=repeats,
+        require_optimization_evidence=False,
     )
 
 
@@ -135,7 +136,9 @@ def test_assembled_route_requires_shared_single_candidate_policy_gate():
 
     missing = candidate().model_copy(update={"require_optimization_evidence": True})
     result = evaluate_auto_production(missing)
-    assert result.decision == "ready_for_user_review"
+    assert result.decision == "not_evaluated"
+    assert result.next_route == "evidence_repair"
+    assert "optimization_policy:single_candidate_input_missing" in result.blockers
 
     mismatch = candidate().model_copy(update={
         "require_optimization_evidence": True,
@@ -144,6 +147,17 @@ def test_assembled_route_requires_shared_single_candidate_policy_gate():
     result = evaluate_auto_production(mismatch)
     assert result.decision == "not_evaluated"
     assert "optimization_policy:gmi_artifact_identity_mismatch" in result.blockers
+
+
+def test_auto_production_input_defaults_to_strict_policy_gate():
+    payload = candidate().model_dump()
+    payload.pop("require_optimization_evidence")
+    strict = AutoProductionInput.model_validate(payload)
+    assert strict.require_optimization_evidence is True
+    result = evaluate_auto_production(strict)
+    assert result.decision == "not_evaluated"
+    assert result.next_route == "evidence_repair"
+    assert "optimization_policy:single_candidate_input_missing" in result.blockers
 
 
 def test_motion_evidence_is_required_for_dynamic_route():

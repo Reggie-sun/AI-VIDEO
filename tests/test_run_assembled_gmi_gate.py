@@ -98,6 +98,17 @@ def test_assembled_gate_blocks_gmi_when_assembly_missing_or_forged_flag_rejected
     assert malformed_result["next_route"] == "evidence_repair"
     assert any(item.startswith("optimization_policy:input_invalid") for item in malformed_result["blockers"])
 
+    malformed_review.write_text("{", encoding="utf-8")
+    malformed_json_out = tmp_path / "malformed-json-decision.json"
+    subprocess.run([
+        sys.executable, "scripts/run_assembled_gmi_gate.py", str(video), str(state),
+        "--review-json", str(malformed_review), "--output", str(malformed_json_out),
+    ], check=True)
+    malformed_json_result = json.loads(malformed_json_out.read_text())
+    assert malformed_json_result["decision"] == "not_evaluated"
+    assert malformed_json_result["next_route"] == "evidence_repair"
+    assert any(item.startswith("optimization_policy:input_invalid") for item in malformed_json_result["blockers"])
+
     verify_json = tmp_path / "verify-forged.json"
     verify_json.write_text(json.dumps({"video_sha256": sha, "verdict": "pass"}), encoding="utf-8")
     forged = subprocess.run([

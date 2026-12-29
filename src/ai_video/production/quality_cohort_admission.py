@@ -68,7 +68,7 @@ def _normalize_candidate(raw: dict[str, Any]) -> dict[str, Any]:
         isinstance(value, dict)
         for value in (gmi, state, motion, audio, technical, human)
     ):
-        return raw
+        raise ValueError("nested receipt sections must be objects")
     return {
         "style": raw.get("style"),
         "artifact_sha256": raw.get("artifact_sha256"),
@@ -171,7 +171,14 @@ def evaluate_quality_cohort(
     )
     for index, raw in enumerate(raw_candidates):
         observed_count += 1
-        normalized = _normalize_candidate(raw) if isinstance(raw, dict) else raw
+        if not isinstance(raw, dict):
+            blockers.append(f"candidate:{index}:invalid:non_object")
+            continue
+        try:
+            normalized = _normalize_candidate(raw)
+        except (TypeError, ValueError) as exc:
+            blockers.append(f"candidate:{index}:invalid:{type(exc).__name__}")
+            continue
         style = normalized.get("style") if isinstance(normalized, dict) else None
         if isinstance(style, str) and style:
             observed_styles.add(style)

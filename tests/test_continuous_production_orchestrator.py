@@ -37,6 +37,7 @@ def candidate(*, state="PASS", gmi="PASS", repeats=0):
         ),
         technical_media_pass=True,
         repeated_failure_count=repeats,
+        require_optimization_evidence=False,
     )
 
 

@@ -19,6 +19,13 @@ def test_continue_queue_cli_persists_next_job(tmp_path):
             "time_ranges": ["00:01"], "audience_observations": ["repeat"],
             "context_provided": False,
         },
+        "optimization_evidence": {
+            "artifact_sha256": sha,
+            "gmi_artifact_sha256": sha,
+            "gmi_scope": "assembled",
+            "gmi_context_provided": False,
+            "verdict": "FAIL",
+        },
         "motion_evidence": {
             "source_kind": "dynamic_media", "verdict": "PASS",
             "blocking_findings": [], "time_ranges": [],

@@ -157,10 +157,28 @@ def main() -> int:
             ],
             check=True,
         )
-    payload = json.loads(args.state_json.read_text(encoding="utf-8"))
+    try:
+        payload = json.loads(args.state_json.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict):
+            raise ValueError("state JSON must be an object")
+        if review_path is not None:
+            review_payload = json.loads(review_path.read_text(encoding="utf-8"))
+        else:
+            review_payload = None
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
+        _write_decision(
+            args.output,
+            AutoProductionDecision(
+                decision="not_evaluated",
+                can_submit_next=False,
+                blockers=(f"optimization_policy:input_invalid:{type(exc).__name__}",),
+                next_route="evidence_repair",
+            ),
+        )
+        return 0
     payload["artifact_sha256"] = video_sha
     if review_path is not None:
-        payload["gmi_review"] = json.loads(review_path.read_text(encoding="utf-8"))
+        payload["gmi_review"] = review_payload
     else:
         payload["gmi_review"] = {
             "artifact_sha256": video_sha,

@@ -80,7 +80,23 @@ def main() -> int:
     live_inputs = (args.video, args.timeline, args.render_report)
     if any(live_inputs) and not all(live_inputs):
         parser.error("--video, --timeline, and --render-report must be provided together")
-    payload = json.loads(args.input_json.read_text(encoding="utf-8"))
+    try:
+        payload = json.loads(args.input_json.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict):
+            raise ValueError("input JSON must be an object")
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
+        result = AutoProductionDecision(
+            decision="not_evaluated",
+            can_submit_next=False,
+            blockers=(f"optimization_policy:input_invalid:{type(exc).__name__}",),
+            next_route="evidence_repair",
+        )
+        rendered = json.dumps(result.model_dump(mode="json"), ensure_ascii=False, indent=2) + "\n"
+        if args.output:
+            args.output.write_text(rendered, encoding="utf-8")
+        else:
+            print(rendered, end="")
+        return 0
     live_verified = all(live_inputs)
     if live_verified:
         video_sha = _sha256(args.video)
@@ -96,7 +112,17 @@ def main() -> int:
             "verdict": gmi.get("verdict"),
         }
         payload["require_optimization_evidence"] = True
-    result = evaluate_auto_production(AutoProductionInput.model_validate(payload))
+    try:
+        candidate = AutoProductionInput.model_validate(payload)
+    except (ValueError, TypeError) as exc:
+        result = AutoProductionDecision(
+            decision="not_evaluated",
+            can_submit_next=False,
+            blockers=(f"optimization_policy:input_invalid:{type(exc).__name__}",),
+            next_route="evidence_repair",
+        )
+    else:
+        result = evaluate_auto_production(candidate)
     if not live_verified and result.decision == "ready_for_user_review":
         result = AutoProductionDecision(
             decision="not_evaluated",
