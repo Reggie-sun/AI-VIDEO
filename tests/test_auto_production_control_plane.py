@@ -8,6 +8,7 @@ from ai_video.production.auto_production_control_plane import (
     MotionEvidence,
     evaluate_auto_production,
 )
+from ai_video.production.optimization_policy import OptimizationSingleCandidateEvidence
 
 
 SHA = "a" * 64
@@ -115,6 +116,36 @@ def test_auto_production_cannot_disable_motion_evidence():
     result = evaluate_auto_production(disabled)
     assert result.decision == "repair_required"
     assert "motion_evidence_requirement_disabled" in result.blockers
+
+
+def test_assembled_route_requires_shared_single_candidate_policy_gate():
+    evidence = OptimizationSingleCandidateEvidence(
+        artifact_sha256=SHA,
+        gmi_artifact_sha256=SHA,
+        gmi_scope="assembled",
+        gmi_context_provided=False,
+        verdict="PASS",
+    )
+    gated = candidate().model_copy(update={
+        "require_optimization_evidence": True,
+        "optimization_evidence": evidence,
+    })
+    result = evaluate_auto_production(gated)
+    assert result.decision == "ready_for_user_review"
+
+    missing = candidate().model_copy(update={"require_optimization_evidence": True})
+    result = evaluate_auto_production(missing)
+    assert result.decision == "not_evaluated"
+    assert result.next_route == "evidence_repair"
+    assert "optimization_policy:single_candidate_input_missing" in result.blockers
+
+    mismatch = candidate().model_copy(update={
+        "require_optimization_evidence": True,
+        "optimization_evidence": evidence.model_copy(update={"gmi_artifact_sha256": "b" * 64}),
+    })
+    result = evaluate_auto_production(mismatch)
+    assert result.decision == "not_evaluated"
+    assert "optimization_policy:gmi_artifact_identity_mismatch" in result.blockers
 
 
 def test_motion_evidence_is_required_for_dynamic_route():

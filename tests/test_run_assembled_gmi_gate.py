@@ -44,6 +44,7 @@ def test_assembled_gate_routes_exact_fail_candidate(tmp_path):
         "--review-json", str(review), "--output", str(out),
     ], check=True)
     result = json.loads(out.read_text())
+    assert "optimization_policy:gmi_fail" in result["blockers"]
     assert result["decision"] in {"deterministic_fallback_required", "not_evaluated"}
     if result["decision"] == "deterministic_fallback_required":
         assert result["next_route"] == "deterministic_pipeline"
@@ -82,6 +83,7 @@ def test_assembled_gate_blocks_gmi_when_assembly_missing_or_forged_flag_rejected
     assert result["decision"] == "not_evaluated"
     assert result["next_route"] == "evidence_repair"
     assert "assembly_verification_missing" in result["blockers"]
+    assert "optimization_policy:gmi_not_evaluated" in result["blockers"]
     assert not out.with_name(out.stem + ".gmi.json").exists()
 
     verify_json = tmp_path / "verify-forged.json"

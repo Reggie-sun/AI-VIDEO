@@ -11,6 +11,11 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from ai_video.production.optimization_policy import (
+    OptimizationSingleCandidateEvidence,
+    evaluate_single_candidate,
+)
+
 
 Verdict = Literal["PASS", "FAIL", "NOT_EVALUATED"]
 ReviewScope = Literal["shot", "assembled"]
@@ -107,6 +112,8 @@ class AutoProductionInput(BaseModel):
     require_assembly_verification: bool = True
     technical_media_pass: bool
     repeated_failure_count: int = Field(default=0, ge=0)
+    optimization_evidence: OptimizationSingleCandidateEvidence | None = None
+    require_optimization_evidence: bool = False
 
     @model_validator(mode="after")
     def require_canonical_assembled_motion(self) -> "AutoProductionInput":
@@ -132,6 +139,21 @@ def evaluate_auto_production(candidate: AutoProductionInput) -> AutoProductionDe
     """Return the next owned route without invoking a provider or writing state."""
 
     blockers: list[str] = []
+    optimization_policy_evidence_gap = False
+    if candidate.require_optimization_evidence:
+        policy_evidence = candidate.optimization_evidence
+        if policy_evidence is None:
+            blockers.append("optimization_policy:single_candidate_input_missing")
+            optimization_policy_evidence_gap = True
+        else:
+            policy_decision = evaluate_single_candidate(policy_evidence)
+            blockers.extend(
+                f"optimization_policy:{blocker}"
+                for blocker in policy_decision.blockers
+            )
+            optimization_policy_evidence_gap = (
+                policy_decision.next_route == "evidence_repair"
+            )
     if candidate.required_review_scope != "assembled":
         blockers.append("required_review_scope_not_assembled")
     if not candidate.require_motion_evidence:
@@ -186,7 +208,8 @@ def evaluate_auto_production(candidate: AutoProductionInput) -> AutoProductionDe
 
     if blockers:
         evidence_gap = (
-            candidate.gmi_review.verdict == "NOT_EVALUATED"
+            optimization_policy_evidence_gap
+            or candidate.gmi_review.verdict == "NOT_EVALUATED"
             or candidate.motion_evidence is None
             or candidate.motion_evidence.verdict == "NOT_EVALUATED"
             or any(

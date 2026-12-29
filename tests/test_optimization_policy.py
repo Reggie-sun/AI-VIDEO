@@ -2,10 +2,12 @@ from ai_video.production.optimization_policy import (
     C1Evidence,
     C2AdoptionEvidence,
     OptimizationPolicyDecision,
+    OptimizationSingleCandidateEvidence,
     POLICY_DIGEST,
     POLICY_VERSION,
     evaluate_c1,
     evaluate_c2,
+    evaluate_single_candidate,
 )
 import pytest
 
@@ -233,6 +235,30 @@ def test_c2_rejects_reused_receipt_hashes():
     decision = evaluate_c2(c1, evidence)
     assert decision.decision == "blocked"
     assert decision.blockers == ("c2_input_invalid",)
+
+
+def test_single_candidate_gate_binds_exact_gmi_and_routes_fail_closed():
+    evidence = OptimizationSingleCandidateEvidence(
+        artifact_sha256="a" * 64,
+        gmi_artifact_sha256="a" * 64,
+        gmi_scope="assembled",
+        gmi_context_provided=False,
+        verdict="PASS",
+    )
+    accepted = evaluate_single_candidate(evidence)
+    assert accepted.decision == "accepted"
+    assert accepted.can_proceed is True
+    assert accepted.scope == "LOCAL_ONLY"
+
+    mismatch = evaluate_single_candidate(evidence.model_copy(update={"gmi_artifact_sha256": "b" * 64}))
+    assert mismatch.decision == "blocked"
+    assert mismatch.next_route == "evidence_repair"
+    assert "gmi_artifact_identity_mismatch" in mismatch.blockers
+
+    failed = evaluate_single_candidate(evidence.model_copy(update={"verdict": "FAIL"}))
+    assert failed.decision == "blocked"
+    assert failed.next_route == "agent_repair"
+    assert "gmi_fail" in failed.blockers
 
 
 def test_policy_identity_is_stable():

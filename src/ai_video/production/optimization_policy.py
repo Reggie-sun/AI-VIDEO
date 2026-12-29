@@ -207,6 +207,106 @@ class OptimizationPolicyDecision(BaseModel):
         return self
 
 
+class OptimizationSingleCandidateEvidence(BaseModel):
+    """Exact assembled evidence used by the single-shot control-plane route."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    artifact_sha256: str = Field(pattern=_SHA256)
+    gmi_artifact_sha256: str = Field(pattern=_SHA256)
+    gmi_scope: Literal["assembled"]
+    gmi_context_provided: bool = False
+    verdict: Verdict
+
+
+class OptimizationSingleCandidateDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    policy_version: Literal["optimization-policy-v1"] = POLICY_VERSION
+    policy_digest: str = Field(pattern=_SHA256)
+    artifact_sha256: str = Field(pattern=_SHA256)
+    decision: Literal["accepted", "blocked"]
+    verdict: Verdict
+    scope: Scope
+    can_proceed: bool
+    blockers: tuple[str, ...] = ()
+    next_route: Literal["user_review", "agent_repair", "evidence_repair"]
+
+    @model_validator(mode="after")
+    def require_canonical_identity(self) -> "OptimizationSingleCandidateDecision":
+        if self.policy_version != POLICY_VERSION or self.policy_digest != POLICY_DIGEST:
+            raise ValueError("optimization policy version or digest mismatch")
+        if self.decision == "accepted" and not self.can_proceed:
+            raise ValueError("accepted single candidate must be proceedable")
+        if self.decision == "blocked" and self.can_proceed:
+            raise ValueError("blocked single candidate cannot be proceedable")
+        return self
+
+
+def evaluate_single_candidate(
+    payload: OptimizationSingleCandidateEvidence | dict[str, Any],
+) -> OptimizationSingleCandidateDecision:
+    """Fail-closed exact evidence gate shared by assembled control-plane callers."""
+
+    try:
+        evidence = (
+            payload
+            if isinstance(payload, OptimizationSingleCandidateEvidence)
+            else OptimizationSingleCandidateEvidence.model_validate(payload)
+        )
+    except Exception:
+        return OptimizationSingleCandidateDecision(
+            policy_digest=POLICY_DIGEST,
+            artifact_sha256="0" * 64,
+            decision="blocked",
+            verdict="NOT_EVALUATED",
+            scope="LOCAL_ONLY",
+            can_proceed=False,
+            blockers=("single_candidate_input_invalid",),
+            next_route="evidence_repair",
+        )
+
+    blockers: list[str] = []
+    if evidence.gmi_artifact_sha256 != evidence.artifact_sha256:
+        blockers.append("gmi_artifact_identity_mismatch")
+    if evidence.gmi_context_provided:
+        blockers.append("gmi_context_provided")
+    if evidence.verdict == "NOT_EVALUATED":
+        blockers.append("gmi_not_evaluated")
+    if evidence.verdict == "FAIL":
+        blockers.append("gmi_fail")
+    if blockers:
+        evidence_gap = any(
+            item in {
+                "gmi_artifact_identity_mismatch",
+                "gmi_context_provided",
+                "gmi_not_evaluated",
+                "single_candidate_input_invalid",
+            }
+            for item in blockers
+        )
+        return OptimizationSingleCandidateDecision(
+            policy_digest=POLICY_DIGEST,
+            artifact_sha256=evidence.artifact_sha256,
+            decision="blocked",
+            verdict="NOT_EVALUATED" if evidence_gap else "FAIL",
+            scope="LOCAL_ONLY",
+            can_proceed=False,
+            blockers=tuple(dict.fromkeys(blockers)),
+            next_route="evidence_repair" if evidence_gap else "agent_repair",
+        )
+    return OptimizationSingleCandidateDecision(
+        policy_digest=POLICY_DIGEST,
+        artifact_sha256=evidence.artifact_sha256,
+        decision="accepted",
+        verdict=evidence.verdict,
+        scope="LOCAL_ONLY",
+        can_proceed=True,
+        blockers=(),
+        next_route="user_review",
+    )
+
+
 def _decision(
     *,
     decision: Literal["admitted", "blocked"],
@@ -533,11 +633,14 @@ __all__ = [
     "C2AdoptionEvidence",
     "OptimizationCandidate",
     "OptimizationPolicyDecision",
+    "OptimizationSingleCandidateDecision",
+    "OptimizationSingleCandidateEvidence",
     "OptimizationReasonCode",
     "POLICY_DIGEST",
     "POLICY_VERSION",
     "evaluate_c1",
     "evaluate_c2",
+    "evaluate_single_candidate",
     "evaluate_capability_c1",
     "evaluate_capability_c2",
 ]

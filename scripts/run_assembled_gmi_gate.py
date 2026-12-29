@@ -170,6 +170,14 @@ def main() -> int:
             "audience_observations": [],
             "context_provided": False,
         }
+    payload["optimization_evidence"] = {
+        "artifact_sha256": video_sha,
+        "gmi_artifact_sha256": payload["gmi_review"].get("artifact_sha256"),
+        "gmi_scope": payload["gmi_review"].get("review_scope"),
+        "gmi_context_provided": payload["gmi_review"].get("context_provided"),
+        "verdict": payload["gmi_review"].get("verdict"),
+    }
+    payload["require_optimization_evidence"] = True
     payload["required_review_scope"] = "assembled"
     payload["require_assembly_verification"] = True
     payload["assembly_verification"] = assembly_payload

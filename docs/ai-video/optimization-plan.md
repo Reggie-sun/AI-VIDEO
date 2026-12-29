@@ -208,6 +208,8 @@ D 终审交付
 
 Gemini 继续只看隔离的 exact assembled MP4。它的结果由外部 control plane 绑定 SHA 后再进入 C1/C2 validator，不能把 Gemini 的 PASS 当成能力采纳。
 
+assembled 主链的 `run_assembled_gmi_gate.py` 和 live `auto_production_gate.py` 都会自动开启 single-candidate policy gate。缺失、错 SHA、非 assembled scope 或 context 泄漏时，主链停在 `evidence_repair`，不会继续到 `user_review`。
+
 ## 8. 完成定义
 
 `DELIVERED_MEDIA` 需要最终可播放 MP4、canonical manifest、exact SHA、关键 reference/coverage/compile/provider 证据、Unit QC、Shot adoption receipt、Final Assembly、assembled GMI review、1x 带声 human GO/USER_WAIVED 和 final acceptance。

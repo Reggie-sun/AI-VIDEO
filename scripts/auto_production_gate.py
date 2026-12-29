@@ -87,6 +87,15 @@ def main() -> int:
         payload["artifact_sha256"] = video_sha
         payload["assembly_verification"] = _verify_live_assembly(args, video_sha)
         payload["require_assembly_verification"] = True
+        gmi = payload.get("gmi_review") if isinstance(payload.get("gmi_review"), dict) else {}
+        payload["optimization_evidence"] = {
+            "artifact_sha256": video_sha,
+            "gmi_artifact_sha256": gmi.get("artifact_sha256"),
+            "gmi_scope": gmi.get("review_scope"),
+            "gmi_context_provided": gmi.get("context_provided"),
+            "verdict": gmi.get("verdict"),
+        }
+        payload["require_optimization_evidence"] = True
     result = evaluate_auto_production(AutoProductionInput.model_validate(payload))
     if not live_verified and result.decision == "ready_for_user_review":
         result = AutoProductionDecision(

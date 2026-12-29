@@ -152,6 +152,8 @@ GMI 工具不可用时，可以生成 `UNVERIFIED_REVIEW_ONLY` 供用户判断�
 
 标准入口是 `python scripts/quality_cohort_admission.py <matrix.json> --required-styles 0 --required-shot-classes 2 --c2-evidence <c2.json>`。没有该门的 `can_adopt=true` 结果，不得更新共享 Spec/Skill 或标记 `ADOPTED`。
 
+assembled control-plane 的 `run_assembled_gmi_gate.py` 和 live `auto_production_gate.py` 会自动设置 `require_optimization_evidence=true`。`evaluate_auto_production()` 在现有 GMI、assembly、motion、state 路由前调用 `evaluate_single_candidate`，缺失或漂移统一进入 `evidence_repair`。这条主链不接受手动跳过该门的 assembled 结果。
+
 ## 6. 推进、过拟合和换方向
 
 ### 6.1 进入下一阶段
