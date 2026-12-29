@@ -10,6 +10,10 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from ai_video.production.paths import _open_regular_file_nofollow
+from ai_video.production.prop_scale_contract import (
+    AssetMetricSpec,
+    evaluate_pixel_scale_compatibility,
+)
 from ai_video.production.reference_alignment import compare_reference_alignment
 from scripts.reference_landmarks import match_reference_landmarks
 
@@ -39,6 +43,7 @@ class _Plan(BaseModel):
     draft_sha256: _Digest
     tolerance_x: float = Field(ge=0, le=1, allow_inf_nan=False)
     targets: list[_Target] = Field(min_length=1, max_length=32)
+    prop_scale_specs: list[AssetMetricSpec] = Field(default_factory=list, max_length=32)
 
 
 def _read(root: Path, relative: str, limit: int, digest: str | None = None) -> bytes:
@@ -88,11 +93,45 @@ def _measure(target, inventory, root):
     return image, observations, {**match, "role": target.role, "rois": target.rois}
 
 
+def _different_digest(expected: str, candidates) -> str:
+    """Return an observed non-matching digest for fail-closed scale binding."""
+    for candidate in candidates:
+        if candidate != expected:
+            return candidate
+    return "0" * 64 if expected != "0" * 64 else "f" * 64
+
+
+def _prop_scale_compatibility(specs, matches):
+    """Evaluate explicitly declared scale specs against measured frame identities."""
+    assets = {item["image_sha256"] for item in matches}
+    references = {item["source_sha256"] for item in matches}
+    results = []
+    for metric in specs:
+        asset_sha = (
+            metric.asset_sha256
+            if metric.asset_sha256 in assets
+            else _different_digest(metric.asset_sha256, assets)
+        )
+        reference_sha = (
+            metric.reference_sha256
+            if metric.reference_sha256 in references
+            else _different_digest(metric.reference_sha256, references)
+        )
+        results.append(
+            evaluate_pixel_scale_compatibility(
+                metric, asset_sha256=asset_sha, reference_sha256=reference_sha
+            )
+        )
+    return results
+
+
 def check_frames(report, data, raw: bytes, path: Path, *, object_pairs_hook):
     """Only an explicit CLI option may cause local reference files to be read."""
     root = path.absolute().parent
     spec = _read(root, path.name, 1024 * 1024)
-    plan = _Plan.model_validate(json.loads(spec.decode("utf-8"), object_pairs_hook=object_pairs_hook))
+    plan = _Plan.model_validate(
+        json.loads(spec.decode("utf-8"), object_pairs_hook=object_pairs_hook)
+    )
     if sha256(raw).hexdigest() != plan.draft_sha256:
         raise ValueError("alignment belongs to a different draft")
     inventory = data.get("native_inputs")
@@ -104,6 +143,15 @@ def check_frames(report, data, raw: bytes, path: Path, *, object_pairs_hook):
         if key not in report["shots"] or target.role in groups[key]:
             raise ValueError("unknown shot or duplicate frame role")
         groups[key][target.role] = target
+    scale_specs = defaultdict(list)
+    for metric in plan.prop_scale_specs:
+        if metric.shot_id not in report["shots"]:
+            raise ValueError("unknown prop scale shot")
+        scale_specs[metric.shot_id].append(metric)
+        # Keep an explicit scale-only shot fail-closed if no frame target was
+        # declared for it. The metric evaluator will report missing identity
+        # evidence instead of silently dropping the requirement.
+        groups.setdefault(metric.shot_id, {})
 
     for key, targets in groups.items():
         shot = report["shots"][key]
@@ -124,6 +172,17 @@ def check_frames(report, data, raw: bytes, path: Path, *, object_pairs_hook):
             )
         result.update(scope="horizontal_points_only", measurements=matches,
                       draft_sha256=plan.draft_sha256, plan_sha256=sha256(spec).hexdigest())
+        if scale_specs[key]:
+            scale_results = _prop_scale_compatibility(scale_specs[key], matches)
+            result["prop_scale_compatibility"] = [
+                item.model_dump(mode="json") for item in scale_results
+            ]
+            result["scope"] = "horizontal_points_and_prop_scale"
+            for item in scale_results:
+                if item.status != "PASS":
+                    code = f"reference_alignment.prop_scale_compatibility.{item.reason}"
+                    shot["design_gaps"].append(code)
+                    report["design_gaps"].append(f"{key}:{code}")
         shot["reference_alignment"] = result
         if result["status"] != "PASS":
             code = "reference_alignment." + result["reason"]

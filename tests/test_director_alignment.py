@@ -7,6 +7,7 @@ import json
 import numpy as np
 import pytest
 
+from ai_video.production.prop_scale_contract import AssetMetricSpec
 from scripts.director_preflight import inspect_draft, main
 from tests.test_director_preflight import draft
 
@@ -57,6 +58,28 @@ def _run(folder, data, plan, io, status):
     return result
 
 
+def _prop_scale_spec(folder, data, *, mode="relative_ratio", reference_sha=None):
+    image_sha = data["native_inputs"][0]["sha256"]
+    source_sha = sha256((folder / "source.png").read_bytes()).hexdigest()
+    draft_sha = sha256(json.dumps(data).encode()).hexdigest()
+    return AssetMetricSpec.create(
+        shot_id="b",
+        shot_content_hash=draft_sha,
+        asset_sha256=image_sha,
+        reference_sha256=reference_sha or source_sha,
+        # The two boxes share the same centre. The asset span is 1.10x the
+        # reference span, which must fail the 1.00x relative-scale requirement.
+        asset_bbox={"x_min": 0.335, "y_min": 0.35, "x_max": 0.665, "y_max": 0.65},
+        reference_bbox={"x_min": 0.35, "y_min": 0.35, "x_max": 0.65, "y_max": 0.65},
+        axis="width",
+        mode=mode,
+        expected_ratio=1.0 if mode == "relative_ratio" else None,
+        known_reference_length_m=1.0 if mode == "known_length" else None,
+        expected_asset_length_m=1.0 if mode == "known_length" else None,
+        tolerance=0.05,
+    )
+
+
 @pytest.mark.parametrize("role,progress", [("first_frame", 0), ("last_frame", 1)])
 @pytest.mark.parametrize("x,code", [(80, 0), (116, 1)])
 def test_detected_offset_is_scoped_to_exact_frame_and_shot(tmp_path, capsys, role, progress, x, code):
@@ -74,6 +97,36 @@ def test_detected_offset_is_scoped_to_exact_frame_and_shot(tmp_path, capsys, rol
     assert report["design_gaps"] == (["b:reference_alignment.reference_misaligned"] if code else [])
     assert b["performance_reference_plan"]["actual_quality"] == "NOT_EVALUATED"
     assert b["dynamic_reference_strategy"]["advisory_only"]
+
+
+def test_same_center_prop_scale_drift_fails_explicit_metric_spec(tmp_path, capsys):
+    data, plan = _case(tmp_path)
+    plan["prop_scale_specs"] = [_prop_scale_spec(tmp_path, data).model_dump(mode="json")]
+    report = _run(tmp_path, data, plan, capsys, 1)
+    checked = report["shots"]["b"]["reference_alignment"]
+    scale, = checked["prop_scale_compatibility"]
+    assert checked["scope"] == "horizontal_points_and_prop_scale"
+    assert scale["status"] == "FAIL"
+    assert scale["reason"] == "ratio_out_of_tolerance"
+    assert (
+        "b:reference_alignment.prop_scale_compatibility.ratio_out_of_tolerance"
+        in report["design_gaps"]
+    )
+
+
+@pytest.mark.parametrize("case", ["known_length", "sha_mismatch"])
+def test_missing_prop_scale_calibration_or_reference_is_not_evaluated(tmp_path, capsys, case):
+    data, plan = _case(tmp_path)
+    reference_sha = "f" * 64 if case == "sha_mismatch" else None
+    mode = "known_length" if case == "known_length" else "relative_ratio"
+    metric = _prop_scale_spec(tmp_path, data, mode=mode, reference_sha=reference_sha)
+    plan["prop_scale_specs"] = [metric.model_dump(mode="json")]
+    report = _run(tmp_path, data, plan, capsys, 1)
+    scale, = report["shots"]["b"]["reference_alignment"]["prop_scale_compatibility"]
+    assert scale["status"] == "NOT_EVALUATED"
+    assert scale["reason"] in {
+        "known_length_requires_physical_calibration", "asset_or_reference_sha_mismatch",
+    }
 
 
 def test_partial_projection_of_multiple_segments_is_ambiguous(tmp_path, capsys):

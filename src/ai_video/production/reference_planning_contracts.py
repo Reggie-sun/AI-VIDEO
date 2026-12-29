@@ -9,6 +9,7 @@ from ai_video.production.artifact_contracts import StrictModel
 from ai_video.production.asset_interaction import AssetInteraction
 from ai_video.production.asset_sound import AssetSound
 from ai_video.production.asset_state import AssetState
+from .prop_scale_contract import PropScaleEvidence
 from ai_video.production.shot_camera_reference import ShotCameraReference
 from ai_video.production.subject_view_coverage import SubjectView
 
@@ -143,6 +144,8 @@ class ReferencePlanningIntent(StrictModel):
     motion_reference_policy: Literal["auto", "required"] = "auto"
     director_coverage: DirectorCoverageBinding | None = None
     preview_approval: PreviewApprovalBinding | None = None
+    prop_scale_required: bool = False
+    prop_scale_evidence: PropScaleEvidence | None = None
     identity_waivers: tuple[IdentityWaiver, ...] = ()
     asset_state: AssetState | None = None
     asset_interaction: AssetInteraction | None = None
@@ -162,6 +165,10 @@ class ReferencePlanningIntent(StrictModel):
             payload.pop("director_coverage", None)
         if self.preview_approval is None:
             payload.pop("preview_approval", None)
+        if self.prop_scale_evidence is None:
+            payload.pop("prop_scale_evidence", None)
+        if not self.prop_scale_required:
+            payload.pop("prop_scale_required", None)
         if not self.identity_waivers:
             payload.pop("identity_waivers", None)
         return payload
@@ -218,6 +225,13 @@ class ReferencePlanningIntent(StrictModel):
             indices = [order.get(change.event_id, -1) for change in self.asset_state.changes]
             if -1 in indices or indices != sorted(indices):
                 raise ValueError("asset state effects must follow existing shot events in order")
+        if self.prop_scale_required:
+            if self.prop_scale_evidence is None:
+                raise ValueError("prop_scale_required requires prop_scale_evidence")
+            if self.prop_scale_evidence.status == "NOT_EVALUATED":
+                raise ValueError(
+                    "prop_scale_required rejects NOT_EVALUATED prop_scale_evidence"
+                )
         self._validate_subjects()
         return self
 
