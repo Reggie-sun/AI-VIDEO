@@ -139,6 +139,19 @@ GMI 工具不可用时，可以生成 `UNVERIFIED_REVIEW_ONLY` 供用户判断�
 
 单个样本成功只代表该 exact artifact SHA，标记为 `LOCAL_ONLY`，不能据此采纳共享能力。
 
+### 5.3 机器策略门
+
+`src/ai_video/production/optimization_policy.py` 是 C1/C2 的唯一机器策略 owner。`cloud` 生成、Gemini 盲审和 Codex/owner 记录都只能提供候选证据，不能直接产生能力采纳结论。
+
+- `evaluate_c1` 要求至少 3 个通过同一 rubric 的独立 artifact，覆盖至少 2 类 `shot_class`，包含至少 1 个 held-out 通过 artifact，且 source/reference/state chain 均独立。失败基线或 negative control 必须额外保留，不能计入 3 个通过样本。
+- `evaluate_c2` 只有在 C1 通过，并且 C2 receipt 绑定同一 `capability_id`、`change_digest`、`policy_version`、`policy_digest`、`cohort_digest`，同时 regression tests、Spec/Skill 更新、独立 review、用户确认和 owner 验证的 receipt hash 全部存在时，才返回 `can_adopt=true`。
+- 策略结果携带 `policy_version` 和 `policy_digest`。版本或摘要不匹配时拒绝读取。
+- 缺字段、复用 artifact、复用链、rubric 不一致、没有 held-out 或没有失败基线时 fail closed。结果只能是 `NOT_EVALUATED`、`FAIL` 或 `LOCAL_ONLY`，不能晋级。
+- PASS 候选的 Gemini receipt 必须绑定同一 exact artifact SHA 和 blind assembled scope。负例不得复用 PASS artifact SHA。
+- Gemini 继续保持 blind。它只返回当前 exact assembled MP4 的结构化观察，过拟合和采纳判断在 Gemini 之外完成。
+
+标准入口是 `python scripts/quality_cohort_admission.py <matrix.json> --required-styles 0 --required-shot-classes 2 --c2-evidence <c2.json>`。没有该门的 `can_adopt=true` 结果，不得更新共享 Spec/Skill 或标记 `ADOPTED`。
+
 ## 6. 推进、过拟合和换方向
 
 ### 6.1 进入下一阶段

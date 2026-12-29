@@ -200,6 +200,14 @@ D 终审交付
 
 失败基线或负例对照可以来自同批实验或既有 exact experiment，不计入 3 个通过样本的数量。至少保留 1 组同一能力标准下的失败基线或负例，不要求每个通过样本都配对失败样本，但不得只保留成功样本。
 
+#### Machine enforcement
+
+`src/ai_video/production/optimization_policy.py` 是 C1/C2 的唯一机器策略 owner。cloud 生成、Gemini 盲审和 Codex/owner 只能写入候选证据，不能绕过 validator 直接采纳。
+
+标准执行入口是 `python scripts/quality_cohort_admission.py <matrix.json> --required-styles 0 --required-shot-classes 2 --c2-evidence <c2.json>`。只有输出中的 `can_adopt=true`、匹配的 `capability_id`、`change_digest`、`policy_version`、`policy_digest` 和当前 `cohort_digest` 同时成立，并且五类 C2 receipt hash 都存在，才可以更新共享 Spec/Skill。缺字段、artifact 或 source/reference/state chain 复用、没有 held-out 样本、rubric 不一致或没有失败基线时，validator 必须 fail closed。
+
+Gemini 继续只看隔离的 exact assembled MP4。它的结果由外部 control plane 绑定 SHA 后再进入 C1/C2 validator，不能把 Gemini 的 PASS 当成能力采纳。
+
 ## 8. 完成定义
 
 `DELIVERED_MEDIA` 需要最终可播放 MP4、canonical manifest、exact SHA、关键 reference/coverage/compile/provider 证据、Unit QC、Shot adoption receipt、Final Assembly、assembled GMI review、1x 带声 human GO/USER_WAIVED 和 final acceptance。
