@@ -53,7 +53,7 @@ MotionEvidence 通常是 Advisory。只有 coverage 明确声明需要运动证�
 
 单镜 Gemini 默认移出主流程，只在疑难诊断时调用。GMI 不得和 video-analysis 重复阻断同一个单元。
 
-逐镜通过后，timeline 直接引用已通过的 `media_sha`。不设单独的 `Shot adoption receipt` 或 `ADOPTED_FOR_COMPOSITION` 生产阶段。
+逐镜通过后，必须由唯一 committer 完成 Shot adoption，封存 source revision 和 `adoption receipt`，进入 `ADOPTED_FOR_COMPOSITION` 后，timeline 才能引用已采用的 `media_sha`。
 
 ### Gate 4 成片检查
 
@@ -66,7 +66,7 @@ MotionEvidence 通常是 Advisory。只有 coverage 明确声明需要运动证�
 
 Rough-cut 可以提前给用户看方向和节奏，但必须标记 `UNVERIFIED_REVIEW_ONLY`，不能称交付。
 
-GMI 工具不可用时可以继续给用户看未验证审看片，记录告警，但不能伪造 GMI PASS，也不能直接称 `DELIVERED`。GMI Hard Gate 只作用于最终自动基线/发布路径，不阻断用户对未验证审看片的方向判断。
+GMI 工具不可用时只能生成 `UNVERIFIED_REVIEW_ONLY` 供用户判断方向，记录告警，但不能伪造 GMI PASS，也不能进入 `USER_ACCEPTED`、`DELIVERED_MEDIA` 或 `ACTIVATED`。`GMI_REVIEWED` 是 Gate 4 到用户终审和交付之间的必需状态。
 
 ### Gate 5 用户终审
 
@@ -91,11 +91,12 @@ B 逐镜生成
   -> MP4 + exact SHA
   -> Gate 3 Unit QC
   -> FAIL 时单变量修复，同方向两败换路
+  -> Shot adoption receipt / ADOPTED_FOR_COMPOSITION
 
 C 连片
-  timeline 引用 Unit QC 通过的 media_sha
+  timeline 引用 ADOPTED_FOR_COMPOSITION 的 media_sha
   -> HyperFrames Final Assembly
-  -> Assemble QC + assembled GMI advisory/hard final check
+  -> Assemble QC + assembled GMI review
   -> Gate 4
 
 D 终审交付
@@ -118,7 +119,7 @@ D 终审交付
 | video-analysis、state、audio 多次重复读片 | 合并 | 一次绑定 SHA 的 Unit QC |
 | MotionEvidence 硬门 | 降 Advisory | 只有 coverage 明确要求运动证明时才阻断 |
 | 单镜 Gemini | 删除默认调用 | 只用于疑难诊断，不阻断常规出片 |
-| Shot adoption receipt / adopted 阶段 | 删除 | timeline 直接引用 Unit QC 通过的 media SHA |
+| Shot adoption receipt / adopted 阶段 | 保留 Hard | 由唯一 committer 封存 source revision 和 adoption receipt，只有 `ADOPTED_FOR_COMPOSITION` 才能进入组装 |
 | P5 三样本 cohort | 移出主线 | 只约束共享能力采纳，不阻塞单片交付 |
 | P7 系统优化 / 回归测试 | 移出主线 | 只有修改共享代码、Skill 或 Gate 时走 PR/CI |
 | Queue、claim token、lease、CAS | 移出当前出片主线 | 只有真实批量并发出现后再建设 |
@@ -132,11 +133,11 @@ D 终审交付
 
 ### B 逐镜生成
 
-进入条件是 Gate 1 通过和 fresh submit_intent。退出条件是所需单元全部通过 Gate 3，或有明确失败片和下一条 bounded repair。
+进入条件是 Gate 1 通过和 fresh submit_intent。退出条件是所需单元全部通过 Gate 3 并完成 Shot adoption，或有明确失败片和下一条 bounded repair。
 
 ### C 连片
 
-进入条件是所有依赖单元通过 Gate 3。退出条件是 Final Assembly、Assemble QC 和 Gate 4 完成，或明确的 assembly blocker。
+进入条件是所有依赖单元均为 `ADOPTED_FOR_COMPOSITION`。退出条件是 Final Assembly、Assemble QC、assembled GMI 和 Gate 4 完成，或明确的 assembly blocker。
 
 ### D 终审交付
 
@@ -145,30 +146,63 @@ D 终审交付
 ## 6. 失败与换路
 
 - FAIL 和 NOT_EVALUATED 分开。FAIL 优先，不用缺证掩盖已证实失败。
-- Evidence 缺口先补证，不重生成。
-- 同一 state chain 两次独立 FAIL 后换单元、换镜头结构或 deterministic fallback。
+- Evidence 缺口先补证，不重生成。stale、跨 SHA、手写或无法重开的 receipt 记为 `INVALID_PROVENANCE`。
+- 一次同时改变多个变量导致无法归因时记为 `CONFOUNDED`，不把结果写成单变量结论。
+- 同一 state chain 连续两次独立有界修复仍未改变失败模式，连续两轮 `NO_NEW_ARTIFACT`，或两次修复出现失败模式震荡或退化时记为 `NON_CONVERGED`，换单元、换镜头结构或 deterministic fallback。
 - 修复成本超过新 5–8 秒单元的完整验证成本时换方向。
 - 新方向保留旧片和失败 receipt，标记 `diagnostic_only`，重新从 A 开始。
-- 旧 SHA、旧 permit、跨媒体 receipt、UNKNOWN 结果不能迁移。
+- 旧 SHA、旧 permit、跨媒体 receipt、UNKNOWN 结果不能迁移。它们不能作为新结论的证据。
 
-## 7. 如何判断过拟合
+## 7. 过拟合、证据无效、归因不足和未收敛
 
-以下任一项成立，只能标记 `LOCAL_ONLY`：
+四类状态都可以阻断晋级，但原因必须分别记录。`LOCAL_ONLY` 是范围标签，表示结论不能外推到独立样本。使用以下 reason code 记录具体原因：
 
-- 多个样本共用同一 source bytes、母参考、状态链或旧 receipt。
-- 一次尝试同时改多个变量，无法归因。
-- 只有一个候选通过，缺少独立 exact MP4。
-- 依赖 stale、跨 SHA、手写或无法重开的 receipt。
-- 用运动量化替代连续性、承重、状态闭合或声画语义。
-- 用 montage/rough-cut 证明单镜连续。
-- 没有新 MP4，只增加 Agent、审计、queue 或代码。
-- 同一失败链超过两次修复仍未改变失败模式。
+- `SHARED_INPUT`：多个样本共用同一 source bytes、母参考或状态链，不能证明独立复现。
+- `N=1`：只有一个候选或一个 exact MP4 通过，结论只限于该 artifact。
+- `CONFOUNDED`：一次尝试同时改变多个变量，无法归因。
+- `INVALID_PROVENANCE`：依赖 stale、跨 SHA、手写或无法重开的 receipt。
+- `PROXY_METRIC`：用运动量化、montage 或 rough-cut 代替连续性、承重、状态闭合或声画语义。
+- `NO_NEW_ARTIFACT`：没有新 MP4 或 required receipt，只增加 Agent、审计、queue、代码或模板。
+- `NON_CONVERGED`：同一失败链连续两次独立有界修复仍未改变失败模式，连续两轮 `NO_NEW_ARTIFACT`，或两次修复出现失败模式震荡或退化（例如 A→B→A）。
 
-能力采纳另走 C1/C2：至少 2–3 个不同镜头或场景复现，用户/owner 确认后才更新共享 Spec/Skill。能力支线不能阻塞单片交付。
+#### Reason-code mapping
+
+| reason code | 类别 | verdict / scope | next_route |
+| --- | --- | --- | --- |
+| `OVERFIT` | 过拟合 | `verdict=FAIL, scope=LOCAL_ONLY` | 换独立 `shot class`，禁止 C1/C2 晋级 |
+| `SHARED_INPUT` | 归因不足 | `verdict=PASS 或 FAIL, scope=LOCAL_ONLY` | 补独立 source/reference/state chain |
+| `N=1` | 归因不足 | `verdict=PASS 或 FAIL, scope=LOCAL_ONLY` | 补独立 artifact |
+| `CONFOUNDED` | 归因不足 | `verdict=PASS 或 FAIL, scope=LOCAL_ONLY` | 有界重测，固定 controls |
+| `INVALID_PROVENANCE` | 证据无效 | `verdict=NOT_EVALUATED` | `evidence_repair` |
+| `PROXY_METRIC` | 归因不足 | `verdict=PASS 或 FAIL, scope=LOCAL_ONLY` | 补 full Unit QC 或人工全片证据 |
+| `NO_NEW_ARTIFACT` | 未收敛 | `verdict=NOT_EVALUATED` | `STOP`，重新规划真实媒体动作 |
+| `NON_CONVERGED` | 未收敛 | `verdict=FAIL` | 换单元、确定性编排或重新进入 S0 |
+
+`LOCAL_ONLY` 是独立的 scope 字段，不替代 `PASS`、`FAIL` 或 `NOT_EVALUATED` verdict。一个 exact artifact 可以是 `verdict=PASS, scope=LOCAL_ONLY`，但不得据此晋级 C1/C2。
+
+### 7.1 过拟合
+
+只有在已见样本成功的规则、参数或工作流换到独立、未见的镜头或状态链后失效，并且失败可以归因于依赖了已见样本的特殊特征时，才称为真正的过拟合，reason code 使用 `OVERFIT`，verdict 为 `FAIL`，scope 为 `LOCAL_ONLY`。其他 reason code 先阻断外推或推进，不能单独证明已发生过拟合。
+
+### 7.2 证据无效
+
+证据无法绑定当前 exact artifact、当前输入 hash 或可重开的状态时，记为 `INVALID_PROVENANCE`。先走 evidence repair，不生成新片，也不把技术 PASS、queue completed 或 Agent 报告当成质量结论。
+
+### 7.3 归因不足
+
+样本共用输入、一次改变多个变量、只有一个候选通过，或只使用代理指标时，分别记为 `SHARED_INPUT`、`CONFOUNDED`、`N=1` 或 `PROXY_METRIC`。结果可以作为诊断记录，不能升级为策略或能力结论。
+
+### 7.4 未收敛
+
+没有新 MP4 或新 required receipt 时记为 `NO_NEW_ARTIFACT`。同一失败链连续两次独立有界修复仍未改变失败模式，连续两轮 `NO_NEW_ARTIFACT`，或两次修复出现失败模式震荡或退化（例如 A→B→A）时记为 `NON_CONVERGED`，停止当前修复链并按第 6 节换路。
+
+能力采纳另走 C1/C2。必须有至少 3 个独立 artifact SHA 通过同一能力 rubric，覆盖至少 2 类 `shot class`，其中至少 1 个通过 artifact 来自未参与参数或 prompt 选择的 held-out `shot class` 或状态链。每个 artifact 使用独立 source/reference/state chain，并保留同一能力标准下的失败基线或负例对照。回归测试通过、Spec/Skill 更新、独立 review、用户 exact confirmation 和 owner 验证全部完成后，才可更新共享 Spec/Skill 并标记 `ADOPTED`。能力支线不能阻塞单片交付。
+
+失败基线或负例对照可以来自同批实验或既有 exact experiment，不计入 3 个通过样本的数量。至少保留 1 组同一能力标准下的失败基线或负例，不要求每个通过样本都配对失败样本，但不得只保留成功样本。
 
 ## 8. 完成定义
 
-`DELIVERED_MEDIA` 需要最终可播放 MP4、canonical manifest、exact SHA、关键 reference/coverage/compile/provider 证据、Unit QC、Final Assembly、assembled review（可用时）、1x 带声 human GO/USER_WAIVED 和 final acceptance。
+`DELIVERED_MEDIA` 需要最终可播放 MP4、canonical manifest、exact SHA、关键 reference/coverage/compile/provider 证据、Unit QC、Shot adoption receipt、Final Assembly、assembled GMI review、1x 带声 human GO/USER_WAIVED 和 final acceptance。
 
 `ACTIVATED` 是额外的发布/入库状态，不是创作主线完成的前提。
 
@@ -196,8 +230,8 @@ D 终审交付
 | --- | --- | --- | --- | --- |
 | `A_PREP` | 建立 UnitBrief、资产、coverage、typed refs、compiled request、preview approval | job_spec、approval hash、compiled hash | 缺项回资产/Director/Reference；齐全进 `B_GENERATE` | `APPROVED` |
 | `B_GENERATE` | fresh preflight、submit 一次、fetch exact MP4 | submit/fetch receipt、media SHA | UNKNOWN recovery；known-no-effect 留档；成功进 `C_UNIT_QC` | `GENERATED` |
-| `C_UNIT_QC` | 运行绑定 SHA 的 Unit QC，必要时 bounded repair | unit QC、state/audio receipt、motion advisory | evidence repair；同链两败换方向 | `UNIT_PASS` |
-| `D_ASSEMBLE` | 引用 UNIT_PASS media SHA，Final Assembly、Assemble QC、GMI、1x 人审 | final SHA、assembly/GMI/human receipt | FAIL 回组装/修复；GO 进 `E_DELIVER` | `USER_ACCEPTED` |
+| `C_UNIT_QC` | 运行绑定 SHA 的 Unit QC，必要时 bounded repair | unit QC、state/audio receipt、motion advisory | evidence repair；同链两败换方向；通过后由唯一 committer 完成 adoption | `UNIT_REVIEWED` → `ADOPTED_FOR_COMPOSITION` |
+| `D_ASSEMBLE` | 引用 ADOPTED_FOR_COMPOSITION media SHA，Final Assembly、Assemble QC、assembled GMI、1x 人审 | final SHA、assembly/GMI/human receipt | FAIL 回组装/修复；GO 进 `E_DELIVER` | `USER_ACCEPTED` |
 | `E_DELIVER` | 写 canonical manifest、closeout；发布需求另走 P2 activation | final manifest、acceptance receipt | closeout 或 publish | `DELIVERED_MEDIA` / `ACTIVATED` |
 
 Plan 不得创建 Spec 未定义的状态、Gate 或完成词。遇到 Spec 与 Plan 不一致，停止推进，先更新 Spec，再更新 Plan。

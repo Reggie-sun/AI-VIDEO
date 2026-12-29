@@ -132,10 +132,12 @@ GMI 工具不可用时，可以生成 `UNVERIFIED_REVIEW_ONLY` 供用户判断�
 
 能力支线不阻塞交付主线。
 
-- C1 独立复现：至少 3 个 distinct artifact SHA、独立 source/reference/state chain，同一能力标准。
-- C2 能力采纳：回归测试、Spec/Skill 更新、review 完成，用户 exact confirmation 和 owner 验证后才可 `ADOPTED`。
+- C1 独立复现：至少 3 个独立 artifact SHA 通过同一能力 rubric，覆盖至少 2 类 `shot class`，其中至少 1 个通过 artifact 来自未参与参数或 prompt 选择的 held-out `shot class` 或状态链。每个 artifact 必须有独立 source/reference/state chain，并保留同一能力标准下的失败基线或负例对照。
+- C2 能力采纳：C1 完成后，回归测试、Spec/Skill 更新、独立 review、用户 exact confirmation 和 owner 验证全部完成，才可 `ADOPTED`。
 
-单个样本成功只标 `LOCAL_ONLY`。
+失败基线或负例对照可以来自同批实验或既有 exact experiment，不计入 3 个通过样本的数量。至少保留 1 组同一能力标准下的失败基线或负例，不要求每个通过样本都配对失败样本，但不得只保留成功样本。
+
+单个样本成功只代表该 exact artifact SHA，标记为 `LOCAL_ONLY`，不能据此采纳共享能力。
 
 ## 6. 推进、过拟合和换方向
 
@@ -143,13 +145,42 @@ GMI 工具不可用时，可以生成 `UNVERIFIED_REVIEW_ONLY` 供用户判断�
 
 同时满足：required receipts 全部存在，绑定同一 exact artifact 或阶段输入 hash，没有未关闭的 FAIL/NOT_EVALUATED/UNKNOWN/stale，且 `next_action` 指向下一条真实媒体动作。测试通过、queue completed、工程模块完成和 Agent 报告 ready 不能单独触发阶段转换。
 
-### 6.2 过拟合
+### Reason-code mapping
 
-任一项成立标记 `LOCAL_ONLY`：共用同一 source bytes/母参考/状态链/旧 receipt；一次尝试同时改多变量无法归因；只有一个候选通过；依赖 stale/跨 SHA/手写回执；运动量化替代连续性；montage/rough-cut 证明单镜连续；没有新 MP4只增加 Agent/审计/代码；同一失败链超过两次修复。
+| reason code | 类别 | verdict / scope | next_route |
+| --- | --- | --- | --- |
+| `OVERFIT` | 过拟合 | `verdict=FAIL, scope=LOCAL_ONLY` | 换独立 `shot class`，禁止 C1/C2 晋级 |
+| `SHARED_INPUT` | 归因不足 | `verdict=PASS 或 FAIL, scope=LOCAL_ONLY` | 补独立 source/reference/state chain |
+| `N=1` | 归因不足 | `verdict=PASS 或 FAIL, scope=LOCAL_ONLY` | 补独立 artifact |
+| `CONFOUNDED` | 归因不足 | `verdict=PASS 或 FAIL, scope=LOCAL_ONLY` | 有界重测，固定 controls |
+| `INVALID_PROVENANCE` | 证据无效 | `verdict=NOT_EVALUATED` | `evidence_repair` |
+| `PROXY_METRIC` | 归因不足 | `verdict=PASS 或 FAIL, scope=LOCAL_ONLY` | 补 full Unit QC 或人工全片证据 |
+| `NO_NEW_ARTIFACT` | 未收敛 | `verdict=NOT_EVALUATED` | `STOP`，重新规划真实媒体动作 |
+| `NON_CONVERGED` | 未收敛 | `verdict=FAIL` | 换单元、确定性编排或重新进入 S0 |
 
-### 6.3 换方向
+`LOCAL_ONLY` 是独立的 scope 字段，不替代 `PASS`、`FAIL` 或 `NOT_EVALUATED` verdict。一个 exact artifact 可以是 `verdict=PASS, scope=LOCAL_ONLY`，但不得据此晋级 C1/C2。
 
-同一 state chain 两次独立 FAIL；连续出现同类瞬移/逆向/换物体/身份漂移；修复成本超过新 5–8 秒单元；需要同时改三项以上变量；reference/permit/source identity/故事状态无法重开。旧片标记 `diagnostic_only`，保留证据，重新进入 S0。
+### 6.2 过拟合（OVERFIT）
+
+过拟合指一条策略、参数或能力在已见样本上成功，换到独立且未见的 `shot class` 或状态链后失效，并且失败依赖已见样本的特殊特征。只有看到这种独立样本上的反差，才可称为已证实过拟合，reason code 使用 `OVERFIT`，verdict 为 `FAIL`，scope 为 `LOCAL_ONLY`。
+
+缺少独立样本时不能推出通用能力。共用 source bytes、母参考或状态链时，标记 `LOCAL_ONLY`，reason code 使用 `SHARED_INPUT`。
+
+### 6.3 证据无效（EVIDENCE_INVALID）
+
+stale、跨 SHA、手写或无法重开的 receipt，以及 source identity 不匹配，均属于证据无效。它们不能支持质量结论或阶段推进，使用 `INVALID_PROVENANCE`，状态保持 `NOT_EVALUATED`。
+
+### 6.4 归因不足（ATTRIBUTION_INSUFFICIENT）
+
+一次尝试同时改变多个变量、只有一个候选通过，或用运动量化、montage、rough-cut 证明连续性，均不足以归因或覆盖目标能力。分别使用 `CONFOUNDED`、`N=1` 或 `PROXY_METRIC`。这里的 `N=1` 指只有一个候选或一个 exact MP4 通过，结论只限于该 artifact。exact artifact 仍可按当前 rubric 记录，但策略结论只能标记 `LOCAL_ONLY`，不能更新共享 Spec、Skill 或 Provider profile。
+
+### 6.5 未收敛（NON_CONVERGED）
+
+没有新的 exact MP4 或 required receipt，只增加 Agent、审计、queue 或代码时，标记 `NO_NEW_ARTIFACT`。同一失败链连续两次独立有界修复仍未改变失败模式，连续两轮 `NO_NEW_ARTIFACT`，或两次修复出现失败模式震荡或退化（例如 A→B→A）时，标记 `NON_CONVERGED`。这表示当前修复路径没有收敛，不能继续以同一结构消耗预算或上下文。
+
+### 6.6 换方向
+
+同一 state chain 两次独立 FAIL；`NON_CONVERGED` 已触发；修复成本超过新 5–8 秒单元的完整验证成本；需要同时改三项以上变量；或 reference/permit/source identity/故事状态无法重开时换方向。旧片标记 `diagnostic_only`，保留证据，重新进入 S0。
 
 ## 7. 优化过程中必须做的停止/合并/降级/删除判断
 
@@ -242,8 +273,8 @@ Spec 和 Plan 是同一个状态机的两个视图，不能各自定义一套阶
 | --- | --- | --- | --- | --- | --- |
 | `A_PREP` | DRAFT，目标/Unit/预算明确 | UnitBrief、assets、coverage、typed refs、compiled request、preview approval | job_spec、approval hash、compiled hash | `B_GENERATE` | 回资产/Director/Reference，保持 PREPARED |
 | `B_GENERATE` | APPROVED 且 provider preflight fresh | 提交一个 unit、消费一个 permit、取回 MP4 | submit/fetch receipt、exact MP4 SHA | `C_UNIT_QC` | UNKNOWN recovery；known-no-effect 留档；成功进入 QC |
-| `C_UNIT_QC` | GENERATED 且媒体可重开 | 一次绑定 SHA 的 Unit QC，必要时单变量修复 | unit QC、state/audio receipt、motion advisory | `D_ASSEMBLE` 或回 `B_GENERATE` | evidence repair；同链两败换方向 |
-| `D_ASSEMBLE` | required units 已 UNIT_REVIEWED | timeline/HyperFrames、Assemble QC、assembled GMI、1x 人审 | final SHA、assembly/GMI/human receipt | `E_DELIVER` | assembly repair 或 bounded repair |
+| `C_UNIT_QC` | GENERATED 且媒体可重开 | 一次绑定 SHA 的 Unit QC，必要时单变量修复，随后由唯一 committer 完成 Shot adoption | unit QC、state/audio receipt、motion advisory、source revision/adoption receipt | `ADOPTED_FOR_COMPOSITION` 或回 `B_GENERATE` | evidence repair；同链两败换方向 |
+| `D_ASSEMBLE` | 所有依赖单元已 `ADOPTED_FOR_COMPOSITION` | timeline/HyperFrames、Assemble QC、assembled GMI、1x 人审 | final SHA、assembly/GMI/human receipt | `E_DELIVER` | assembly repair 或 bounded repair |
 | `E_DELIVER` | USER_ACCEPTED 或允许的 USER_WAIVED | canonical manifest、closeout；需要发布时再 activation | `DELIVERED_MEDIA` 或 P2 `ACTIVATED` | closeout / publish | canonical recovery |
 
 每次 Plan 更新必须写 `stage_id`、`current_gate`、`current_unit`、`current_artifact_sha`、`required_receipts`、`next_action`、`next_route`、`stop_reason`。
