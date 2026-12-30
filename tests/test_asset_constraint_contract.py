@@ -194,11 +194,16 @@ def test_empty_atoms_and_prompt_fail_closed() -> None:
     assert report["decision"] == "blocked"
     assert "NO_AUTHORED_CONSTRAINTS" in report["reasons"]
     assert "EMPTY_NATIVE_PROMPT" in report["reasons"]
-    require_submit_allowed({"decision": "pass", "can_submit": True})
+    try:
+        require_submit_allowed({"decision": "pass", "can_submit": True})
+    except AssetConstraintBlocked as exc:
+        assert "REPORT_SCHEMA_INVALID" in str(exc)
+    else:  # pragma: no cover - forged report must never authorize submit
+        raise AssertionError("forged report was accepted")
     try:
         require_submit_allowed(report)
     except AssetConstraintBlocked as exc:
-        assert "NO_AUTHORED_CONSTRAINTS" in str(exc)
+        assert "REPORT_SCHEMA_INVALID" in str(exc)
     else:  # pragma: no cover - explicit fail-closed assertion
         raise AssertionError("blocked report was accepted")
 
@@ -266,3 +271,163 @@ def test_missing_package_hash_and_invalid_cli_input_are_blocked(tmp_path) -> Non
     ])
     assert rc == 2
     assert json.loads(output.read_text())["blockers"] == ["INPUT_INVALID:FileNotFoundError"]
+
+
+def test_short_constraint_requires_a_compiled_line_boundary() -> None:
+    atom = collect_constraints(_draft(), unit_id="A2")[0]
+    report = audit_selected_compile(
+        draft=_draft(),
+        selected_compile={
+            "status": "READY_FOR_PREVIEW",
+            "compile_freshness": "CURRENT",
+            "reference_package_hash": "a" * 64,
+            "request_projection": {
+                "native_prompt": "11s",
+                "reference_order": [{"asset_id": "scene-a", "asset_sha256": "c" * 64}],
+            },
+        },
+        atoms=(atom,),
+        asset_manifest={"assets": [{"asset_id": "scene-a", "sha256": "c" * 64}]},
+        typed_package={"package_hash": "a" * 64},
+    )
+    assert report["decision"] == "blocked"
+    assert "MISSING_FROM_REQUEST" in report["reasons"]
+
+
+def test_malformed_projection_and_manifest_are_structured_blockers() -> None:
+    atom = collect_constraints(_draft(), unit_id="A2")[0]
+    report = audit_selected_compile(
+        draft=_draft(),
+        selected_compile={
+            "status": "READY_FOR_PREVIEW",
+            "compile_freshness": "CURRENT",
+            "reference_package_hash": "a" * 64,
+            "request_projection": "oops",
+            "asset_layer_compile": "oops",
+        },
+        atoms=(atom,),
+        asset_manifest={"assets": "oops"},
+        typed_package={"package_hash": "a" * 64},
+    )
+    assert "REQUEST_PROJECTION_INVALID" in report["reasons"]
+    assert "ASSET_MANIFEST_SHAPE_INVALID" in report["reasons"]
+    assert report["decision"] == "blocked"
+
+
+def test_direct_api_derives_required_reference_assets_from_draft() -> None:
+    draft = _draft()
+    atom = collect_constraints(draft, unit_id="A2")[0]
+    report = audit_selected_compile(
+        draft=draft,
+        selected_compile={
+            "status": "READY_FOR_PREVIEW",
+            "compile_freshness": "CURRENT",
+            "reference_package_hash": "a" * 64,
+            "request_projection": {"native_prompt": atom.text, "reference_order": []},
+        },
+        atoms=(atom,),
+        asset_manifest={"assets": [{"asset_id": "scene-a", "sha256": "c" * 64}]},
+        typed_package={"package_hash": "a" * 64},
+    )
+    assert "REFERENCE_BINDING_MISSING" in report["reasons"]
+
+
+def test_event_marker_must_match_on_the_same_compiled_line() -> None:
+    atoms = collect_constraints(_draft(), unit_id="A2", preflight=_preflight())
+    marked = next(atom for atom in atoms if atom.markers)
+    base = {
+        "status": "READY_FOR_PREVIEW",
+        "compile_freshness": "CURRENT",
+        "reference_package_hash": "a" * 64,
+        "request_projection": {
+            "reference_order": [{"asset_id": "scene-a", "asset_sha256": "c" * 64}],
+        },
+    }
+    missing = dict(base, request_projection=dict(base["request_projection"], native_prompt=marked.text))
+    missing_report = audit_selected_compile(
+        draft=_draft(), selected_compile=missing, atoms=(marked,),
+        asset_manifest={"assets": [{"asset_id": "scene-a", "sha256": "c" * 64}]},
+        typed_package={"package_hash": "a" * 64},
+    )
+    assert "MISSING_FROM_REQUEST" in missing_report["reasons"]
+    wrong = dict(base, request_projection=dict(base["request_projection"], native_prompt=f"- {marked.text} [failure@99s]"))
+    wrong_report = audit_selected_compile(
+        draft=_draft(), selected_compile=wrong, atoms=(marked,),
+        asset_manifest={"assets": [{"asset_id": "scene-a", "sha256": "c" * 64}]},
+        typed_package={"package_hash": "a" * 64},
+    )
+    assert "MISSING_FROM_REQUEST" in wrong_report["reasons"]
+
+
+def test_submit_guard_rejects_empty_coverage_and_malformed_blockers() -> None:
+    base = {
+        "schema_version": "asset-constraint-audit/1",
+        "source_hashes": {
+            key: "a" * 64
+            for key in ("director_draft", "director_preflight", "typed_reference_package", "selected_compile", "asset_manifest")
+        },
+        "selected_compile_audit": {"decision": "pass", "can_submit": True},
+        "constraint_coverage": [],
+        "decision": "pass",
+        "can_submit": True,
+    }
+    try:
+        require_submit_allowed(base)
+    except AssetConstraintBlocked as exc:
+        assert "REPORT_CONSTRAINT_COVERAGE_INVALID" in str(exc)
+    else:  # pragma: no cover - empty coverage must not authorize a submit
+        raise AssertionError("empty coverage was accepted")
+    malformed = dict(base, decision="blocked", can_submit=False, constraint_coverage=[{"status": "EXPRESSED"}], blockers=123)
+    try:
+        require_submit_allowed(malformed)
+    except AssetConstraintBlocked as exc:
+        assert "REPORT_BLOCKERS_INVALID" in str(exc)
+    else:  # pragma: no cover - malformed blockers must be structured
+        raise AssertionError("malformed blockers were accepted")
+
+
+def test_audit_package_rejects_malformed_asset_roles_and_maps_artifact_paths() -> None:
+    draft = _draft()
+    draft["rows"][0]["shot"]["required_asset_roles"][0]["asset_ids"] = "scene-a"
+    report = audit_package(
+        draft=draft,
+        preflight=_preflight(),
+        typed_package={"package_hash": "a" * 64},
+        selected_compile={
+            "status": "READY_FOR_PREVIEW",
+            "compile_freshness": "CURRENT",
+            "reference_package_hash": "a" * 64,
+            "request_projection": {
+                "native_prompt": "summary",
+                "reference_order": [{"asset_id": "scene-a", "asset_sha256": "c" * 64}],
+            },
+        },
+        asset_manifest={
+            "assets": [{"asset_id": "scene-a", "artifact_path": "scene-a", "sha256": "c" * 64}]
+        },
+        unit_id="A2",
+    )
+    assert report["decision"] == "blocked"
+    assert "REQUIRED_ASSET_IDS_INVALID" in report["blockers"]
+
+    valid = _draft()
+    valid["rows"][0]["shot"]["required_asset_roles"][0]["asset_ids"] = ["references/scene-a.png"]
+    valid_report = audit_selected_compile(
+        draft=valid,
+        selected_compile={
+            "status": "READY_FOR_PREVIEW",
+            "compile_freshness": "CURRENT",
+            "reference_package_hash": "a" * 64,
+            "request_projection": {
+                "native_prompt": collect_constraints(valid, unit_id="A2")[0].text,
+                "reference_order": [{"asset_id": "scene-a", "asset_sha256": "c" * 64}],
+            },
+        },
+        atoms=(collect_constraints(valid, unit_id="A2")[0],),
+        asset_manifest={
+            "assets": [{"asset_id": "scene-a", "artifact_path": "references/scene-a.png", "sha256": "c" * 64}]
+        },
+        typed_package={"package_hash": "a" * 64},
+        unit_id="A2",
+    )
+    assert "REFERENCE_BINDING_MISSING" not in valid_report["reasons"]

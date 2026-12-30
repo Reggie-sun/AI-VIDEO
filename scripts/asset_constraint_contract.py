@@ -32,6 +32,13 @@ _STALE_TOKENS = (
 )
 _PLACEHOLDERS = {"", "none", "null", "unknown", "not_evaluated", "pending"}
 _FRESH_STATE_TOKENS = {"current", "fresh", "compiled", "ready_for_preview", "ready"}
+_AUDIT_SOURCE_KEYS = (
+    "director_draft",
+    "director_preflight",
+    "typed_reference_package",
+    "selected_compile",
+    "asset_manifest",
+)
 
 
 def canonical_json(value: Any) -> bytes:
@@ -57,6 +64,49 @@ def _norm(value: str) -> str:
 
 def _valid_sha256(value: Any) -> bool:
     return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+
+
+def _mapping(value: Any) -> Mapping[str, Any] | None:
+    return value if isinstance(value, Mapping) else None
+
+
+def _prompt_line_matches(prompt: str, text: str) -> bool:
+    """Require an authored atom to occupy a compiled prompt line.
+
+    Substring matching lets a short value such as ``1s`` pass because it occurs
+    inside ``11s``.  The compiler emits one bullet per atom, so line matching
+    gives us an explicit, deterministic boundary while still accepting event
+    marker suffixes such as ``[failure@11s]``.
+    """
+
+    return _prompt_line_for_atom(prompt, text) is not None
+
+
+def _prompt_line_for_atom(prompt: str, text: str) -> str | None:
+    matches = _prompt_lines_for_atom(prompt, text)
+    return matches[0] if matches else None
+
+
+def _prompt_lines_for_atom(prompt: str, text: str) -> list[str]:
+    expected = _norm(text)
+    if not expected:
+        return []
+    matches: list[str] = []
+    for raw_line in prompt.splitlines():
+        authored_line = raw_line.strip()
+        if authored_line.startswith("-"):
+            authored_line = authored_line[1:].strip()
+        text_line = re.sub(r"\s*\[[^\]]*\]\s*$", "", authored_line).strip()
+        if _norm(authored_line) == expected or _norm(text_line) == expected:
+            matches.append(authored_line)
+    return matches
+
+
+def _prompt_markers(line: str) -> set[str]:
+    match = re.search(r"\[([^\]]*)\]\s*$", line)
+    if not match:
+        return set()
+    return {_norm(item) for item in match.group(1).split(",") if _norm(item)}
 
 
 @dataclass(frozen=True)
@@ -212,7 +262,10 @@ def collect_constraints(
             text=role.get("role"),
             category="reference_duty",
         )
-        for asset_index, asset_id in enumerate(role.get("asset_ids", ()) or ()):
+        asset_ids = role.get("asset_ids")
+        if not isinstance(asset_ids, (list, tuple)):
+            asset_ids = ()
+        for asset_index, asset_id in enumerate(asset_ids):
             _add(
                 atoms,
                 seen,
@@ -369,14 +422,14 @@ def compile_constraint_prompt(
         f"[Asset layer contract · unit {unit_id}]",
         "以下约束来自已声明的导演与资产输入，必须完整保留。不得用概述替代时间、状态、表演、镜头、对白或声音要求。",
     ]
-    emitted: set[str] = set()
+    emitted: set[tuple[str, tuple[str, ...]]] = set()
     for category in ("authored_intent", "state", "event", "performance", "camera", "axis", "space", "action", "timing", "dialogue_timeline", "dialogue", "audio", "continuity", "reference_duty", "coverage", "identity", "scene", "motion"):
         group = [atom for atom in atoms if atom.category == category]
         if not group:
             continue
         lines.append(f"{category} constraints:")
         for atom in group:
-            key = _norm(atom.text)
+            key = (_norm(atom.text), atom.markers)
             if key in emitted:
                 continue
             emitted.add(key)
@@ -400,11 +453,68 @@ def compile_constraint_prompt(
 def _asset_sha_by_id(asset_manifest: Mapping[str, Any] | None) -> dict[str, str]:
     if not isinstance(asset_manifest, Mapping):
         return {}
+    assets = asset_manifest.get("assets")
+    if not isinstance(assets, list):
+        return {}
     result: dict[str, str] = {}
-    for item in asset_manifest.get("assets", ()) or ():
+    for item in assets:
         if isinstance(item, Mapping) and isinstance(item.get("asset_id"), str) and isinstance(item.get("sha256"), str):
             result[item["asset_id"]] = item["sha256"]
     return result
+
+
+def _derive_expected_asset_ids(
+    draft: Mapping[str, Any],
+    *,
+    unit_id: str | None,
+    asset_manifest: Mapping[str, Any] | None,
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Resolve required asset roles once for every audit entry point."""
+
+    rows = draft.get("rows") if isinstance(draft, Mapping) else None
+    if not isinstance(rows, list):
+        return (), ("REQUIRED_ASSET_ROLES_INVALID",) if rows is not None else ()
+    row: Mapping[str, Any] | None = None
+    if unit_id:
+        try:
+            row = _row_for_unit(draft, unit_id)
+        except ValueError:
+            return (), ("REQUIRED_ASSET_ROLES_INVALID",)
+    elif len(rows) == 1 and isinstance(rows[0], Mapping):
+        row = rows[0]
+    if row is None:
+        return (), ("REQUIRED_ASSET_ROLES_INVALID",) if rows else ()
+    shot = row.get("shot") if isinstance(row.get("shot"), Mapping) else {}
+    roles = shot.get("required_asset_roles")
+    if roles is None:
+        return (), ()
+    if not isinstance(roles, list):
+        return (), ("REQUIRED_ASSET_ROLES_INVALID",)
+    raw_ids: list[str] = []
+    errors: list[str] = []
+    for role in roles:
+        if not isinstance(role, Mapping):
+            errors.append("REQUIRED_ASSET_IDS_INVALID")
+            continue
+        asset_ids = role.get("asset_ids")
+        if not isinstance(asset_ids, (list, tuple)):
+            errors.append("REQUIRED_ASSET_IDS_INVALID")
+            continue
+        for asset_id in asset_ids:
+            if not isinstance(asset_id, str) or not _clean(asset_id):
+                errors.append("REQUIRED_ASSET_IDS_INVALID")
+            else:
+                raw_ids.append(asset_id)
+    manifest_assets = asset_manifest.get("assets") if isinstance(asset_manifest, Mapping) else None
+    path_to_id = {
+        asset.get("artifact_path"): asset.get("asset_id")
+        for asset in manifest_assets or ()
+        if isinstance(asset, Mapping)
+        and isinstance(asset.get("artifact_path"), str)
+        and isinstance(asset.get("asset_id"), str)
+    } if isinstance(manifest_assets, list) else {}
+    resolved = tuple(dict.fromkeys(path_to_id.get(item, item) for item in raw_ids))
+    return resolved, tuple(dict.fromkeys(errors))
 
 
 def audit_selected_compile(
@@ -414,19 +524,29 @@ def audit_selected_compile(
     atoms: Iterable[ConstraintAtom],
     asset_manifest: Mapping[str, Any] | None = None,
     typed_package: Mapping[str, Any] | None = None,
-    expected_asset_ids: Iterable[str] = (),
+    expected_asset_ids: Iterable[str] | None = None,
+    unit_id: str | None = None,
 ) -> dict[str, Any]:
     """Audit an existing selected request against source atoms and exact bytes."""
 
     atoms = tuple(atoms)
-    prompt = ((selected_compile.get("request_projection") or {}).get("native_prompt") or "")
-    normalized_prompt = _norm(prompt)
+    selected = _mapping(selected_compile) or {}
+    reasons: list[str] = []
+    request_projection = _mapping(selected.get("request_projection"))
+    if request_projection is None:
+        reasons.append("REQUEST_PROJECTION_INVALID")
+    prompt = (request_projection or {}).get("native_prompt") or ""
+    if not isinstance(prompt, str):
+        reasons.append("NATIVE_PROMPT_INVALID")
+        prompt = ""
     coverage = []
     missing = []
     for atom in atoms:
-        expressed = _norm(atom.text) in normalized_prompt
-        if not expressed and atom.markers:
-            expressed = all(_norm(marker) in normalized_prompt for marker in atom.markers)
+        matched_lines = _prompt_lines_for_atom(prompt, atom.text)
+        expressed = bool(matched_lines)
+        if expressed and atom.markers:
+            required_markers = {_norm(marker) for marker in atom.markers}
+            expressed = any(required_markers.issubset(_prompt_markers(line)) for line in matched_lines)
         row = {
             "constraint_id": atom.constraint_id,
             "source_path": atom.source_path,
@@ -440,14 +560,13 @@ def audit_selected_compile(
         if atom.required and not expressed:
             missing.append(atom.constraint_id)
 
-    reasons: list[str] = []
     stale_values: list[str] = []
     for path, value in (
-        ("status", selected_compile.get("status")),
-        ("compile_freshness", selected_compile.get("compile_freshness")),
-        ("asset_layer_compile.status", (selected_compile.get("asset_layer_compile") or {}).get("status")),
-        ("asset_layer_compile.compile_freshness", (selected_compile.get("asset_layer_compile") or {}).get("compile_freshness")),
-        ("dialogue_timeline_status", selected_compile.get("dialogue_timeline_status")),
+        ("status", selected.get("status")),
+        ("compile_freshness", selected.get("compile_freshness")),
+        ("asset_layer_compile.status", (_mapping(selected.get("asset_layer_compile")) or {}).get("status")),
+        ("asset_layer_compile.compile_freshness", (_mapping(selected.get("asset_layer_compile")) or {}).get("compile_freshness")),
+        ("dialogue_timeline_status", selected.get("dialogue_timeline_status")),
     ):
         value_text = _clean(value)
         if value_text and any(token in value_text.casefold() for token in _STALE_TOKENS):
@@ -459,10 +578,10 @@ def audit_selected_compile(
     if not _clean(prompt):
         reasons.append("EMPTY_NATIVE_PROMPT")
     state_values = [
-        selected_compile.get("status"),
-        selected_compile.get("compile_freshness"),
-        (selected_compile.get("asset_layer_compile") or {}).get("status"),
-        (selected_compile.get("asset_layer_compile") or {}).get("compile_freshness"),
+        selected.get("status"),
+        selected.get("compile_freshness"),
+        (_mapping(selected.get("asset_layer_compile")) or {}).get("status"),
+        (_mapping(selected.get("asset_layer_compile")) or {}).get("compile_freshness"),
     ]
     present_states = [_clean(value) for value in state_values if _clean(value)]
     if not present_states:
@@ -477,16 +596,20 @@ def audit_selected_compile(
         reasons.append("MISSING_FROM_REQUEST")
 
     expected_sha = _asset_sha_by_id(asset_manifest)
+    if asset_manifest is not None and (
+        not isinstance(asset_manifest, Mapping)
+        or not isinstance(asset_manifest.get("assets"), list)
+    ):
+        reasons.append("ASSET_MANIFEST_SHAPE_INVALID")
     manifest_sha_invalid = [
         item.get("asset_id")
-        for item in (asset_manifest.get("assets", ()) if isinstance(asset_manifest, Mapping) else ())
+        for item in (asset_manifest.get("assets", ()) if isinstance(asset_manifest, Mapping) and isinstance(asset_manifest.get("assets"), list) else ())
         if isinstance(item, Mapping) and isinstance(item.get("asset_id"), str)
         and not _valid_sha256(item.get("sha256"))
     ]
     if manifest_sha_invalid:
         reasons.append("ASSET_MANIFEST_SHA_INVALID")
-    request_projection = selected_compile.get("request_projection")
-    refs = request_projection.get("reference_order") if isinstance(request_projection, Mapping) else None
+    refs = request_projection.get("reference_order") if request_projection is not None else None
     if not isinstance(refs, list):
         refs = []
         reasons.append("REFERENCE_ORDER_INVALID")
@@ -507,13 +630,21 @@ def audit_selected_compile(
     selected_asset_ids = {
         ref.get("asset_id") for ref in refs if isinstance(ref, Mapping) and isinstance(ref.get("asset_id"), str)
     }
+    derived_asset_ids, asset_shape_errors = _derive_expected_asset_ids(
+        draft, unit_id=unit_id, asset_manifest=asset_manifest
+    )
+    reasons.extend(asset_shape_errors)
+    if expected_asset_ids is None:
+        expected_asset_ids = derived_asset_ids
     expected_asset_ids = {item for item in expected_asset_ids if isinstance(item, str)}
+    if not expected_asset_ids and atoms:
+        reasons.append("REFERENCE_EXPECTATIONS_MISSING")
     missing_assets = sorted(expected_asset_ids - selected_asset_ids)
     if missing_assets:
         reasons.append("REFERENCE_BINDING_MISSING")
 
     package_hash = typed_package.get("package_hash") if isinstance(typed_package, Mapping) else None
-    selected_hash = selected_compile.get("reference_package_hash")
+    selected_hash = selected.get("reference_package_hash")
     if not _valid_sha256(package_hash) or not _valid_sha256(selected_hash):
         reasons.append("REFERENCE_PACKAGE_HASH_MISSING_OR_INVALID")
     elif package_hash != selected_hash:
@@ -541,8 +672,42 @@ class AssetConstraintBlocked(ValueError):
 def require_submit_allowed(report: Mapping[str, Any]) -> None:
     """Fail closed for callers that are about to submit a provider request."""
 
-    if report.get("can_submit") is not True or report.get("decision") != "pass":
-        blockers = report.get("blockers") or report.get("reasons") or ("UNKNOWN",)
+    blockers: list[str] = []
+    if not isinstance(report, Mapping):
+        blockers.append("REPORT_INVALID")
+    elif report.get("schema_version") != "asset-constraint-audit/1":
+        blockers.append("REPORT_SCHEMA_INVALID")
+    else:
+        source_hashes = report.get("source_hashes")
+        if not isinstance(source_hashes, Mapping) or any(
+            not _valid_sha256(source_hashes.get(key)) for key in _AUDIT_SOURCE_KEYS
+        ):
+            blockers.append("REPORT_SOURCE_HASHES_INVALID")
+        selected_audit = report.get("selected_compile_audit")
+        if not isinstance(selected_audit, Mapping):
+            blockers.append("REPORT_SELECTED_AUDIT_MISSING")
+        elif selected_audit.get("decision") != "pass" or selected_audit.get("can_submit") is not True:
+            blockers.append("REPORT_SELECTED_AUDIT_BLOCKED")
+        coverage = report.get("constraint_coverage")
+        if not isinstance(coverage, list) or not coverage or any(
+            not isinstance(item, Mapping) or item.get("status") != "EXPRESSED"
+            for item in coverage
+        ):
+            blockers.append("REPORT_CONSTRAINT_COVERAGE_INVALID")
+        report_blockers = report.get("blockers")
+        if report_blockers not in (None, [], ()):
+            if not isinstance(report_blockers, (list, tuple)):
+                blockers.append("REPORT_BLOCKERS_INVALID")
+            elif report_blockers:
+                blockers.append("REPORT_HAS_BLOCKERS")
+        if report.get("can_submit") is not True or report.get("decision") != "pass":
+            raw_blockers = report.get("blockers") or report.get("reasons") or ("UNKNOWN",)
+            if not isinstance(raw_blockers, (list, tuple)):
+                blockers.append("REPORT_BLOCKERS_INVALID")
+            else:
+                blockers.extend(str(item) for item in raw_blockers)
+    if blockers:
+        blockers = list(dict.fromkeys(blockers))
         raise AssetConstraintBlocked("asset constraint gate blocked submission: " + ", ".join(map(str, blockers)))
 
 
@@ -552,7 +717,9 @@ def _expected_asset_ids(draft: Mapping[str, Any], unit_id: str) -> tuple[str, ..
     values: list[str] = []
     for role in shot.get("required_asset_roles", ()) or ():
         if isinstance(role, Mapping):
-            values.extend(item for item in role.get("asset_ids", ()) or () if isinstance(item, str))
+            asset_ids = role.get("asset_ids")
+            if isinstance(asset_ids, (list, tuple)):
+                values.extend(item for item in asset_ids if isinstance(item, str))
     return tuple(dict.fromkeys(values))
 
 
@@ -571,28 +738,20 @@ def audit_package(
         preflight=preflight,
         typed_package=typed_package,
     )
-    expected_asset_ids: set[str] = set()
-    raw_expected_asset_ids = _expected_asset_ids(draft, unit_id)
-    for asset in asset_manifest.get("assets", ()) or ():
-        if not isinstance(asset, Mapping):
-            continue
-        if asset.get("artifact_path") in raw_expected_asset_ids and isinstance(asset.get("asset_id"), str):
-            expected_asset_ids.add(asset["asset_id"])
-    expected_asset_ids.update(item for item in raw_expected_asset_ids if item not in {
-        asset.get("artifact_path")
-        for asset in asset_manifest.get("assets", ())
-        if isinstance(asset, Mapping)
-    })
     selected = audit_selected_compile(
         draft=draft,
         selected_compile=selected_compile,
         atoms=atoms,
         asset_manifest=asset_manifest,
         typed_package=typed_package,
-        expected_asset_ids=expected_asset_ids,
+        unit_id=unit_id,
     )
+    selected_projection = _mapping((_mapping(selected_compile) or {}).get("request_projection")) or {}
+    base_prompt = selected_projection.get("native_prompt") or ""
+    if not isinstance(base_prompt, str):
+        base_prompt = ""
     compiled_prompt, compiled_coverage = compile_constraint_prompt(
-        base_prompt=((selected_compile.get("request_projection") or {}).get("native_prompt") or ""),
+        base_prompt=base_prompt,
         atoms=atoms,
         unit_id=unit_id,
     )

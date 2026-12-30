@@ -36,4 +36,6 @@ PYTHONPATH=src:. python scripts/asset_constraint_contract.py \
 
 ## Boundary
 
-此门禁是《我不是智神》桌面资产包的 handoff 前置检查，不替代 AI-VIDEO canonical runtime 的 `require_reference_authoring()`。桌面包若绕过此命令仍可形成手写 selected-adapter JSON，因此该命令必须作为本包的显式 pre-submit 步骤。输入文件缺失或 JSON 损坏会生成结构化 `can_submit=false` 报告。
+此门禁是《我不是智神》桌面资产包的 handoff 前置检查，不替代 AI-VIDEO canonical runtime 的 `require_reference_authoring()`。桌面包仍需把本报告交给 `require_submit_allowed()`，该函数只接受带有完整 `schema_version`、五项 source hash、selected compile audit 和 constraint coverage 的本门禁报告，不能用手写的最小 PASS 映射旁路。输入文件缺失、JSON 损坏或字段形状错误会生成结构化 `can_submit=false` 报告。
+
+门禁通过只表示约束和引用已经进入离线 request。它不产生用户 `preview_approval`，也不授权 Provider submit。重新编译后必须使旧 approval 失效，取得绑定新 `compiled_request_hash` 的新 approval，才能进入后续 preflight。
