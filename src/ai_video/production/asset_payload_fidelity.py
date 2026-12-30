@@ -25,6 +25,7 @@ def _units(value: str) -> int:
 class PayloadFidelityReceipt(StrictModel):
     schema_version: str = "asset-payload-fidelity/1"
     request_hash: str = Field(pattern=_SHA256)
+    constraint_package_hash: str | None = Field(default=None, pattern=_SHA256)
     binding_scope: str = "offline_pre_transport"
     expected_prompt_sha256: str = Field(pattern=_SHA256)
     actual_prompt_sha256: str = Field(pattern=_SHA256)
@@ -90,6 +91,7 @@ def _reference_ids(payload: Mapping[str, Any]) -> tuple[str, ...]:
 def create_payload_fidelity_receipt(
     *,
     request_hash: str,
+    constraint_package_hash: str | None = None,
     expected_prompt: str,
     binding_scope: str = "offline_pre_transport",
     wire_body_sha256: str | None = None,
@@ -118,6 +120,7 @@ def create_payload_fidelity_receipt(
         status = "DIAGNOSTIC_ONLY"
     return PayloadFidelityReceipt.create(
         request_hash=request_hash,
+        constraint_package_hash=constraint_package_hash,
         binding_scope=binding_scope,
         expected_prompt_sha256=_text_sha(expected_prompt),
         actual_prompt_sha256=_text_sha(actual_prompt),

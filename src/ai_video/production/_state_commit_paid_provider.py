@@ -46,6 +46,11 @@ from ._state_commit_common import (
 )
 from ._state_commit_jimeng import _StateCommitJimengMixin
 from ._jimeng_submission_review import check_jimeng_preview
+from .asset_runtime_admission import (
+    AssetRuntimeAdmission,
+    require_preview_admission,
+    require_production_admission,
+)
 from ._state_commit_contracts import (
     _PAID_PROVIDER_PERMIT_TOKEN,
     PreparedArtifact,
@@ -227,12 +232,25 @@ class _StateCommitPaidProviderMixin(_StateCommitJimengMixin):
         preview: PaidProviderCallPreview,
         *,
         reservation_id: str,
+        asset_admission: AssetRuntimeAdmission | None = None,
+        asset_admission_mode: str = "legacy",
     ) -> _DurablePaidProviderSubmitPermit:
         """Atomically select the exact reservation/Gate evidence and mint one permit."""
 
         authorizer: PaidProviderAuthorizer | None = self._paid_provider_authorizer
         if authorizer is None:
             raise _state_invalid("Paid Provider authorizer is not configured.")
+        if asset_admission_mode not in {"legacy", "preview", "production"}:
+            raise _state_invalid("Unknown asset admission mode.")
+        if asset_admission_mode == "legacy" and asset_admission is not None:
+            raise _state_invalid("Asset admission requires preview or production mode.")
+        if asset_admission_mode == "production" and asset_admission is None:
+            raise _state_invalid("Production asset admission is required.")
+        if asset_admission is not None:
+            if asset_admission_mode == "preview":
+                require_preview_admission(asset_admission)
+            elif asset_admission_mode == "production":
+                require_production_admission(asset_admission)
         if preview.operation == "video_generation":
             check_jimeng_preview(self, preview)
         authorization = authorizer(preview)

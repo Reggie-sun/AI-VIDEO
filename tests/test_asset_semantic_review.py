@@ -96,6 +96,12 @@ def test_receipt_binds_exact_request_and_output_identity() -> None:
     receipt = _receipt(contract)
     assert receipt.contract_hash == contract.contract_hash
     assert adjudicate_asset_semantic_review(contract, receipt) == "PASS"
+    assert adjudicate_asset_semantic_review(
+        contract, receipt, expected_output_sha256=HASHES["output"]
+    ) == "PASS"
+    assert adjudicate_asset_semantic_review(
+        contract, receipt, expected_output_sha256="9" * 64
+    ) == "NOT_EVALUATED"
 
 
 def test_missing_finding_is_not_evaluated() -> None:

@@ -98,6 +98,7 @@ class AssetSemanticReviewReceipt(StrictModel):
     schema_version: Literal["asset-semantic-review-receipt/1"] = "asset-semantic-review-receipt/1"
     contract_hash: str = Field(pattern=_SHA256)
     request_hash: str = Field(pattern=_SHA256)
+    constraint_package_hash: str | None = Field(default=None, pattern=_SHA256)
     output_sha256: str = Field(pattern=_SHA256)
     reviewer_id: str = Field(min_length=1)
     reviewer_kind: Literal["human", "evaluator"]
@@ -134,6 +135,7 @@ class AssetSemanticReviewReceipt(StrictModel):
             schema_version="asset-semantic-review-receipt/1",
             contract_hash=contract.contract_hash,
             request_hash=contract.request_hash,
+            constraint_package_hash=contract.constraint_package_hash,
             output_sha256=output_sha256,
             reviewer_id=reviewer_id,
             reviewer_kind=reviewer_kind,
@@ -150,12 +152,16 @@ class AssetSemanticReviewReceipt(StrictModel):
 def adjudicate_asset_semantic_review(
     contract: AssetSemanticReviewContract,
     receipt: AssetSemanticReviewReceipt,
+    *,
+    expected_output_sha256: str | None = None,
 ) -> Literal["PASS", "FAIL", "NOT_EVALUATED"]:
     """Return a verdict only when the receipt covers this exact contract and output."""
 
     if (
         receipt.contract_hash != contract.contract_hash
         or receipt.request_hash != contract.request_hash
+        or receipt.constraint_package_hash not in {None, contract.constraint_package_hash}
+        or (expected_output_sha256 is not None and receipt.output_sha256 != expected_output_sha256)
     ):
         return "NOT_EVALUATED"
     by_id = {item.requirement_id: item for item in contract.requirements}
