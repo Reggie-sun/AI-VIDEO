@@ -4,6 +4,7 @@ import json
 
 from scripts.asset_constraint_contract import (
     audit_package,
+    build_dual_gate,
     AssetConstraintBlocked,
     audit_selected_compile,
     collect_constraints,
@@ -102,7 +103,10 @@ def test_compile_constraint_prompt_is_deterministic_and_complete() -> None:
     assert coverage == second_coverage
     assert "0s/5s/11s/14s" in first
     assert "右侧出现测试失败" in first
-    assert all(item["status"] == "EXPRESSED" for item in coverage)
+    assert any(item["representation_type"] == "prompt" for item in coverage)
+    assert any(item["representation_type"] == "reference_binding" for item in coverage)
+    assert "references/" not in first
+    assert "native_sound_required=true" not in first
 
 
 def test_audit_blocks_stale_request_and_reference_byte_drift() -> None:
@@ -156,6 +160,7 @@ def test_audit_passes_only_when_all_required_atoms_are_in_request() -> None:
     assert report["decision"] == "pass"
     assert report["can_submit"] is True
     assert report["missing_constraint_ids"] == []
+    assert {item["status"] for item in report["constraint_coverage"]} >= {"EXPRESSED", "AUDIT_ONLY"}
 
 
 def test_audit_package_emits_compiled_prompt_and_source_hashes() -> None:
@@ -274,7 +279,10 @@ def test_missing_package_hash_and_invalid_cli_input_are_blocked(tmp_path) -> Non
 
 
 def test_short_constraint_requires_a_compiled_line_boundary() -> None:
-    atom = collect_constraints(_draft(), unit_id="A2")[0]
+    atom = next(
+        atom for atom in collect_constraints(_draft(), unit_id="A2")
+        if atom.category == "timing"
+    )
     report = audit_selected_compile(
         draft=_draft(),
         selected_compile={
@@ -431,3 +439,35 @@ def test_audit_package_rejects_malformed_asset_roles_and_maps_artifact_paths() -
         unit_id="A2",
     )
     assert "REFERENCE_BINDING_MISSING" not in valid_report["reasons"]
+
+
+def test_dual_gate_separates_preview_and_production() -> None:
+    atoms = collect_constraints(_draft(), unit_id="A2", preflight=_preflight())
+    blocked = build_dual_gate(atoms, payload_fidelity_status="NOT_EVALUATED")
+    assert blocked["provider_consumption_gate"]["status"] == "BLOCKED"
+    assert blocked["provider_consumption_gate"]["preview_level_call_allowed"] is False
+    passed = build_dual_gate(
+        atoms,
+        representations={atom.constraint_id: "prompt" for atom in atoms},
+        payload_fidelity_status="PASS",
+        payload_fidelity_scope="transport_wire",
+        request_hash="a" * 64,
+        constraint_package_hash="b" * 64,
+        payload_fidelity_receipt={"status": "PASS", "binding_scope": "transport_wire", "wire_body_sha256": "c" * 64, "request_hash": "a" * 64, "constraint_package_hash": "b" * 64},
+        exact_output_sha256="d" * 64,
+        semantic_verdict="PASS",
+        semantic_review_receipt={"status": "PASS", "output_sha256": "d" * 64, "request_hash": "a" * 64, "constraint_package_hash": "b" * 64, "viewing_mode": "full_playback", "audio_reviewed": True},
+    )
+    assert passed["provider_consumption_gate"]["status"] == "PASS"
+    assert passed["production_submission_gate"]["status"] == "PASS"
+
+
+def test_offline_payload_fidelity_cannot_unlock_preview_gate() -> None:
+    atoms = collect_constraints(_draft(), unit_id="A2", preflight=_preflight())
+    report = build_dual_gate(
+        atoms,
+        representations={atom.constraint_id: "prompt" for atom in atoms},
+        payload_fidelity_status="PASS",
+        payload_fidelity_scope="offline_pre_transport",
+    )
+    assert report["provider_consumption_gate"]["status"] == "BLOCKED"

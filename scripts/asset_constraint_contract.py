@@ -39,6 +39,193 @@ _AUDIT_SOURCE_KEYS = (
     "selected_compile",
     "asset_manifest",
 )
+_STRUCTURED_PERFORMANCE_FIELDS = {
+    "character_id",
+    "screen_identity",
+    "role",
+    "visibility",
+    "offscreen_reason",
+    "phase",
+    "intensity",
+}
+_STRUCTURED_DIALOGUE_FIELDS = {"speaker_id", "language", "kind", "on_screen"}
+_STRUCTURED_CAMERA_FIELDS = {"position_lock", "orientation_lock"}
+_STRUCTURED_ENUM_VALUES = {
+    "true",
+    "false",
+    "static",
+    "forbid",
+    "locked",
+    "locked-off",
+    "semantic_prompt_allowed",
+    "fictional-only",
+    "realist-look",
+    "no-brand-text",
+    "split-balance",
+    "required_change=true",
+}
+_VERIFICATION_BOUND_TEXTS = {
+    "fictional-only",
+    "split-balance",
+    "same-task-fairness",
+    "no-strawman-developer",
+    "non_protagonist_comparison_pair",
+}
+_PROVIDER_CONSUMED_TEXTS = {
+    "realist-look",
+    "no-brand-text",
+    "skydive-visible",
+    "doubao-failure-visible",
+    "act2-state-anchors",
+}
+
+
+def _constraint_mode(atom: "ConstraintAtom") -> str:
+    normalized = _norm(atom.text)
+    if normalized in _VERIFICATION_BOUND_TEXTS:
+        return "verification_bound"
+    if normalized in _PROVIDER_CONSUMED_TEXTS:
+        return "provider_consumed"
+    if _representation_type(atom) == "audit_only":
+        return "audit_only"
+    return "provider_consumed"
+
+
+def _creative_audit_only(atom: "ConstraintAtom") -> bool:
+    return _constraint_mode(atom) in {"provider_consumed", "verification_bound"} and _representation_type(atom) == "audit_only"
+
+
+def classify_constraint_mode(text: str) -> str:
+    """Classify a creative constraint while retaining both input and output duties."""
+    normalized = _norm(text)
+    if normalized in _VERIFICATION_BOUND_TEXTS:
+        return "verification_bound"
+    if normalized in _PROVIDER_CONSUMED_TEXTS:
+        return "provider_consumed"
+    return "unclassified"
+
+
+def build_dual_gate(
+    atoms: Iterable[ConstraintAtom],
+    *,
+    representations: Mapping[str, str] | None = None,
+    payload_fidelity_status: str = "NOT_EVALUATED",
+    payload_fidelity_scope: str = "offline_pre_transport",
+    request_hash: str | None = None,
+    constraint_package_hash: str | None = None,
+    payload_fidelity_receipt: Mapping[str, Any] | None = None,
+    semantic_review_receipt: Mapping[str, Any] | None = None,
+    revision_child_hash: str | None = None,
+    exact_output_sha256: str | None = None,
+    semantic_verdict: str = "NOT_EVALUATED",
+) -> dict[str, Any]:
+    """Separate preview-level payload consumption from production acceptance."""
+    representations = representations or {}
+    rows = []
+    missing_provider = []
+    for atom in atoms:
+        mode = classify_constraint_mode(atom.text)
+        representation = representations.get(atom.constraint_id, _representation_type(atom))
+        if representation not in {"prompt", "structured_binding", "dialogue_binding", "audio_binding", "reference_binding"}:
+            missing_provider.append(atom.constraint_id)
+        elif mode in {"provider_consumed", "verification_bound"} and representation == "audit_only":
+            missing_provider.append(atom.constraint_id)
+        rows.append({
+            "constraint_id": atom.constraint_id,
+            "text": atom.text,
+            "mode": mode,
+            "representation": representation,
+            "provider_input_required": mode in {"provider_consumed", "verification_bound"},
+            "exact_output_verification_required": mode in {"provider_consumed", "verification_bound"},
+        })
+    receipt = payload_fidelity_receipt or {}
+    receipt_ok = (
+        isinstance(receipt, Mapping)
+        and receipt.get("status") == "PASS"
+        and receipt.get("binding_scope") == "transport_wire"
+        and bool(receipt.get("wire_body_sha256"))
+        and (request_hash is None or receipt.get("request_hash") == request_hash)
+        and (constraint_package_hash is None or receipt.get("constraint_package_hash") == constraint_package_hash)
+    )
+    provider_ok = (
+        not missing_provider
+        and payload_fidelity_status == "PASS"
+        and payload_fidelity_scope == "transport_wire"
+        and receipt_ok
+    )
+    semantic = semantic_review_receipt or {}
+    semantic_ok = (
+        isinstance(semantic, Mapping)
+        and semantic.get("status", semantic.get("verdict")) == "PASS"
+        and bool(exact_output_sha256)
+        and semantic.get("output_sha256") == exact_output_sha256
+        and (request_hash is None or semantic.get("request_hash") == request_hash)
+        and (constraint_package_hash is None or semantic.get("constraint_package_hash") == constraint_package_hash)
+        and semantic.get("viewing_mode", "full_playback") == "full_playback"
+        and semantic.get("audio_reviewed", True) is True
+    )
+    production_ok = provider_ok and semantic_ok and bool(exact_output_sha256) and semantic_verdict == "PASS"
+    return {
+        "constraint_modes": rows,
+        "provider_consumption_gate": {
+            "status": "PASS" if provider_ok else "BLOCKED",
+            "preview_level_call_allowed": provider_ok,
+            "missing_constraint_ids": missing_provider,
+            "payload_fidelity_status": payload_fidelity_status,
+            "payload_fidelity_scope": payload_fidelity_scope,
+            "payload_receipt_ok": receipt_ok,
+        },
+        "production_submission_gate": {
+            "status": "PASS" if production_ok else "BLOCKED",
+            "exact_output_sha256": exact_output_sha256,
+            "semantic_verdict": semantic_verdict,
+            "semantic_receipt_ok": semantic_ok,
+        },
+    }
+
+
+def _field_name(source_path: str) -> str:
+    return source_path.rsplit(".", 1)[-1].split("[", 1)[0]
+
+
+def _representation_type(atom: "ConstraintAtom") -> str:
+    """Classify where an authored atom must be represented.
+
+    The authored ledger is deliberately broader than a provider prompt. Asset
+    IDs, coverage IDs, typed timeline metadata and internal role enums remain
+    structured evidence or audit-only data. Only model-executable prose is
+    emitted into ``native_prompt``.
+    """
+
+    path = atom.source_path
+    field = _field_name(path)
+    if atom.category == "authored_intent":
+        return "audit_only"
+    if atom.category == "coverage":
+        return "audit_only"
+    if atom.category == "reference_duty":
+        return "reference_binding"
+    if atom.category == "dialogue_timeline":
+        return "dialogue_binding"
+    if atom.category == "continuity" and ".shot.continuity_constraints" in path:
+        return "audit_only"
+    if atom.category == "performance" and field in _STRUCTURED_PERFORMANCE_FIELDS:
+        return "structured_binding"
+    if atom.category == "dialogue" and field in _STRUCTURED_DIALOGUE_FIELDS:
+        return "dialogue_binding"
+    if atom.category == "audio" and field == "native_sound_required":
+        return "audio_binding"
+    if atom.category == "audio" and field == "speaker_id":
+        return "audio_binding"
+    if atom.category == "camera" and field in _STRUCTURED_CAMERA_FIELDS:
+        return "structured_binding"
+    if _norm(atom.text) in _STRUCTURED_ENUM_VALUES:
+        return "structured_binding"
+    if atom.category == "identity" and _norm(atom.text) == "bounded_variation":
+        return "audit_only"
+    if atom.category == "scene" and _norm(atom.text) in {"未定", "unspecified"}:
+        return "audit_only"
+    return "prompt"
 
 
 def canonical_json(value: Any) -> bytes:
@@ -416,15 +603,19 @@ def compile_constraint_prompt(
     """Create a provider-neutral prose block without dropping authored facts."""
 
     atoms = tuple(atoms)
+    base_prompt = (base_prompt or "").split("\n\n[Asset layer contract", 1)[0].strip()
     lines = [
         base_prompt.strip(),
         "",
         f"[Asset layer contract · unit {unit_id}]",
-        "以下约束来自已声明的导演与资产输入，必须完整保留。不得用概述替代时间、状态、表演、镜头、对白或声音要求。",
+        "以下是从已声明导演输入中提取的 provider 可执行控制句。资产绑定、审计 ID 和内部枚举保留在结构化 constraint ledger，不在此处展开。",
     ]
     emitted: set[tuple[str, tuple[str, ...]]] = set()
     for category in ("authored_intent", "state", "event", "performance", "camera", "axis", "space", "action", "timing", "dialogue_timeline", "dialogue", "audio", "continuity", "reference_duty", "coverage", "identity", "scene", "motion"):
-        group = [atom for atom in atoms if atom.category == category]
+        group = [
+            atom for atom in atoms
+            if atom.category == category and _representation_type(atom) == "prompt"
+        ]
         if not group:
             continue
         lines.append(f"{category} constraints:")
@@ -443,7 +634,8 @@ def compile_constraint_prompt(
             "required": atom.required,
             "text": atom.text,
             "markers": list(atom.markers),
-            "status": "EXPRESSED",
+            "representation_type": _representation_type(atom),
+            "status": "COMPILED_PROMPT" if _representation_type(atom) == "prompt" else "STRUCTURED_REQUIRED",
         }
         for atom in atoms
     )
@@ -517,6 +709,29 @@ def _derive_expected_asset_ids(
     return resolved, tuple(dict.fromkeys(errors))
 
 
+def _structured_atom_status(
+    atom: ConstraintAtom,
+    *,
+    selected_compile: Mapping[str, Any],
+    typed_package: Mapping[str, Any] | None,
+    reference_order: list[Any],
+) -> str:
+    representation = _representation_type(atom)
+    if representation == "audit_only":
+        return "AUDIT_ONLY"
+    if representation == "reference_binding":
+        return "STRUCTURED_BOUND" if reference_order else "MISSING_FROM_BINDING"
+    if representation in {"dialogue_binding", "audio_binding"}:
+        if not isinstance(typed_package, Mapping):
+            return "MISSING_FROM_BINDING"
+        if representation == "dialogue_binding":
+            present = isinstance(typed_package.get("dialogue_timeline_contract"), Mapping)
+        else:
+            present = isinstance(typed_package.get("sound_performance_units"), Mapping)
+        return "STRUCTURED_BOUND" if present else "MISSING_FROM_BINDING"
+    return "STRUCTURED_BOUND" if isinstance(typed_package, Mapping) else "MISSING_FROM_BINDING"
+
+
 def audit_selected_compile(
     *,
     draft: Mapping[str, Any],
@@ -539,14 +754,27 @@ def audit_selected_compile(
     if not isinstance(prompt, str):
         reasons.append("NATIVE_PROMPT_INVALID")
         prompt = ""
+    reference_order_for_coverage = (request_projection or {}).get("reference_order")
+    if not isinstance(reference_order_for_coverage, list):
+        reference_order_for_coverage = []
     coverage = []
     missing = []
     for atom in atoms:
-        matched_lines = _prompt_lines_for_atom(prompt, atom.text)
-        expressed = bool(matched_lines)
-        if expressed and atom.markers:
-            required_markers = {_norm(marker) for marker in atom.markers}
-            expressed = any(required_markers.issubset(_prompt_markers(line)) for line in matched_lines)
+        representation = _representation_type(atom)
+        if representation == "prompt":
+            matched_lines = _prompt_lines_for_atom(prompt, atom.text)
+            expressed = bool(matched_lines)
+            if expressed and atom.markers:
+                required_markers = {_norm(marker) for marker in atom.markers}
+                expressed = any(required_markers.issubset(_prompt_markers(line)) for line in matched_lines)
+            status = "EXPRESSED" if expressed else "MISSING_FROM_REQUEST"
+        else:
+            status = _structured_atom_status(
+                atom,
+                selected_compile=selected,
+                typed_package=typed_package,
+                reference_order=reference_order_for_coverage,
+            )
         row = {
             "constraint_id": atom.constraint_id,
             "source_path": atom.source_path,
@@ -554,10 +782,11 @@ def audit_selected_compile(
             "required": atom.required,
             "text": atom.text,
             "markers": list(atom.markers),
-            "status": "EXPRESSED" if expressed else "MISSING_FROM_REQUEST",
+            "representation_type": representation,
+            "status": status,
         }
         coverage.append(row)
-        if atom.required and not expressed:
+        if atom.required and status in {"MISSING_FROM_REQUEST", "MISSING_FROM_BINDING"}:
             missing.append(atom.constraint_id)
 
     stale_values: list[str] = []
@@ -593,7 +822,10 @@ def audit_selected_compile(
     ):
         reasons.append("COMPILE_STATE_UNKNOWN")
     if missing:
-        reasons.append("MISSING_FROM_REQUEST")
+        if any(item["status"] == "MISSING_FROM_BINDING" for item in coverage):
+            reasons.append("MISSING_FROM_BINDING")
+        if any(item["status"] == "MISSING_FROM_REQUEST" for item in coverage):
+            reasons.append("MISSING_FROM_REQUEST")
 
     expected_sha = _asset_sha_by_id(asset_manifest)
     if asset_manifest is not None and (
@@ -662,6 +894,8 @@ def audit_selected_compile(
         "constraint_coverage": coverage,
         "source_atom_count": len(atoms),
         "expressed_constraint_count": sum(item["status"] == "EXPRESSED" for item in coverage),
+        "structured_bound_constraint_count": sum(item["status"] == "STRUCTURED_BOUND" for item in coverage),
+        "audit_only_constraint_count": sum(item["status"] == "AUDIT_ONLY" for item in coverage),
     }
 
 
@@ -690,7 +924,8 @@ def require_submit_allowed(report: Mapping[str, Any]) -> None:
             blockers.append("REPORT_SELECTED_AUDIT_BLOCKED")
         coverage = report.get("constraint_coverage")
         if not isinstance(coverage, list) or not coverage or any(
-            not isinstance(item, Mapping) or item.get("status") != "EXPRESSED"
+            not isinstance(item, Mapping)
+            or item.get("status") not in {"EXPRESSED", "STRUCTURED_BOUND", "AUDIT_ONLY"}
             for item in coverage
         ):
             blockers.append("REPORT_CONSTRAINT_COVERAGE_INVALID")
@@ -755,6 +990,10 @@ def audit_package(
         atoms=atoms,
         unit_id=unit_id,
     )
+    representation_counts: dict[str, int] = {}
+    for item in selected["constraint_coverage"]:
+        key = str(item["representation_type"])
+        representation_counts[key] = representation_counts.get(key, 0) + 1
     missing_categories = sorted({atom.category for atom in atoms if atom.required and not atom.text})
     return {
         "schema_version": "asset-constraint-audit/1",
@@ -773,7 +1012,17 @@ def audit_package(
         "source_atom_count": len(atoms),
         "selected_compile_audit": selected,
         "compiled_prompt": compiled_prompt,
-        "constraint_coverage": list(compiled_coverage),
+        "constraint_coverage": selected["constraint_coverage"],
+        "compiled_prompt_constraint_count": sum(
+            item["representation_type"] == "prompt" for item in selected["constraint_coverage"]
+        ),
+        "structured_constraint_count": sum(
+            item["representation_type"] != "prompt" for item in selected["constraint_coverage"]
+        ),
+        "provider_prompt_utf16_code_units": len(compiled_prompt.encode("utf-16-le")) // 2,
+        "provider_prompt_line_count": len(compiled_prompt.splitlines()),
+        "representation_counts": representation_counts,
+        "constraint_ledger_hash": (_mapping(selected_compile) or {}).get("constraint_ledger_hash"),
         "next_action": "recompile_selected_adapter_request_and_obtain_fresh_preview_approval" if selected["reasons"] else "bind_preview_approval_to_this_constraint_contract",
     }
 
