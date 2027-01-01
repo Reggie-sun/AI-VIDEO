@@ -1,11 +1,11 @@
 {
   "schema_version": "awesome-seedance-repair-receipt/1",
-  "status": "blocked_pending_preview_approval",
+  "status": "blocked_planning_preflight",
   "root": "runs/awesome-seedance-repair-20270102",
   "old_failed_mp4_reused": false,
   "paid_submit": false,
   "mp4": null,
   "preview_reference": "runs/awesome-seedance-repair-20270102/evidence/repair-reference-preview.jpg",
-  "blocker": "planning preflight blocked human_review_unresolved for the repaired Shot revision",
-  "required_next_step": "user must approve the exact repaired reference package before paid submission"
+  "blocker": "planning preflight blocked PROMPT_EXPRESSION_UNSUPPORTED and human_review_unresolved after preview approval",
+  "required_next_step": "rebuild the repaired QA final-text mapping and re-run canonical prepare before any paid submission"
 }
