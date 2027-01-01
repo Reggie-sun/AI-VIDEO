@@ -1,0 +1,32 @@
+{
+  "schema_version": "awesome-seedance-mapping-receipt/1",
+  "adapter_version": "awesome-seedance-canonical-adapter/1",
+  "upstream_repository": "https://github.com/LearnPrompt/awesome-seedance",
+  "upstream_commit": "67df3707a4f25f860088790fb0a74d8f99a50cbb",
+  "source_manifest_sha256": "03cac0fa863a6b8b80f47283c7b8f5e1bee3c515c689055802db849b3be9ac49",
+  "package_provenance_sha256": "fd9c34484a70ffcfee8e8943b183ce3f0f5a69cda61ada0489367526f5a77b48",
+  "input_file_hashes": {
+    "package.json": "3ff7002798593610e61087f1cc506e73299eeb76ccd5b7abb4d40710cd8a7a4f",
+    "reference.txt": "09a4a3aca489a5a8ae8f14edfcd5ee2976255d10b83c08d3e3ca4d58bda40461"
+  },
+  "shot_ids": [
+    "shot-1"
+  ],
+  "shot_content_hashes": {
+    "shot-1": "b12a4e37118d8c0cc190b6d5c64e1d02ad4886b17a668bc84ab17a1ed06614ed"
+  },
+  "registry_asset_hashes": {
+    "Image1": "09a4a3aca489a5a8ae8f14edfcd5ee2976255d10b83c08d3e3ca4d58bda40461"
+  },
+  "ordered_reference_mapping": {
+    "shot-1": [
+      "Image1"
+    ]
+  },
+  "authored_prompt_hashes": {
+    "shot-1": "e564e59c9d7d17599ce718a7c2f03da211f61f461c15458ea666e503a0779069"
+  },
+  "unsupported_fields": [],
+  "provider_bound_request_hash": null,
+  "provider_bound_request_hashes": {}
+}

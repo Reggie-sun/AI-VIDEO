@@ -19,6 +19,24 @@ MUST read `references/awesome-seedance/UPSTREAM.md`，再按其中的步骤读�
 brief → 按任务选择控制结构 → 准备参考与镜头入口/出口 → 最终视频 prompt → 真实结果检查 → 定点修复。
 简单单镜不强制宫格、固定数量参考或白模；保留上游的按需选择，不加一轮旧方法模板重写。
 
+## Canonical compiler entry
+
+完成上游创作稿后，必须把 package 交给
+`ai_video.production.awesome_seedance_adapter.AwesomeSeedanceCanonicalAdapter`。
+它是 `open-video` 的唯一创作编译入口，消费 `package.json`、brief、
+reference-map、ordered shot plan、authored prompts、deliverables 和 QA
+intent，并输出现有 Character、Scene、Shot、Storyboard、Registry binding
+evidence 与 `generation_intent.reference_planning`。编译器会保留 authored
+prompt 原文、每镜 hash 和 package provenance hash。
+
+编译完成后仍沿现有 Shot Router 生成 `ProviderBoundVideoRequest`，再依次由
+`JimengVideoProvider`、`JimengCliTransport`、`VideoGenerationService` 和
+`ProductionStateCommitter` 执行与持久化。adapter 是 deterministic read-only
+compiler，不写 Registry、Manifest、`run-manifest.json` 或 lifecycle state，
+不 import/执行上游 runtime，也不调用 `scripts/validate_plan.py`、
+`dreamina-canvas` 或其他 Provider。失败路径保持 fail-closed，不能静默
+fallback。上游分数与 `NOT_EVALUATED` 不能变成 canonical PASS。
+
 版本、逐文件 hash 和更新边界见 [SOURCE.json](references/awesome-seedance/SOURCE.json)，
 原许可见 [LICENSE](references/awesome-seedance/LICENSE)。原文保存为 `UPSTREAM.md`，
 避免被自动发现为独立 Skill；本地唯一可调用入口是本文件。这是本次用户明确选择的默认方法，

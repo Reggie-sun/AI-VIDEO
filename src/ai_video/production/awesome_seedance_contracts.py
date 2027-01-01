@@ -1,0 +1,183 @@
+"""Contracts for the pinned awesome-seedance canonical adapter.
+
+The models in this module are deliberately authoring-only.  They carry the
+immutable output of the adapter and never own Registry, Manifest, provider or
+lifecycle state.  The execution owners stay in the existing production
+modules.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any, Mapping
+
+from pydantic import Field, field_validator, model_validator
+
+from ai_video.production.artifact_contracts import StrictModel
+from ai_video.production._shot_router_contracts import ProviderBoundVideoRequest
+
+
+SHA256 = r"^[0-9a-f]{64}$"
+SAFE_ID = r"^[A-Za-z0-9._:/-]{1,256}$"
+
+
+class AwesomeSeedanceReference(StrictModel):
+    """One ordered, byte-bound reference from the input package."""
+
+    stable_id: str = Field(pattern=SAFE_ID)
+    source: str = Field(min_length=1)
+    rights: str | Mapping[str, Any]
+    role: str = Field(min_length=1)
+    controls: tuple[str, ...] = ()
+    must_not_control: tuple[str, ...] = ()
+    position: int = Field(ge=0, strict=True)
+    path: Path
+    sha256: str = Field(pattern=SHA256)
+    size_bytes: int = Field(ge=0, strict=True)
+
+    @field_validator("controls", "must_not_control", mode="before")
+    @classmethod
+    def _coerce_ordered_text(cls, value: object) -> object:
+        if isinstance(value, str):
+            return (value,)
+        return value
+
+
+class AwesomeSeedanceShot(StrictModel):
+    """A shot-plan row after strict package parsing."""
+
+    shot_id: str = Field(pattern=SAFE_ID)
+    scene_id: str = Field(pattern=SAFE_ID)
+    storyboard_beat_id: str = Field(pattern=SAFE_ID)
+    start_seconds: float = Field(ge=0, allow_inf_nan=False)
+    end_seconds: float = Field(gt=0, allow_inf_nan=False)
+    action: str = Field(min_length=1)
+    camera: str = Field(min_length=1)
+    audio: str = Field(min_length=1)
+    entry_state: str = Field(min_length=1)
+    exit_state: str = Field(min_length=1)
+    reference_ids: tuple[str, ...] = ()
+    character_ids: tuple[str, ...] = ()
+    prompt: str = Field(min_length=1)
+    prompt_markers: tuple[str, ...] = ()
+    dialogue: str = ""
+    narration: str = ""
+
+    @field_validator("reference_ids", "prompt_markers", mode="before")
+    @classmethod
+    def _coerce_ids(cls, value: object) -> object:
+        if isinstance(value, str):
+            return (value,)
+        return value
+
+    @field_validator("character_ids", mode="before")
+    @classmethod
+    def _coerce_character_ids(cls, value: object) -> object:
+        if isinstance(value, str):
+            return (value,)
+        return value
+
+    def duration_seconds(self) -> float:
+        return self.end_seconds - self.start_seconds
+
+
+class AwesomeSeedanceRegistryBinding(StrictModel):
+    """Lossless projection of a reference-map item for the canonical Registry owner."""
+
+    stable_id: str = Field(pattern=SAFE_ID)
+    source: str = Field(min_length=1)
+    rights: str | Mapping[str, Any]
+    role: str = Field(min_length=1)
+    controls: tuple[str, ...] = ()
+    must_not_control: tuple[str, ...] = ()
+    ordered_position: int = Field(ge=0, strict=True)
+    artifact_path: Path
+    exact_bytes_sha256: str = Field(pattern=SHA256)
+    size_bytes: int = Field(ge=0, strict=True)
+
+
+class AwesomeSeedanceSourcePin(StrictModel):
+    repository: str
+    commit: str = Field(pattern=r"^[0-9a-f]{40}$")
+    license: str
+    source_manifest_sha256: str = Field(pattern=SHA256)
+    file_hashes: Mapping[str, str]
+
+
+class AwesomeSeedanceMappingReceipt(StrictModel):
+    """Evidence only.  This receipt has no lifecycle authority."""
+
+    schema_version: str = "awesome-seedance-mapping-receipt/1"
+    adapter_version: str
+    upstream_repository: str
+    upstream_commit: str
+    source_manifest_sha256: str = Field(pattern=SHA256)
+    package_provenance_sha256: str = Field(pattern=SHA256)
+    input_file_hashes: Mapping[str, str]
+    shot_ids: tuple[str, ...]
+    shot_content_hashes: Mapping[str, str]
+    registry_asset_hashes: Mapping[str, str]
+    ordered_reference_mapping: Mapping[str, tuple[str, ...]]
+    authored_prompt_hashes: Mapping[str, str]
+    unsupported_fields: tuple[str, ...] = ()
+    provider_bound_request_hash: str | None = Field(default=None, pattern=SHA256)
+    provider_bound_request_hashes: Mapping[str, str] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _validate_request_hashes(self) -> "AwesomeSeedanceMappingReceipt":
+        for shot_id, digest in self.provider_bound_request_hashes.items():
+            if shot_id not in self.shot_ids or not re.fullmatch(r"[0-9a-f]{64}", digest):
+                raise ValueError("provider-bound request hash map contains an invalid entry")
+        if self.provider_bound_request_hash is not None:
+            if self.provider_bound_request_hash not in self.provider_bound_request_hashes.values():
+                raise ValueError("provider-bound request hash must be present in hash map")
+        return self
+
+
+class AwesomeSeedancePackage(StrictModel):
+    """Parsed package input, retaining raw-file hashes for replay."""
+
+    schema_version: str = "awesome-seedance-package/1"
+    package_root: Path
+    package_provenance_sha256: str = Field(pattern=SHA256)
+    brief: Mapping[str, Any]
+    references: tuple[AwesomeSeedanceReference, ...]
+    shots: tuple[AwesomeSeedanceShot, ...]
+    authored_prompts: Mapping[str, str]
+    deliverables: Mapping[str, Any]
+    qa_intent: Mapping[str, Any]
+    input_file_hashes: Mapping[str, str]
+    source_pin: AwesomeSeedanceSourcePin
+
+
+class AwesomeSeedanceCanonicalPlan(StrictModel):
+    """Immutable adapter output consumed by existing canonical owners."""
+
+    schema_version: str = "awesome-seedance-canonical-plan/1"
+    package: AwesomeSeedancePackage
+    brief: Any
+    story: Any
+    characters: tuple[Any, ...]
+    scenes: tuple[Any, ...]
+    storyboard: Any
+    shots: tuple[Any, ...]
+    generation_intents: Mapping[str, Any]
+    reference_planning: Mapping[str, Any]
+    registry_bindings: tuple[AwesomeSeedanceRegistryBinding, ...]
+    deliverables: Mapping[str, Any]
+    qa_intent: Mapping[str, Any]
+    mapping_receipt: AwesomeSeedanceMappingReceipt
+    provider_bound_video_request: ProviderBoundVideoRequest | None = None
+    provider_bound_video_requests: Mapping[str, ProviderBoundVideoRequest] = Field(default_factory=dict)
+
+
+__all__ = [
+    "AwesomeSeedanceCanonicalPlan",
+    "AwesomeSeedanceMappingReceipt",
+    "AwesomeSeedancePackage",
+    "AwesomeSeedanceReference",
+    "AwesomeSeedanceRegistryBinding",
+    "AwesomeSeedanceShot",
+    "AwesomeSeedanceSourcePin",
+]

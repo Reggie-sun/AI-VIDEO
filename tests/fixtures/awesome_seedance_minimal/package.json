@@ -1,0 +1,51 @@
+{
+  "schema_version": "awesome-seedance-package/1",
+  "brief": {
+    "concept": "A courier crosses a threshold",
+    "subject": "Courier",
+    "objective": "Show the courier crossing from outside to inside",
+    "audience": "viewer",
+    "duration_seconds": 5,
+    "ratio": "16:9",
+    "look": "cool daylight"
+  },
+  "reference_map": [
+    {
+      "stable_id": "Image1",
+      "source": "fixture:user-owned",
+      "rights": "fixture-owned",
+      "role": "identity",
+      "controls": ["identity", "wardrobe"],
+      "must_not_control": ["motion", "camera"],
+      "position": 0,
+      "path": "reference.txt",
+      "sha256": "09a4a3aca489a5a8ae8f14edfcd5ee2976255d10b83c08d3e3ca4d58bda40461"
+    }
+  ],
+  "shot_plan": [
+    {
+      "shot_id": "shot-1",
+      "scene_id": "scene-1",
+      "storyboard_beat_id": "beat-1",
+      "start_seconds": 0,
+      "end_seconds": 5,
+      "action": "cross the threshold",
+      "camera": "medium locked-off",
+      "audio": "footsteps and room tone",
+      "entry_state": "outside with envelope in right hand",
+      "exit_state": "inside with envelope in right hand",
+      "references": ["Image1"],
+      "prompt": "[Image1] The courier crosses the threshold and keeps the envelope in the right hand."
+    }
+  ],
+  "deliverables": {
+    "video_prompt": "authored prompt preserved by hash",
+    "qa": "review exact MP4"
+  },
+  "qa_intent": {
+    "checks": [
+      {"dimension": "shot_sequence", "status": "NOT_EVALUATED"},
+      {"dimension": "output_hygiene", "status": "NOT_EVALUATED"}
+    ]
+  }
+}
