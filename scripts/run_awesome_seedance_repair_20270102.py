@@ -11,8 +11,9 @@ import yaml
 from ai_video.production._state_commit_common import prepare_dependency_graph_transition
 from ai_video.production._state_commit_contracts import PreparedArtifact
 from ai_video.production.awesome_seedance_adapter import compile_awesome_seedance_package
-from ai_video.production.dependency import DependencyGraphSnapshot, desired_fingerprints
-from ai_video.production.models import DependencyNodeState, SourceReference, Shot
+from ai_video.production._dependency_authoring import build_authoring_dependency_projection
+from ai_video.production.dependency import build_dependency_graph, desired_fingerprints, resolve_dependency_state
+from ai_video.production.models import SourceReference
 from ai_video.production.hashing import seal_artifact, canonical_sha256
 from ai_video.production.project import load_production_project
 from ai_video.production.state_commit import ProductionStateCommitter
@@ -98,15 +99,11 @@ def build() -> dict[str, str]:
         registry=source.registry,
         artifacts=tuple(artifacts),
     )
-    # Reuse the immutable old graph only as a bootstrap input. If the graph does
-    # not reopen against the new Shot, stop before any paid call.
-    old_manifest = source.manifest
-    if old_manifest.active_dependency_graph is None:
-        raise RuntimeError("source project has no dependency graph")
-    graph = DependencyGraphSnapshot.model_validate_json(
-        (SOURCE_ROOT / old_manifest.active_dependency_graph.path).read_text()
-    )
-    states = tuple(DependencyNodeState.model_validate(item) for item in old_manifest.dependency_states)
+    # Rebuild the authoring graph from the repaired Project before any paid call.
+    graph_loaded = load_production_project(REPAIR_ROOT / "project.yaml")
+    projection = build_authoring_dependency_projection(graph_loaded)
+    graph = build_dependency_graph(projection.nodes, projection.edges)
+    states = resolve_dependency_state(graph, ()).states
     transition = prepare_dependency_graph_transition(
         expected_manifest_revision=1,
         base_dependency_graph=None,
@@ -146,6 +143,12 @@ def build() -> dict[str, str]:
                    "subject": "男主", "objective": "visible listening motion and proportional wrist punctuation",
                    "audience": "Project acceptance", "duration_seconds": 15, "format": "short video",
                    "language": "zh-CN", "look": "cold white interrogation room",
+                   "characters": [{key: value for key, value in reopened.characters[0].model_dump(mode="json").items()
+                                   if key in {"character_id", "name", "identity", "appearance_bible", "wardrobe",
+                                              "voice_profile", "reference_asset_ids", "allowed_variations"}}],
+                   "scenes": [{key: value for key, value in reopened.scenes[0].model_dump(mode="json").items()
+                               if key in {"scene_id", "location", "time", "mood", "participant_ids",
+                                          "continuity_constraints", "visual_reference_asset_ids"}}],
                    "canonical_shot": new_shot.model_dump(mode="json")},
         "reference_map": refs,
         "shot_plan": [{"shot_id": new_shot.shot_id, "scene_id": new_shot.scene_id,

@@ -1,11 +1,11 @@
 {
   "schema_version": "awesome-seedance-repair-receipt/1",
-  "status": "blocked_before_paid_submit",
+  "status": "blocked_pending_preview_approval",
   "root": "runs/awesome-seedance-repair-20270102",
   "old_failed_mp4_reused": false,
   "paid_submit": false,
   "mp4": null,
-  "blocker": "dependency graph evidence points to the prior Project snapshot after the repaired Shot hash changed",
-  "repair_preflight": "runs/awesome-seedance-repair-20270102/evidence/repair-preflight.json",
-  "required_next_owner": "ProductionStateCommitter.bootstrap_dependency_graph with a rebuilt graph for the repaired Project"
+  "preview_reference": "runs/awesome-seedance-repair-20270102/evidence/repair-reference-preview.jpg",
+  "blocker": "planning preflight blocked human_review_unresolved for the repaired Shot revision",
+  "required_next_step": "user must approve the exact repaired reference package before paid submission"
 }
