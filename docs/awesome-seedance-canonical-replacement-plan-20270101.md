@@ -252,3 +252,25 @@ The adapter is intentionally dry-run only. P2/P3 canonical Registry ingestion,
 Shot Router binding, P4 fake CLI recovery, P5 fresh Jimeng smoke, P6 Gemini
 evidence, parity gate and P7 route switch remain pending until their own fresh
 receipts exist. This status does not claim a real MP4 or HUMAN acceptance.
+
+## P2/P5 evidence update
+
+P2 now carries explicit authored marker IDs, Registry asset IDs and provider
+reference order. The adapter preserves the authored prompt in canonical
+`Shot.intent` and emits both authored and provider marker mappings.
+
+P5 completed on a fresh root, canvas, node and attempt. The exact smoke receipt
+is `docs/awesome-seedance-p2-p5-smoke-receipt-20270101.json`, with detailed
+evidence under `runs/awesome-seedance-p5-smoke-20270101/`. The submit was
+accepted through `JimengCliTransport`, the MP4 was fetched through
+`VideoGenerationService`, and Gemini audio-understand succeeded for the exact
+MP4 SHA.
+
+The default route remains blocked. The fresh technical and audio evidence does
+not include a completed semantic video review, assembled blind review or HUMAN
+1.0x acceptance. The blind review receipt is `NOT_EVALUATED` because the GMI
+response omitted required fields.
+
+The P2 parity receipt now passes the exact sealed Shot content-hash check by
+reopening the canonical Shot bytes through the package. Prompt bytes, Registry
+hashes, provider order and ProviderBoundVideoRequest hash match the live request.

@@ -130,6 +130,44 @@ def test_reference_hash_and_prompt_marker_order_fail_closed(tmp_path: Path) -> N
         compile_awesome_seedance_package(package)
 
 
+def test_marker_ids_can_map_to_distinct_registry_ids_and_provider_order(tmp_path: Path) -> None:
+    package = _write_package(tmp_path, reference_map=[{
+        "stable_id": "image:0", "registry_asset_id": "asset-bowed",
+        "source": "user-owned", "rights": "owned", "role": "identity",
+        "controls": ["identity"], "must_not_control": ["motion"],
+        "position": 0, "path": "assets/Image1.bin",
+        "sha256": hashlib.sha256(b"exact-reference-bytes").hexdigest(),
+    }], shot_plan=[{
+        "shot_id": "shot-1", "scene_id": "scene-1", "storyboard_beat_id": "beat-1",
+        "start_seconds": 0, "end_seconds": 5, "action": "walk", "camera": "wide",
+        "audio": "silent", "entry_state": "outside", "exit_state": "inside",
+        "references": ["image:0"], "provider_reference_ids": ["image:0"],
+        "prompt": "[image:0] walk",
+    }])
+    plan = compile_awesome_seedance_package(package)
+    assert plan.registry_bindings[0].registry_asset_id == "asset-bowed"
+    assert plan.reference_planning["shot-1"].selections[0].asset_id == "asset-bowed"
+    assert plan.mapping_receipt.registry_asset_hashes == {
+        "asset-bowed": hashlib.sha256(b"exact-reference-bytes").hexdigest()
+    }
+
+
+def test_provider_marker_order_is_explicitly_distinct_from_authored_order(tmp_path: Path) -> None:
+    package = _write_package(tmp_path)
+    data = json.loads((package / "package.json").read_text(encoding="utf-8"))
+    data["reference_map"][0]["stable_id"] = "image:0"
+    data["reference_map"][0]["registry_asset_id"] = "asset-zero"
+    data["reference_map"].append({**data["reference_map"][0], "stable_id": "image:1", "registry_asset_id": "asset-one", "position": 1})
+    data["shot_plan"][0]["references"] = ["image:0", "image:1"]
+    data["shot_plan"][0]["provider_reference_ids"] = ["image:1", "image:0"]
+    data["shot_plan"][0]["prompt"] = "[image:0] [image:1] walk"
+    (package / "package.json").write_text(json.dumps(data), encoding="utf-8")
+    plan = compile_awesome_seedance_package(package)
+    assert plan.reference_planning["shot-1"].provider_marker_order == ("image:1", "image:0")
+    assert plan.mapping_receipt.ordered_reference_mapping["shot-1"] == ("image:0", "image:1")
+    assert plan.mapping_receipt.provider_reference_mapping["shot-1"] == ("image:1", "image:0")
+
+
 def test_runtime_files_symlinks_and_unsupported_fields_are_rejected(tmp_path: Path) -> None:
     package = _write_package(tmp_path)
     (package / "scripts.py").write_text("raise SystemExit", encoding="utf-8")

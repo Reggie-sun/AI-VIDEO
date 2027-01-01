@@ -26,6 +26,7 @@ class AwesomeSeedanceReference(StrictModel):
     """One ordered, byte-bound reference from the input package."""
 
     stable_id: str = Field(pattern=SAFE_ID)
+    registry_asset_id: str | None = Field(default=None, pattern=SAFE_ID)
     source: str = Field(min_length=1)
     rights: str | Mapping[str, Any]
     role: str = Field(min_length=1)
@@ -58,6 +59,7 @@ class AwesomeSeedanceShot(StrictModel):
     entry_state: str = Field(min_length=1)
     exit_state: str = Field(min_length=1)
     reference_ids: tuple[str, ...] = ()
+    provider_reference_ids: tuple[str, ...] = ()
     character_ids: tuple[str, ...] = ()
     prompt: str = Field(min_length=1)
     prompt_markers: tuple[str, ...] = ()
@@ -78,6 +80,13 @@ class AwesomeSeedanceShot(StrictModel):
             return (value,)
         return value
 
+    @field_validator("provider_reference_ids", mode="before")
+    @classmethod
+    def _coerce_provider_reference_ids(cls, value: object) -> object:
+        if isinstance(value, str):
+            return (value,)
+        return value
+
     def duration_seconds(self) -> float:
         return self.end_seconds - self.start_seconds
 
@@ -86,6 +95,7 @@ class AwesomeSeedanceRegistryBinding(StrictModel):
     """Lossless projection of a reference-map item for the canonical Registry owner."""
 
     stable_id: str = Field(pattern=SAFE_ID)
+    registry_asset_id: str = Field(pattern=SAFE_ID)
     source: str = Field(min_length=1)
     rights: str | Mapping[str, Any]
     role: str = Field(min_length=1)
@@ -118,7 +128,10 @@ class AwesomeSeedanceMappingReceipt(StrictModel):
     shot_ids: tuple[str, ...]
     shot_content_hashes: Mapping[str, str]
     registry_asset_hashes: Mapping[str, str]
+    marker_to_registry_asset_id: Mapping[str, str] = Field(default_factory=dict)
     ordered_reference_mapping: Mapping[str, tuple[str, ...]]
+    provider_reference_mapping: Mapping[str, tuple[str, ...]] = Field(default_factory=dict)
+    provider_registry_order: Mapping[str, tuple[str, ...]] = Field(default_factory=dict)
     authored_prompt_hashes: Mapping[str, str]
     unsupported_fields: tuple[str, ...] = ()
     provider_bound_request_hash: str | None = Field(default=None, pattern=SHA256)

@@ -305,7 +305,7 @@ def _strict_float(value: object, label: str) -> float:
 
 
 _REFERENCE_FIELDS = {
-    "stable_id", "id", "source", "rights", "role", "controls", "must_not_control",
+    "stable_id", "id", "registry_asset_id", "source", "rights", "role", "controls", "must_not_control",
     "must-not-control", "position", "order", "path", "artifact_path", "source_path",
     "sha256", "asset_sha256",
 }
@@ -314,13 +314,14 @@ _SHOT_FIELDS = {
     "end_seconds", "end", "action", "camera", "audio", "entry_state", "entry",
     "exit_state", "exit", "references", "reference_ids", "prompt", "prompt_markers",
     "marker_order", "dialogue", "narration",
-    "character_ids",
+    "character_ids", "provider_reference_ids", "provider_order",
 }
 _BRIEF_FIELDS = {
     "concept", "title", "subject", "objective", "audience", "duration_seconds", "duration",
     "ratio", "format", "look", "language", "constraints", "characters", "scenes", "location",
     "time", "mood", "irrelevant_dimensions", "acceptance", "continuity", "audio", "entry_point",
     "budget", "platform", "rights", "unknowns", "story", "product", "must_have_actions",
+    "canonical_shot",
 }
 _CHARACTER_FIELDS = {
     "character_id", "id", "name", "identity", "appearance_bible", "appearance", "wardrobe",
@@ -381,7 +382,15 @@ def _load_text_value(root: Path, value: object, label: str, hashes: dict[str, st
     if not isinstance(value, str) or not value:
         _fail(f"{label} must be a non-empty string or relative text path")
     maybe_path = Path(value)
-    if not maybe_path.is_absolute() and ".." not in maybe_path.parts and (root / maybe_path).is_file():
+    try:
+        is_file_path = (
+            not maybe_path.is_absolute()
+            and ".." not in maybe_path.parts
+            and (root / maybe_path).is_file()
+        )
+    except OSError:
+        is_file_path = False
+    if is_file_path:
         rel, payload = _contained_file(root, value, label)
         hashes[rel.as_posix()] = _sha256_bytes(payload)
         try:
@@ -617,6 +626,9 @@ def _parse_package(root: Path, source_pin: AwesomeSeedanceSourcePin) -> AwesomeS
         rel, payload = _contained_file(root, path_value, f"reference {stable_id} path")
         actual_sha = _sha256_bytes(payload)
         declared_sha = _required_text(item, "sha256", "asset_sha256", label=f"reference {stable_id} exact hash")
+        registry_asset_id = item.get("registry_asset_id", stable_id)
+        if not isinstance(registry_asset_id, str) or not registry_asset_id.strip():
+            _fail(f"reference {stable_id} registry_asset_id must be text")
         if declared_sha != actual_sha:
             _fail(f"reference {stable_id} exact bytes hash mismatch")
         if not isinstance(rights, (str, Mapping)) or not rights:
@@ -630,7 +642,7 @@ def _parse_package(root: Path, source_pin: AwesomeSeedanceSourcePin) -> AwesomeS
         try:
             references.append(
                 AwesomeSeedanceReference(
-                    stable_id=stable_id, source=source, rights=rights,
+                    stable_id=stable_id, registry_asset_id=registry_asset_id, source=source, rights=rights,
                     role=str(role), controls=_as_text_tuple(controls, f"reference {stable_id} controls", required=True),
                     must_not_control=_as_text_tuple(must_not, f"reference {stable_id} must_not_control", required=True),
                     position=int(position), path=rel, sha256=actual_sha, size_bytes=len(payload),
@@ -641,6 +653,8 @@ def _parse_package(root: Path, source_pin: AwesomeSeedanceSourcePin) -> AwesomeS
         hashes[rel.as_posix()] = actual_sha
     if len({ref.stable_id for ref in references}) != len(references):
         _fail("reference-map stable IDs must be unique")
+    if len({ref.registry_asset_id or ref.stable_id for ref in references}) != len(references):
+        _fail("reference-map registry_asset_id values must be unique")
     if tuple(ref.position for ref in references) != tuple(range(len(references))):
         _fail("reference-map positions must be contiguous and ordered from zero")
     for ref in references:
@@ -658,6 +672,7 @@ def _parse_package(root: Path, source_pin: AwesomeSeedanceSourcePin) -> AwesomeS
             ("shot_id", "id"), ("start_seconds", "start"), ("end_seconds", "end"),
             ("entry_state", "entry"), ("exit_state", "exit"),
             ("references", "reference_ids"), ("prompt_markers", "marker_order"),
+            ("provider_reference_ids", "provider_order"),
         ), f"shot {index}")
         shot_id = _required_text(item, "shot_id", "id", label=f"shot {index}")
         start = _strict_float(_required(item, "start_seconds", "start", label=f"shot {shot_id}"), f"shot {shot_id} start")
@@ -681,6 +696,9 @@ def _parse_package(root: Path, source_pin: AwesomeSeedanceSourcePin) -> AwesomeS
         authored[shot_id] = prompt
         markers_raw = item.get("prompt_markers", item.get("marker_order", ()))
         markers = _as_text_tuple(markers_raw, f"shot {shot_id} prompt_markers")
+        provider_refs = _as_text_tuple(item.get("provider_reference_ids", item.get("provider_order", refs)), f"shot {shot_id} provider_reference_ids")
+        if len(provider_refs) != len(refs) or set(provider_refs) != set(refs):
+            _fail(f"shot {shot_id} provider reference order must contain the same authored marker IDs")
         extracted = tuple(next(group for group in match.groups() if group is not None) for match in _MARKER_RE.finditer(prompt))
         if markers and markers != extracted:
             _fail(f"shot {shot_id} prompt marker order does not match authored prompt")
@@ -696,7 +714,7 @@ def _parse_package(root: Path, source_pin: AwesomeSeedanceSourcePin) -> AwesomeS
                     storyboard_beat_id=_required_text(item, "storyboard_beat_id", label=f"shot {shot_id}") if "storyboard_beat_id" in item else shot_id,
                     start_seconds=start, end_seconds=end, action=str(action), camera=str(camera),
                     audio=audio, entry_state=entry, exit_state=exit_state,
-                    reference_ids=refs, prompt=prompt, prompt_markers=extracted or markers,
+                    reference_ids=refs, provider_reference_ids=provider_refs, prompt=prompt, prompt_markers=extracted or markers,
                     character_ids=_as_text_tuple(item.get("character_ids", ()), f"shot {shot_id} character_ids"),
                     dialogue=item.get("dialogue", "") if isinstance(item.get("dialogue", ""), str) else _fail(f"shot {shot_id} dialogue must be text"),
                     narration=item.get("narration", "") if isinstance(item.get("narration", ""), str) else _fail(f"shot {shot_id} narration must be text"),

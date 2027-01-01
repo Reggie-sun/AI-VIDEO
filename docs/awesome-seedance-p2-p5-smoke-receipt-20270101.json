@@ -1,0 +1,51 @@
+{
+  "schema_version": "awesome-seedance-p2-p5-smoke-receipt/1",
+  "status": "pending_verification",
+  "adapter": {
+    "package_provenance_sha256": "072eca2e84d94237f142bab7b5d934808f0a5ec72f4fe8ef9efc1c5994a2bcd5",
+    "shot_content_hash": "02f2cef352714e78184455645f14df1de3146573f3d14f9e24c5cbd241482fbe",
+    "authored_prompt_sha256": "c80699a4ddc21acce54cbc0f4a4f900b61d997bcbe35dde1fabdb785b1e34f68",
+    "authored_marker_order": ["image:0", "image:1", "image:2"],
+    "provider_marker_order": ["image:1", "image:2", "image:0"],
+    "registry_asset_ids": ["act1-bowed-head", "act1-response", "act1-wrist-anchor"],
+    "mapping_receipt": "runs/awesome-seedance-p5-smoke-20270101/evidence/awesome-seedance-adapter/mapping-receipt.json",
+    "parity_gate": "runs/awesome-seedance-p5-smoke-20270101/evidence/parity-gate.json"
+  },
+  "execution": {
+    "root": "runs/awesome-seedance-p5-smoke-20270101",
+    "project_id": "1e644a27-44b4-4d02-b74f-b15da6cd994d",
+    "node_id": "node_a1sm0ke701",
+    "attempt_id": "awesome-seedance-p5-smoke-20270101",
+    "model_id": "seedance_2.6_flash",
+    "transport": "JimengCliTransport",
+    "request_hash": "d6f60a4222d3d067783d5896d63d9b77f0a3249d218ee8840b16b97c2c3318ab",
+    "submit_receipt": "runs/awesome-seedance-p5-smoke-20270101/state/paid-provider/submits/b77473289be596cdd4808fa4060be15253d9d08734ea7b477c8d1d178217e7d9.json",
+    "dispatch_receipt": "runs/awesome-seedance-p5-smoke-20270101/artifacts/provider-dispatch/jimeng/a7fe690183c8065c0040ea892b8b1e2569a83b5edba365515528934fcf1bb532.json",
+    "canvas_receipt": "runs/awesome-seedance-p5-smoke-20270101/artifacts/provider-canvas/jimeng/8dc82f355f8d43d00cfd4ee921a0f81f0ca5b3bd198d824dd3c4a1d1baa7133c.json",
+    "provider_resource_id": "7d3ae5ef-69a4-4042-b686-67ee64e50df6"
+  },
+  "media": {
+    "mp4": "runs/awesome-seedance-p5-smoke-20270101/state/video-generation/fetch/files/0a30b37854ec917f62c98eb0cf2d26c705990ac2d3f28921195e0abc98943e2f.mp4",
+    "sha256": "0a30b37854ec917f62c98eb0cf2d26c705990ac2d3f28921195e0abc98943e2f",
+    "size_bytes": 5255256,
+    "technical_evidence": "runs/awesome-seedance-p5-smoke-20270101/evidence/media/review.json",
+    "codec": "h264/aac",
+    "resolution": "854x480",
+    "duration_seconds": 15.073,
+    "semantic_review": "NOT_EVALUATED",
+    "human_acceptance": "NOT_EVALUATED"
+  },
+  "gemini": {
+    "audio_evidence": "runs/awesome-seedance-p5-smoke-20270101/evidence/gemini-audio-understanding.json",
+    "model_id": "gemini-3.8-flash",
+    "status": "SUCCEEDED",
+    "source_sha256": "0a30b37854ec917f62c98eb0cf2d26c705990ac2d3f28921195e0abc98943e2f",
+    "gmi_blind_review": "runs/awesome-seedance-p5-smoke-20270101/evidence/gmi-blind-review.json",
+    "gmi_verdict": "NOT_EVALUATED"
+  },
+  "route_decision": {
+    "default_route_switch": "BLOCKED",
+    "parity_gate": "PASS",
+    "reason": "The authored prompt, Registry hashes, native order, ProviderBoundVideoRequest hash and sealed Shot content hash match. Semantic video review, assembled review and HUMAN 1.0x acceptance remain incomplete."
+  }
+}

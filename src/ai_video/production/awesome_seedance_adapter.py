@@ -12,6 +12,7 @@ from typing import Any
 
 from ai_video.production.artifact_contracts import SourceReference
 from ai_video.production.hashing import canonical_sha256
+from ai_video.production.hashing import verify_artifact_hash
 from ai_video.production.models import (
     Character,
     DurationPolicy,
@@ -166,7 +167,11 @@ def _compile_projection(package: AwesomeSeedancePackage) -> AwesomeSeedanceCanon
             "continuity_constraints": _as_text_tuple(item.get("continuity_constraints", ()), f"scene {scene_id} continuity_constraints"),
             "visual_reference_asset_ids": _as_text_tuple(item.get("visual_reference_asset_ids", ()), f"scene {scene_id} visual_reference_asset_ids"),
         }))
-    reference_ids = {ref.stable_id for ref in package.references}
+    reference_ids = {
+        identifier
+        for ref in package.references
+        for identifier in (ref.stable_id, ref.registry_asset_id or ref.stable_id)
+    }
     for character in characters:
         unknown = set(character.reference_asset_ids) - reference_ids
         if unknown:
@@ -207,7 +212,8 @@ def _compile_projection(package: AwesomeSeedancePackage) -> AwesomeSeedanceCanon
     all_bindings: dict[str, AwesomeSeedanceRegistryBinding] = {}
     for ref in package.references:
         all_bindings[ref.stable_id] = AwesomeSeedanceRegistryBinding(
-            stable_id=ref.stable_id, source=ref.source, rights=ref.rights, role=ref.role,
+            stable_id=ref.stable_id, registry_asset_id=ref.registry_asset_id or ref.stable_id,
+            source=ref.source, rights=ref.rights, role=ref.role,
             controls=ref.controls, must_not_control=ref.must_not_control,
             ordered_position=ref.position, artifact_path=ref.path,
             exact_bytes_sha256=ref.sha256, size_bytes=ref.size_bytes,
@@ -220,15 +226,15 @@ def _compile_projection(package: AwesomeSeedancePackage) -> AwesomeSeedanceCanon
             canonical_role = _role(ref.role)
             rights_record_id, rights_status = _rights_projection(ref.rights, ref.stable_id)
             binding = ReferenceAssetBinding.create(
-                asset_id=ref.stable_id, asset_sha256=ref.sha256, role=canonical_role,
+                asset_id=ref.registry_asset_id or ref.stable_id, asset_sha256=ref.sha256, role=canonical_role,
                 source_path=str(ref.path), source_sha=ref.sha256, allowed_properties=ref.controls,
                 forbidden_properties=ref.must_not_control, transfers=ref.controls,
                 must_not_transfer=ref.must_not_control, native_role=ref.role,
                 rights_record_id=rights_record_id, rights_evidence_status=rights_status,
             )
-            selections.append(ReferenceSelection(need_id=f"{shot.shot_id}:reference:{ref_id}", asset_id=ref_id, binding=binding))
+            selections.append(ReferenceSelection(need_id=f"{shot.shot_id}:reference:{ref_id}", asset_id=ref.registry_asset_id or ref.stable_id, binding=binding))
         planning[shot.shot_id] = ReferencePlanningIntent(
-            structure="continuous", selections=tuple(selections), provider_marker_order=shot.reference_ids,
+            structure="continuous", selections=tuple(selections), provider_marker_order=shot.provider_reference_ids,
         )
         generation_intents[shot.shot_id] = GenerationIntent(
             reference_planning=planning[shot.shot_id],
@@ -267,7 +273,7 @@ def _compile_projection(package: AwesomeSeedancePackage) -> AwesomeSeedanceCanon
             "creation_receipt_id": f"awesome-seedance:{package.package_provenance_sha256}",
             "source_provenance": _source_provenance(package, f"shot:{shot.shot_id}", prompt_hashes[shot.shot_id]),
             "shot_id": shot.shot_id, "scene_id": shot.scene_id,
-            "storyboard_beat_id": shot.storyboard_beat_id, "intent": shot.action,
+            "storyboard_beat_id": shot.storyboard_beat_id, "intent": shot.prompt,
             "dialogue": shot.dialogue, "narration": shot.narration,
             "duration_policy": DurationPolicy(mode="fixed", seconds=shot.duration_seconds()),
             "character_ids": shot.character_ids or tuple(character.character_id for character in characters),
@@ -275,6 +281,15 @@ def _compile_projection(package: AwesomeSeedancePackage) -> AwesomeSeedanceCanon
             "visual_strategy": VisualStrategy.GENERATED_VIDEO,
             "required_asset_roles": (),
         })
+        canonical_override = brief_raw.get("canonical_shot")
+        if isinstance(canonical_override, Mapping) and canonical_override.get("shot_id") == shot.shot_id:
+            try:
+                reopened = Shot.model_validate(canonical_override)
+            except Exception as exc:
+                _fail(f"canonical_shot override is invalid: {exc}")
+            if reopened.intent != shot.prompt or not verify_artifact_hash(reopened):
+                _fail("canonical_shot override does not preserve the authored prompt or sealed hash")
+            canonical_shot = reopened
         canonical_shots.append(canonical_shot)
         shot_hashes[shot.shot_id] = canonical_shot.content_hash
     receipt = AwesomeSeedanceMappingReceipt(
@@ -282,8 +297,17 @@ def _compile_projection(package: AwesomeSeedancePackage) -> AwesomeSeedanceCanon
         upstream_commit=package.source_pin.commit, source_manifest_sha256=package.source_pin.source_manifest_sha256,
         package_provenance_sha256=package.package_provenance_sha256, input_file_hashes=package.input_file_hashes,
         shot_ids=tuple(shot.shot_id for shot in package.shots), shot_content_hashes=shot_hashes,
-        registry_asset_hashes={ref.stable_id: ref.sha256 for ref in package.references},
+        registry_asset_hashes={(ref.registry_asset_id or ref.stable_id): ref.sha256 for ref in package.references},
+        marker_to_registry_asset_id={ref.stable_id: (ref.registry_asset_id or ref.stable_id) for ref in package.references},
         ordered_reference_mapping={shot.shot_id: shot.reference_ids for shot in package.shots},
+        provider_reference_mapping={shot.shot_id: shot.provider_reference_ids for shot in package.shots},
+        provider_registry_order={
+            shot.shot_id: tuple(
+                next(ref.registry_asset_id or ref.stable_id for ref in package.references if ref.stable_id == marker)
+                for marker in shot.provider_reference_ids
+            )
+            for shot in package.shots
+        },
         authored_prompt_hashes=prompt_hashes,
     )
     return AwesomeSeedanceCanonicalPlan(
@@ -327,18 +351,22 @@ def attach_provider_bound_request(
     if request.target_shot_content_hash != matching.content_hash:
         _fail("ProviderBoundVideoRequest Shot content hash does not match adapter output")
     package_shot = next(shot for shot in plan.package.shots if shot.shot_id == request.target_shot_id)
+    marker_to_registry = {
+        ref.stable_id: (ref.registry_asset_id or ref.stable_id)
+        for ref in plan.package.references
+    }
+    expected_provider_ids = tuple(marker_to_registry[marker] for marker in package_shot.provider_reference_ids)
     expected_reference_hashes = {
-        ref.stable_id: ref.sha256
+        (ref.registry_asset_id or ref.stable_id): ref.sha256
         for ref in plan.package.references
         if ref.stable_id in package_shot.reference_ids
     }
     request_assets = tuple(getattr(request, "input_assets", ()))
     request_asset_ids = tuple(asset.asset_id for asset in request_assets)
-    expected_reference_ids = package_shot.reference_ids
-    if request_asset_ids != expected_reference_ids:
-        _fail("ProviderBoundVideoRequest reference order or set does not match authored plan")
+    if set(request_asset_ids) != set(expected_provider_ids):
+        _fail("ProviderBoundVideoRequest reference set does not match authored plan")
     for asset in request_assets:
-        if asset.asset_id in expected_reference_hashes and asset.asset_sha256 != expected_reference_hashes[asset.asset_id]:
+        if asset.asset_id not in expected_reference_hashes or asset.asset_sha256 != expected_reference_hashes[asset.asset_id]:
             _fail(f"ProviderBoundVideoRequest reference hash drift for {asset.asset_id}")
     request_hashes = dict(plan.mapping_receipt.provider_bound_request_hashes)
     request_hashes[request.target_shot_id] = request.provider_bound_request_hash

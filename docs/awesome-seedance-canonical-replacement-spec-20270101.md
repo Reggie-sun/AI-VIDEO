@@ -271,3 +271,16 @@ existing Shot Router and checks the exact Shot content hash before attaching it.
 QA intent remains evidence. `NOT_EVALUATED` is preserved and `EXEMPT` requires
 an explicit irrelevant-dimension declaration in the brief. Upstream scores do
 not become canonical PASS.
+
+## P2/P5 route gate
+
+The adapter accepts a stable authored marker ID such as `image:0`, an explicit
+canonical Registry asset ID and an explicit provider marker order. This keeps
+the authored prompt bytes unchanged while allowing the existing Jimeng compiler
+to emit native reference slots. The P5 smoke recorded the mapping, request,
+dispatch, canvas, submit, poll, fetch, MP4, technical media and Gemini audio
+receipts in a fresh root.
+
+The default `open-video` route must remain unchanged until semantic video review,
+assembled sequence review and HUMAN acceptance are complete. A real accepted
+submit and a Gemini audio observation do not satisfy those final gates.
