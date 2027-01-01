@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 import shutil
@@ -29,7 +28,14 @@ def _extract_json(value: str) -> dict:
     fenced = re.findall(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.S)
     candidates.extend(fenced)
     starts = [m.start() for m in re.finditer(r"\{", text)]
-    candidates.extend(text[start:] for start in starts)
+    decoder = json.JSONDecoder()
+    for start in starts:
+        try:
+            payload, _ = decoder.raw_decode(text[start:])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(payload, dict):
+            return payload
     for candidate in candidates:
         try:
             payload = json.loads(candidate)
@@ -40,13 +46,14 @@ def _extract_json(value: str) -> dict:
     raise ValueError("GMI response did not contain a JSON object")
 
 
-def build_prompt() -> str:
+def build_prompt(artifact_sha256: str) -> str:
     return (
         "你是普通观众，独立盲审这个视频。只看视频本身，不读取导演稿、prompt、"
         "分镜、参考图、旧报告、已知问题或修复建议，不要提出优化方案。请完整观看后只输出JSON，"
         "字段必须是 review_scope=assembled、verdict(PASS/FAIL/NOT_EVALUATED)、"
         "blocking_findings数组、time_ranges数组、audience_observations数组、context_provided=false。"
         "记录你是否看懂、物体从哪里来和去哪、动作因果、时间线重复或倒退、空间关系和声音造成的困惑。"
+        f"artifact_sha256 字段必须原样填写 {artifact_sha256}，这个字段只用于绑定审看片源。"
     )
 
 
@@ -96,9 +103,12 @@ def run_review(video: Path, *, model: str = "gemini-4-neon-high", timeout: int =
     with tempfile.TemporaryDirectory(prefix="gmi-blind-") as isolated:
         isolated_root = Path(isolated)
         isolated_video = isolated_root / "candidate.mp4"
-        shutil.copy2(video, isolated_video)
-        copied_sha = _sha256(isolated_video)
-        source_sha_after = _sha256(video)
+        try:
+            shutil.copy2(video, isolated_video)
+            copied_sha = _sha256(isolated_video)
+            source_sha_after = _sha256(video)
+        except OSError:
+            return _not_evaluated(source_sha_before, "source_copy_failed")
         if copied_sha != source_sha_before or source_sha_after != source_sha_before:
             return _not_evaluated(copied_sha, "source_changed_during_copy")
         command = [
@@ -106,7 +116,7 @@ def run_review(video: Path, *, model: str = "gemini-4-neon-high", timeout: int =
             "--model", model, "--mode", "plan",
             "--add-dir", str(isolated_root),
             "--print-timeout", f"{timeout}s", "--output-format", "json",
-            "-p", f"{build_prompt()} 只审查 {isolated_video}。",
+            "-p", f"{build_prompt(copied_sha)} 只审查 {isolated_video}。",
         ]
         try:
             result = subprocess.run(

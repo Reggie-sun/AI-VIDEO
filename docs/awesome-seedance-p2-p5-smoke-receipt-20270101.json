@@ -1,6 +1,6 @@
 {
   "schema_version": "awesome-seedance-p2-p5-smoke-receipt/1",
-  "status": "pending_verification",
+  "status": "blocked",
   "adapter": {
     "package_provenance_sha256": "072eca2e84d94237f142bab7b5d934808f0a5ec72f4fe8ef9efc1c5994a2bcd5",
     "shot_content_hash": "02f2cef352714e78184455645f14df1de3146573f3d14f9e24c5cbd241482fbe",
@@ -32,8 +32,9 @@
     "codec": "h264/aac",
     "resolution": "854x480",
     "duration_seconds": 15.073,
-    "semantic_review": "NOT_EVALUATED",
-    "human_acceptance": "NOT_EVALUATED"
+    "semantic_review": "ADVISORY",
+    "semantic_issues": ["low_resolution"],
+    "human_acceptance": "NO_GO"
   },
   "gemini": {
     "audio_evidence": "runs/awesome-seedance-p5-smoke-20270101/evidence/gemini-audio-understanding.json",
@@ -41,11 +42,12 @@
     "status": "SUCCEEDED",
     "source_sha256": "0a30b37854ec917f62c98eb0cf2d26c705990ac2d3f28921195e0abc98943e2f",
     "gmi_blind_review": "runs/awesome-seedance-p5-smoke-20270101/evidence/gmi-blind-review.json",
-    "gmi_verdict": "NOT_EVALUATED"
+    "gmi_verdict": "FAIL"
   },
   "route_decision": {
     "default_route_switch": "BLOCKED",
     "parity_gate": "PASS",
-    "reason": "The authored prompt, Registry hashes, native order, ProviderBoundVideoRequest hash and sealed Shot content hash match. Semantic video review, assembled review and HUMAN 1.0x acceptance remain incomplete."
+    "human_acceptance": "NO_GO",
+    "reason": "P2 parity and P5 execution pass. Gemini blind review is FAIL for motion/physics and action-audio mismatch, semantic advisory reports low resolution, and HUMAN 1.0x acceptance is NO_GO."
   }
 }

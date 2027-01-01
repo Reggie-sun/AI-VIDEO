@@ -266,10 +266,10 @@ accepted through `JimengCliTransport`, the MP4 was fetched through
 `VideoGenerationService`, and Gemini audio-understand succeeded for the exact
 MP4 SHA.
 
-The default route remains blocked. The fresh technical and audio evidence does
-not include a completed semantic video review, assembled blind review or HUMAN
-1.0x acceptance. The blind review receipt is `NOT_EVALUATED` because the GMI
-response omitted required fields.
+The default route remains blocked. The fresh technical and audio evidence is
+complete, but semantic review is advisory with a low-resolution issue, GMI blind
+review is `FAIL` on visible motion/physics and action-audio mismatch, and HUMAN
+1.0x acceptance is still pending.
 
 The P2 parity receipt now passes the exact sealed Shot content-hash check by
 reopening the canonical Shot bytes through the package. Prompt bytes, Registry

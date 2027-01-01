@@ -1,0 +1,19 @@
+{
+  "schema_version": "awesome-seedance-final-gates-receipt/1",
+  "artifact_sha256": "0a30b37854ec917f62c98eb0cf2d26c705990ac2d3f28921195e0abc98943e2f",
+  "artifact_path": "runs/awesome-seedance-p5-smoke-20270101/state/video-generation/fetch/files/0a30b37854ec917f62c98eb0cf2d26c705990ac2d3f28921195e0abc98943e2f.mp4",
+  "technical_review": "runs/awesome-seedance-p5-smoke-20270101/evidence/media/review.json",
+  "semantic_review": {
+    "path": "runs/awesome-seedance-p5-smoke-20270101/evidence/semantic-video-review.json",
+    "status": "ADVISORY",
+    "issues": ["low_resolution"]
+  },
+  "gmi_review": {
+    "path": "runs/awesome-seedance-p5-smoke-20270101/evidence/gmi-blind-review.json",
+    "verdict": "FAIL"
+  },
+  "human_acceptance": "NO_GO",
+  "human_decision_source": "user_response_to_exact_artifact_review_prompt",
+  "default_route": "BLOCKED",
+  "promotion_ready": false
+}
