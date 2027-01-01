@@ -1,0 +1,11 @@
+{
+  "schema_version": "awesome-seedance-repair-retry-receipt/1",
+  "status": "blocked_before_paid_submit",
+  "root": "runs/awesome-seedance-repair-20270102b",
+  "project_id": "ccd2f738-e8aa-4d26-8d11-1dc04f0714a6",
+  "node_id": "node_a1rep2retry",
+  "paid_submit": false,
+  "mp4": null,
+  "blocker": "PROMPT_EXPRESSION_UNSUPPORTED for the repaired full authored expression inventory",
+  "old_failed_mp4_reused": false
+}
