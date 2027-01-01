@@ -1,11 +1,15 @@
 {
   "schema_version": "awesome-seedance-repair-receipt/1",
-  "status": "blocked_planning_preflight",
+  "status": "known_no_effect_before_generation",
   "root": "runs/awesome-seedance-repair-20270102",
   "old_failed_mp4_reused": false,
-  "paid_submit": false,
+  "fresh_project": "361b95f1-66c7-4e81-8990-ce6ef4d612da",
+  "fresh_node": "node_a1rep202702",
+  "fresh_attempt": "awesome-seedance-repair-20270102",
+  "request_hash": "37fa21c8bbaac6ed73a09f307903f47ec81761da9d07476cbd51c2830c617d27",
+  "paid_submit": true,
+  "generation_submitted": false,
   "mp4": null,
-  "preview_reference": "runs/awesome-seedance-repair-20270102/evidence/repair-reference-preview.jpg",
-  "blocker": "planning preflight remains blocked after QA final-text mapping updates; the repaired intent does not yet satisfy the canonical readiness/selection gate",
-  "required_next_step": "repair the selected QA final-text and readiness mapping, then rerun canonical prepare before any paid submission"
+  "blocker": "Jimeng reference upload did not complete; canonical state recorded KNOWN_NO_EFFECT before provider generation.",
+  "evidence": "runs/awesome-seedance-repair-20270102/evidence/repair-preflight.json"
 }
