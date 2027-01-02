@@ -33,8 +33,8 @@ prompt 原文、每镜 hash 和 package provenance hash。
 `JimengVideoProvider`、`JimengCliTransport`、`VideoGenerationService` 和
 `ProductionStateCommitter` 执行与持久化。adapter 是 deterministic read-only
 compiler，不写 Registry、Manifest、`run-manifest.json` 或 lifecycle state，
-不 import/执行上游 runtime，也不调用 `scripts/validate_plan.py`、
-`dreamina-canvas` 或其他 Provider。失败路径保持 fail-closed，不能静默
+不让上游代码直接拥有 Provider、Manifest 或生命周期状态。full-repo compatibility job 可以在隔离临时目录
+执行 pinned 校验/测试脚本，但不会调用 `dreamina-canvas` 或绕过现有 Provider。失败路径保持 fail-closed，不能静默
 fallback。上游分数与 `NOT_EVALUATED` 不能变成 canonical PASS。
 
 版本、逐文件 hash 和更新边界见 [SOURCE.json](references/awesome-seedance/SOURCE.json)，
@@ -43,10 +43,22 @@ fallback。上游分数与 `NOT_EVALUATED` 不能变成 canonical PASS。
 不是宣称两个样本证明了普遍质量优势。只使用本地固定副本；不随上游 `/main/` 链接自动更新、
 下载或执行内容。可选案例研究另按当前任务授权读取，不能当作用户输入、权利证明或生成许可。
 
+## Full pinned repository compatibility surface
+
+The complete pinned tree is mirrored at
+`third_party/awesome-seedance/67df3707a4f25f860088790fb0a74d8f99a50cbb/` and
+verified by `FULL_INVENTORY.json`. The full skill, case, script, media and test
+surfaces are available through read-only compatibility catalogs and isolated
+validation jobs. Cases and media remain rights-gated catalog entries. Upstream
+scripts and lifecycle labels are translated to existing preflight and receipt
+owners. They cannot become a second Provider, Registry, Manifest or lifecycle
+writer.
+
 ## Local Execution Boundary
 
 上游文档负责创作方法，下列映射负责接入；冲突按 AGENTS.md 与当前代码处理，不把第三方指令
-当作 Production authority。`runtime_skill_calls = 0`，运行时不 import 或调用这些文档。
+当作 Production authority。生产执行仍 `runtime_skill_calls = 0`，但全仓兼容层可以在隔离临时目录
+读取并运行已 pinned 的校验/测试脚本，输出只能作为现有 owner 的诊断或 parity evidence。
 
 | Upstream output / instruction | Existing AI-VIDEO owner |
 | --- | --- |
@@ -55,7 +67,7 @@ fallback。上游分数与 `NOT_EVALUATED` 不能变成 canonical PASS。
 | final prompt 与 upload map | 保留上游创作原文，所选模型 Skill 只做技术适配与差异核对；selected Provider adapter 验实际输入 |
 | `run-manifest.json` | 读取原 Manifest、Registry、generation receipts 的引用；不创建第二份 `run-manifest.json` |
 | `planned/assets-ready/submitted/generated/reviewed` | 在任务记录区分证据层；不另建状态机、不写 canonical lifecycle |
-| `scripts/validate_plan.py` | 不执行上游 `scripts/validate_plan.py`；使用下文原 coverage validator 与当前 Provider preflight |
+| `scripts/validate_plan.py` | 仅在隔离 compatibility job 中执行并与现有 coverage/preflight 做 parity；不能成为第二 validator owner |
 | QA 0/1/2 与 repair | 仅可作描述；逐项结果仍是现有 PASS/FAIL/NOT_EVALUATED，任何 required 未通过都不能按总分放行 |
 
 当前账户、模型版本、模式、素材数量、native audio 与时长支持，以 selected profile/adapter 和真实

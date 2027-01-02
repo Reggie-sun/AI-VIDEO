@@ -1,0 +1,18 @@
+{
+  "artifact_sha256": "cb58b4ff92dfca2ff6946355fa6f5ed2d0a9f7460aa122113849fb7c173821fd",
+  "review_scope": "assembled",
+  "verdict": "PASS",
+  "blocking_findings": [],
+  "time_ranges": [
+    "00:00-00:05",
+    "00:05-00:13",
+    "00:13-00:15"
+  ],
+  "audience_observations": [
+    "00:00-00:05: Single-shot interrogation room scene with a handcuffed young man looking down while an off-screen male voice asks in Mandarin why he insists on using GPT, Claude, and Gemini instead of domestic models; the subject keeps his mouth closed and slowly raises a fierce glare toward the camera.",
+    "00:05-00:13: The subject delivers an escalating, angry Mandarin response complaining about expensive subscriptions, weak models, and watered-down API relays; lip-sync, jaw movement, bared teeth, and neck tension align closely with the spoken audio and room acoustics.",
+    "00:13-00:15: After the final shouted line, the subject pants heavily while glaring at the camera as the shot fades smoothly to dark with matching room tone.",
+    "Visual continuity is stable throughout the 15-second 854x480 clip with coherent anatomy, intact handcuff chain geometry, steady fluorescent lighting, and no watermarks or garbled text; non-blocking minor note: his forearms and cuffed hands remain almost completely stationary on the table even during the emotional peak at 00:10-00:13."
+  ],
+  "context_provided": false
+}

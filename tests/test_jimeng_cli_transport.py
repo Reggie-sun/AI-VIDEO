@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import struct
+import zlib
 import subprocess
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
@@ -38,10 +40,26 @@ NOW = datetime(2026, 12, 24, 16, 0, tzinfo=UTC)
 USER_ID = "user-secret-12345"
 ACCOUNT_HASH = hashlib.sha256(USER_ID.encode("utf-8")).hexdigest()
 PROJECT_ID = "3980b3ae-8fe6-4926-a6d8-53330e300896"
-NODE_ID = "node_clitest01"
+NODE_ID = "node_c0d3test01"
 UPLOAD_RES_ID = "11111111-2222-3333-4444-555555555555"
 OUT_RES_ID = "a6f82f10-bbe0-4a61-b54e-5e8e1acb6edf"
 VIDEO_BYTES = b"\x00\x00\x00\x18ftypmp42" + b"cli-test-video-bytes"
+
+
+def _png_bytes(width: int = 1280, height: int = 720) -> bytes:
+    """Return a valid opaque RGBA PNG for Registry reopen tests."""
+    raw = b"".join(b"\x00" + (b"\x20\x20\x20\xff" * width) for _ in range(height))
+
+    def chunk(kind: bytes, payload: bytes) -> bytes:
+        body = kind + payload
+        return struct.pack(">I", len(payload)) + body + struct.pack(">I", zlib.crc32(body) & 0xffffffff)
+
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(raw, 9))
+        + chunk(b"IEND", b"")
+    )
 VIDEO_SHA = hashlib.sha256(VIDEO_BYTES).hexdigest()
 
 
@@ -513,6 +531,24 @@ def test_cli_transport_pre_admit_guards_and_zero_retry_on_timeout():
     assert sum(1 for c in calls if c[1:3] == ("node", "run")) == 1
 
 
+@pytest.mark.parametrize("node_id", [
+    "node_clitest01", "node_c0d3test0", "node_c0d3test011", "node_C0d3test01",
+    "node_c0d3testi1", "node_c0d3testl1", "node_c0d3testo1", "node_c0d3testu1",
+])
+def test_cli_node_id_format_is_validated_before_account_or_upload(node_id):
+    profile = _profile().model_copy(update={"node_id": node_id})
+    runner, calls = _fake_cli_runner()
+    with pytest.raises(AiVideoError) as exc:
+        JimengCliTransport(runner=runner).submit_cli(
+            profile=profile,
+            cli_params=cli_video_params(profile=profile, prompt="p", materials=()),
+            materials=(),
+            admit=lambda _: pytest.fail("must not admit"),
+        )
+    assert exc.value.code is ErrorCode.VIDEO_REQUEST_INVALID
+    assert calls == []
+
+
 def test_cli_transport_download_checksum_and_promote_sample():
     profile = _profile(model_id="seedance_2.5_draft", resolution="480p")
     runner, _ = _fake_cli_runner(reported_sha="0" * 64)
@@ -624,7 +660,7 @@ def test_submit_cli_item_error_and_driver_factory_and_transport_mismatch(tmp_pat
 
 
 def _durable_cli_case(root, monkeypatch, runner):
-    raw_img = b"cli-image-bytes"
+    raw_img = _png_bytes()
     profile = _profile(model_id="seedance_2.6_flash", input_mode="multimodal", resolution="480p")
     transport = JimengCliTransport(runner=runner)
     provider = JimengVideoProvider(

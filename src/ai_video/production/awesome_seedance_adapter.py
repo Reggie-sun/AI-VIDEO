@@ -26,6 +26,10 @@ from ai_video.production.models import (
     VisualStrategy,
 )
 from ai_video.production.reference_planning_contracts import (
+    ReferenceEvent,
+    ReferenceAnchor,
+    ShotCameraReference,
+    ShotFacet,
     ReferenceAssetBinding,
     ReferencePlanningIntent,
     ReferenceSelection,
@@ -47,6 +51,7 @@ from .awesome_seedance_loader import (
     AwesomeSeedanceAdapterError, _as_text_tuple, _parse_package, _role,
     _sha256_bytes, _fail, verify_pinned_awesome_seedance_source,
 )
+from .awesome_seedance_full_repo import verify_full_repository_inventory
 
 def _source_provenance(package: AwesomeSeedancePackage, name: str, content_hash: str) -> tuple[SourceReference, ...]:
     return (
@@ -56,6 +61,16 @@ def _source_provenance(package: AwesomeSeedancePackage, name: str, content_hash:
             content_hash=content_hash,
         ),
     )
+
+
+_FACET_ALIASES = {
+    "spatial": "spatial_precision",
+    "identity": "identity_consistency",
+    "product": "product_accuracy",
+    "contact": "contact_timing",
+    "physics": "continuous_physics",
+    "blocking": "multi_subject_blocking",
+}
 
 
 def _seal_artifact(model_type: type, values: Mapping[str, Any]) -> Any:
@@ -233,8 +248,17 @@ def _compile_projection(package: AwesomeSeedancePackage) -> AwesomeSeedanceCanon
                 rights_record_id=rights_record_id, rights_evidence_status=rights_status,
             )
             selections.append(ReferenceSelection(need_id=f"{shot.shot_id}:reference:{ref_id}", asset_id=ref.registry_asset_id or ref.stable_id, binding=binding))
-        planning[shot.shot_id] = ReferencePlanningIntent(
-            structure="continuous", selections=tuple(selections), provider_marker_order=shot.provider_reference_ids,
+            structure = "multi_shot" if len(package.shots) > 1 else "continuous"
+            planning[shot.shot_id] = ReferencePlanningIntent(
+            facets=tuple(ShotFacet(_FACET_ALIASES.get(item, item)) for item in shot.facets),
+                structure=structure,
+                segment_ids=tuple(item.shot_id for item in package.shots) if structure == "multi_shot" else (),
+            events=tuple(ReferenceEvent.model_validate(item) for item in shot.events),
+            anchors=tuple(ReferenceAnchor.model_validate(item) for item in shot.anchors),
+            selections=tuple(selections), provider_marker_order=shot.provider_reference_ids,
+            camera_references=tuple(ShotCameraReference.model_validate(item) for item in shot.camera_references),
+            natural_generation=shot.natural_generation,
+            motion_reference_policy=shot.motion_reference_policy,
         )
         generation_intents[shot.shot_id] = GenerationIntent(
             reference_planning=planning[shot.shot_id],
@@ -316,6 +340,12 @@ def _compile_projection(package: AwesomeSeedancePackage) -> AwesomeSeedanceCanon
         reference_planning=planning,
         registry_bindings=tuple(registry_bindings), deliverables=package.deliverables,
         qa_intent=package.qa_intent, mapping_receipt=receipt,
+        master_reference_prompt=package.master_reference_prompt,
+        storyboard_prompt=package.storyboard_prompt,
+        control_structure=package.control_structure,
+        extension_plan=package.extension_plan,
+        segment_handoff=package.segment_handoff,
+        provider_capabilities=package.provider_capabilities,
     )
 
 
@@ -402,6 +432,10 @@ def resolve_with_shot_router(
 
     if shot_id not in plan.reference_planning:
         _fail(f"Shot {shot_id} is absent from the adapter plan")
+    if plan.extension_plan is not None:
+        _fail("awesome-seedance extension_plan is not expressible by the selected Jimeng CLI profile")
+    if plan.segment_handoff is not None:
+        _fail("awesome-seedance segment_handoff is not expressible by the selected Jimeng CLI profile")
     result = shot_router.resolve_requirement(**router_arguments)
     request = getattr(result, "provider_bound_request", None)
     if request is None:
@@ -414,11 +448,22 @@ def resolve_with_shot_router(
 class AwesomeSeedanceCanonicalAdapter:
     """Stable object-oriented entry point used by open-video routing."""
 
-    def __init__(self, *, source_root: str | Path | None = None) -> None:
+    def __init__(self, *, source_root: str | Path | None = None,
+                 full_repo_root: str | Path | None = None) -> None:
         self.source_root = Path(source_root) if source_root is not None else None
+        self.full_repo_root = Path(full_repo_root) if full_repo_root is not None else None
 
     def verify_source(self) -> AwesomeSeedanceSourcePin:
         return verify_pinned_awesome_seedance_source(self.source_root)
+
+    def verify_full_repository(self):
+        """Verify the optional full pinned mirror without changing canonical state."""
+        root = self.full_repo_root
+        if root is None:
+            root = Path(__file__).resolve().parents[3] / "third_party/awesome-seedance" / PINNED_COMMIT
+        return verify_full_repository_inventory(
+            root, root.parent / f"FULL_INVENTORY-{PINNED_COMMIT}.json"
+        )
 
     def compile(self, package_root: str | Path) -> AwesomeSeedanceCanonicalPlan:
         return compile_awesome_seedance_package(package_root, source_root=self.source_root)

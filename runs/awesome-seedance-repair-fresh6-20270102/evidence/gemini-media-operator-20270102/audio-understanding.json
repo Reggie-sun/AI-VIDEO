@@ -1,0 +1,45 @@
+{
+  "schema_version": "audio-understanding-evidence/1",
+  "source_sha256": "cb58b4ff92dfca2ff6946355fa6f5ed2d0a9f7460aa122113849fb7c173821fd",
+  "source_size_bytes": 6429317,
+  "audio_sha256": "2eed80b68a40fb0647a573630c584a0f6bb501fc0a524b97d51550f6afc1eb91",
+  "audio_size_bytes": 2662524,
+  "duration_seconds": 15.09297052154195,
+  "audio_start_seconds": 0.0,
+  "request_fingerprint": "7519ae6e9afdd76296a247affd6928b7f10b235ceabc20552d849b8733e54494",
+  "requested_model_id": "gemini-3.8-flash",
+  "response_model_id": "gemini-3.8-flash",
+  "response_sha256": "886a0dea860dec372b6ed3af791cea6e41be01f59a01af9f9cc697b56ce4c093",
+  "observations": {
+    "segments": [
+      {
+        "start_seconds": 0.9,
+        "end_seconds": 4.5,
+        "text": "为什么非得用GPT、Claude、Gemini？国内没有大模型？",
+        "speaker": "Speaker 1"
+      },
+      {
+        "start_seconds": 4.8,
+        "end_seconds": 8.5,
+        "text": "订阅一个比一个贵，模型一个比一个弱。",
+        "speaker": "Speaker 2"
+      },
+      {
+        "start_seconds": 8.7,
+        "end_seconds": 13.0,
+        "text": "我找的那些中转呢，他妈的全在掺水，你以为我没试过吗？",
+        "speaker": "Speaker 2"
+      }
+    ],
+    "voice_description": "Speaker 1 has a clear, mid-range male voice. Speaker 2 has a deeper, resonant male voice that becomes strained and raw when yelling.",
+    "delivery_description": "Speaker 1 speaks casually with an inquisitive tone at a moderate pace. Speaker 2 starts in a bitter, conversational tone, quickly escalating in volume and pitch into an explosive, furious shout.",
+    "background_sounds": [
+      "room reverberation"
+    ],
+    "uncertainties": []
+  },
+  "proof_boundary": "analyzer observations; not QA/human/timing acceptance",
+  "media_path": "/home/reggie/vscode_folder/AI-VIDEO/runs/awesome-seedance-repair-fresh6-20270102/state/video-generation/fetch/files/cb58b4ff92dfca2ff6946355fa6f5ed2d0a9f7460aa122113849fb7c173821fd.mp4",
+  "analysis_audio_derivation": "full_source_track_pcm_derivative",
+  "human_acceptance": "NOT_EVALUATED"
+}

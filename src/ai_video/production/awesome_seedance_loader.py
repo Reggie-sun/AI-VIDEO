@@ -24,6 +24,11 @@ from .awesome_seedance_contracts import (
     AwesomeSeedanceReference,
     AwesomeSeedanceShot,
     AwesomeSeedanceSourcePin,
+    AwesomeSeedanceControlStructure,
+    AwesomeSeedanceExtensionPlan,
+    AwesomeSeedancePromptArtifact,
+    AwesomeSeedanceProviderCapabilitySnapshot,
+    AwesomeSeedanceSegmentHandoff,
 )
 
 
@@ -315,6 +320,8 @@ _SHOT_FIELDS = {
     "exit_state", "exit", "references", "reference_ids", "prompt", "prompt_markers",
     "marker_order", "dialogue", "narration",
     "character_ids", "provider_reference_ids", "provider_order",
+    "facets", "events", "anchors", "camera_references", "natural_generation",
+    "motion_reference_policy",
 }
 _BRIEF_FIELDS = {
     "concept", "title", "subject", "objective", "audience", "duration_seconds", "duration",
@@ -458,7 +465,9 @@ def _reject_lifecycle_payload(value: object, label: str) -> None:
             normalized = _normalise_field_name(str(key))
             check_item = re.fullmatch(r"qa_intent\.(?:checks|dimensions)\[\d+\]", label)
             rights_item = label.endswith(".rights") and normalized in {"status", "evidence_status"}
-            if normalized in _LIFECYCLE_KEYS and not (check_item and normalized == "status") and not rights_item:
+            semantic_item = any(token in label for token in (".events[", ".anchors[", ".camera_references["))
+            semantic_field = semantic_item and normalized in {"phase", "control", "priority", "kind"}
+            if normalized in _LIFECYCLE_KEYS and not semantic_field and not (check_item and normalized == "status") and not rights_item:
                 _fail(f"{label} cannot provide lifecycle state or receipts")
             _reject_lifecycle_payload(nested, f"{label}.{key}")
     elif isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
@@ -492,6 +501,9 @@ def _parse_package(root: Path, source_pin: AwesomeSeedanceSourcePin) -> AwesomeS
         "references", "shot_plan", "shot_plan_path", "shots", "authored_prompts",
         "authored_prompts_path", "deliverables", "deliverables_path", "qa_intent",
         "qa_intent_path", "reference-map", "shot-plan", "authored-prompts", "qa-intent",
+        "master_reference_prompt", "master_reference_prompt_path", "storyboard_prompt",
+        "storyboard_prompt_path", "control_structure", "extension_plan", "segment_handoff",
+        "provider_capabilities",
     }
     for alias, canonical in (
         ("reference-map", "reference_map"),
@@ -575,6 +587,54 @@ def _parse_package(root: Path, source_pin: AwesomeSeedanceSourcePin) -> AwesomeS
 
     deliverables = pick("deliverables", "deliverables_path", "deliverables", default={})
     qa_intent = pick("qa_intent", "qa_intent_path", "qa_intent", default={})
+    def prompt_artifact(inline: str, path_key: str, label: str):
+        if inline not in raw and path_key not in raw:
+            return None
+        value = pick(inline, path_key, label)
+        if isinstance(value, Mapping):
+            text = value.get("text")
+            source_path = value.get("source_path")
+            declared_hash = value.get("sha256")
+        else:
+            text = value
+            source_path = None
+            declared_hash = None
+        if not isinstance(text, str) or not text:
+            _fail(f"{label} must contain non-empty text")
+        import hashlib
+        actual_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        if declared_hash is not None and declared_hash != actual_hash:
+            _fail(f"{label} sha256 does not match exact text bytes")
+        return AwesomeSeedancePromptArtifact(
+            text=text, sha256=actual_hash,
+            source_path=Path(source_path) if isinstance(source_path, str) else None,
+        )
+    master_reference_prompt = prompt_artifact("master_reference_prompt", "master_reference_prompt_path", "master_reference_prompt")
+    storyboard_prompt = prompt_artifact("storyboard_prompt", "storyboard_prompt_path", "storyboard_prompt")
+    control_structure = raw.get("control_structure")
+    if control_structure is not None:
+        try:
+            control_structure = AwesomeSeedanceControlStructure.model_validate(control_structure)
+        except ValidationError as exc:
+            _fail(f"control_structure is invalid: {exc}")
+    extension_plan = raw.get("extension_plan")
+    if extension_plan is not None:
+        try:
+            extension_plan = AwesomeSeedanceExtensionPlan.model_validate(extension_plan)
+        except ValidationError as exc:
+            _fail(f"extension_plan is invalid: {exc}")
+    segment_handoff = raw.get("segment_handoff")
+    if segment_handoff is not None:
+        try:
+            segment_handoff = AwesomeSeedanceSegmentHandoff.model_validate(segment_handoff)
+        except ValidationError as exc:
+            _fail(f"segment_handoff is invalid: {exc}")
+    provider_capabilities = raw.get("provider_capabilities")
+    if provider_capabilities is not None:
+        try:
+            provider_capabilities = AwesomeSeedanceProviderCapabilitySnapshot.model_validate(provider_capabilities)
+        except ValidationError as exc:
+            _fail(f"provider_capabilities is invalid: {exc}")
     if not isinstance(deliverables, Mapping) or not isinstance(qa_intent, Mapping):
         _fail("deliverables and qa_intent must be objects")
     _reject_lifecycle_payload(brief, "brief")
@@ -718,6 +778,12 @@ def _parse_package(root: Path, source_pin: AwesomeSeedanceSourcePin) -> AwesomeS
                     character_ids=_as_text_tuple(item.get("character_ids", ()), f"shot {shot_id} character_ids"),
                     dialogue=item.get("dialogue", "") if isinstance(item.get("dialogue", ""), str) else _fail(f"shot {shot_id} dialogue must be text"),
                     narration=item.get("narration", "") if isinstance(item.get("narration", ""), str) else _fail(f"shot {shot_id} narration must be text"),
+                    facets=_as_text_tuple(item.get("facets", ()), f"shot {shot_id} facets"),
+                    events=tuple(item.get("events", ())),
+                    anchors=tuple(item.get("anchors", ())),
+                    camera_references=tuple(item.get("camera_references", ())),
+                    natural_generation=_as_text_tuple(item.get("natural_generation", ()), f"shot {shot_id} natural_generation"),
+                    motion_reference_policy=str(item.get("motion_reference_policy", "auto")),
                 )
             )
         except (ValidationError, ValueError, TypeError) as exc:
@@ -740,11 +806,20 @@ def _parse_package(root: Path, source_pin: AwesomeSeedanceSourcePin) -> AwesomeS
         "authored_prompts": authored,
         "deliverables": deliverables,
         "qa_intent": qa_intent,
+        "master_reference_prompt": master_reference_prompt.model_dump(mode="json") if master_reference_prompt else None,
+        "storyboard_prompt": storyboard_prompt.model_dump(mode="json") if storyboard_prompt else None,
+        "control_structure": control_structure.model_dump(mode="json") if control_structure else None,
+        "extension_plan": extension_plan.model_dump(mode="json") if extension_plan else None,
+        "segment_handoff": segment_handoff.model_dump(mode="json") if segment_handoff else None,
+        "provider_capabilities": provider_capabilities.model_dump(mode="json") if provider_capabilities else None,
     })
     return AwesomeSeedancePackage(
         package_root=root,
         package_provenance_sha256=package_provenance,
         brief=dict(brief), references=tuple(references), shots=tuple(shots),
         authored_prompts=dict(authored), deliverables=dict(deliverables), qa_intent=dict(qa_intent),
+        master_reference_prompt=master_reference_prompt, storyboard_prompt=storyboard_prompt,
+        control_structure=control_structure, extension_plan=extension_plan,
+        segment_handoff=segment_handoff, provider_capabilities=provider_capabilities,
         input_file_hashes=dict(sorted(hashes.items())), source_pin=source_pin,
     )

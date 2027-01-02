@@ -1,0 +1,33 @@
+{
+  "schema_version": "gemini-media-repair-proposal/1",
+  "source_sha256": "cb58b4ff92dfca2ff6946355fa6f5ed2d0a9f7460aa122113849fb7c173821fd",
+  "source_path": "runs/awesome-seedance-repair-fresh6-20270102/state/video-generation/fetch/files/cb58b4ff92dfca2ff6946355fa6f5ed2d0a9f7460aa122113849fb7c173821fd.mp4",
+  "proposal_status": "NO_REPAIR_REQUIRED",
+  "blocking_findings": [],
+  "audio_evidence": {
+    "path": "runs/awesome-seedance-repair-fresh6-20270102/evidence/gemini-media-operator-20270102/audio-understanding.json",
+    "source_sha256": "cb58b4ff92dfca2ff6946355fa6f5ed2d0a9f7460aa122113849fb7c173821fd",
+    "response_sha256": "886a0dea860dec372b6ed3af791cea6e41be01f59a01af9f9cc697b56ce4c093"
+  },
+  "video_evidence": {
+    "path": "runs/awesome-seedance-repair-fresh6-20270102/evidence/gemini-media-operator-20270102/video-understanding.json",
+    "operator_execution": "SUCCEEDED",
+    "prior_exact_sha_verdict": "PASS",
+    "verdict": "PASS",
+    "blocking_findings": [],
+    "audience_observations": [
+      "Strong single-shot dramatic performance with believable emotional escalation, clean interrogation-room atmosphere, and coherent audio-visual synchronization.",
+      "Off-screen interrogator line and on-screen suspect response are clearly differentiated in voice timbre and mouth-movement gating.",
+      "The handcuff slam onto the metal table around 11.9-12.1s lands cleanly with matching impact audio and natural motion blur without breaking hand or chain geometry.",
+      "Non-blocking note: output resolution is 854x480 (480p), so fine detail is slightly soft compared to HD deliverables.",
+      "Non-blocking note: the suspect's arms and torso stay very still during 5.0-11.7s prior to the table slam, which feels slightly stiff though plausible for a restrained posture.",
+      "Non-blocking note: dialogue includes colloquial Mandarin profanity around 10.0-10.6s, fitting the gritty tone but worth noting if platform content moderation applies."
+    ]
+  },
+  "proposed_changes": [],
+  "canonical_action": "prepare_only",
+  "paid_attempt_requested": false,
+  "production_state_mutation": "none",
+  "created_at": "2027-01-02T00:30:26.517836+00:00",
+  "proposal_sha256": "81e5b03e9866c51b20d57f646f5d710cb89d18e329768a9084a4abdd937e3b3d"
+}

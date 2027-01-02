@@ -95,7 +95,8 @@ def _bind_review(payload: object, artifact_sha256: str) -> dict:
         return _not_evaluated(artifact_sha256, f"response_schema_invalid:{type(exc).__name__}")
 
 
-def run_review(video: Path, *, model: str = "gemini-4-neon-high", timeout: int = 240) -> dict:
+def run_review(video: Path, *, model: str = "gemini-4-neon-high", timeout: int = 240,
+               allow_commands: bool = False) -> dict:
     try:
         source_sha_before = _sha256(video)
     except OSError:
@@ -118,6 +119,12 @@ def run_review(video: Path, *, model: str = "gemini-4-neon-high", timeout: int =
             "--print-timeout", f"{timeout}s", "--output-format", "json",
             "-p", f"{build_prompt(copied_sha)} 只审查 {isolated_video}。",
         ]
+        if allow_commands:
+            # The video operator runs in an isolated temp directory containing
+            # only the copied MP4. This permission is scoped to that sandbox so
+            # Gemini can use its media inspection tools, while it cannot reach
+            # the project Manifest, Registry or Provider credentials.
+            command.insert(1, "--dangerously-skip-permissions")
         try:
             result = subprocess.run(
                 command, capture_output=True, text=True, timeout=timeout + 30,
@@ -144,8 +151,11 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--model", default="gemini-4-neon-high")
     parser.add_argument("--timeout", type=int, default=240)
+    parser.add_argument("--allow-command", action="store_true",
+                        help="allow media-tool commands inside the isolated review directory")
     args = parser.parse_args()
-    args.output.write_text(json.dumps(run_review(args.video, model=args.model, timeout=args.timeout), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    args.output.write_text(json.dumps(run_review(args.video, model=args.model, timeout=args.timeout,
+                                                 allow_commands=args.allow_command), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return 0
 
 

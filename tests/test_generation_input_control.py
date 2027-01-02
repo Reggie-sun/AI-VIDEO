@@ -43,7 +43,6 @@ def _asset(asset_id, *, role="identity", sha256="a" * 64, owner="person-a",
 
 
 def _requirement_with_assets(*assets):
-    from ai_video.production.video_requirement import SemanticReferenceRole
     from test_production_generation_decision import setup_decision
 
     requirement = setup_decision()["projection"].requirement
@@ -165,6 +164,33 @@ def test_requirement_expression_accepts_typed_input_control_and_omits_legacy_non
         production_owner="qa_acceptance",
     )
     assert "input_control" not in legacy.model_dump(mode="json")
+
+
+def test_native_text_fragment_requires_terminal_bytes_but_allows_marker_remapping():
+    from ai_video.production.generation_input_control import native_text_fragment_present
+
+    assert not native_text_fragment_present("authored line\n", "authored line")
+    assert native_text_fragment_present(
+        "Use {{image:0}} for identity.", "Use {{image:1}} for identity."
+    )
+    assert not native_text_fragment_present("authored line", "changed authored text")
+
+
+def test_input_control_issues_uses_terminal_whitespace_normalization_for_authored_fragments():
+    from ai_video.production.generation_input_control import input_control_issues
+
+    asset = _asset("person-ref")
+    duty = _duty(asset, scope="Use {{image:0}} only for identity.")
+    expression = _reference_expression(
+        "whitespace-reference",
+        (duty,),
+        text=("Use {{image:0}} only for identity.",),
+    )
+    requirement = _requirement_with_assets(asset)
+
+    assert input_control_issues(
+        (expression,), requirement, "Use {{image:1}} only for identity."
+    ) == {}
 
 
 @pytest.mark.parametrize("invalid_control", [

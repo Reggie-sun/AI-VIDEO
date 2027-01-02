@@ -1,0 +1,27 @@
+{
+  "schema_version": "gemini-media-canonical-prepare/1",
+  "source_mp4_sha256": "cb58b4ff92dfca2ff6946355fa6f5ed2d0a9f7460aa122113849fb7c173821fd",
+  "operator_evidence": {
+    "audio_path": "runs/awesome-seedance-repair-fresh6-20270102/evidence/gemini-media-operator-20270102/audio-understanding.json",
+    "video_path": "runs/awesome-seedance-repair-fresh6-20270102/evidence/gemini-media-operator-20270102/video-understanding.json",
+    "video_verdict": "PASS",
+    "repair_proposal_path": "runs/awesome-seedance-repair-fresh6-20270102/evidence/gemini-repair-proposal-20270102.json",
+    "repair_proposal_file_sha256": "6b6c243a7aaed9feaf2f6bd0ab7e54d5b49d0edc18987f244781c8ab802d1889"
+  },
+  "prepare_outcome": "compiled",
+  "prepare_type": "CompiledProviderVideoRequest",
+  "request_input_hash": "b41ebb97bc2c595825d692dd07c87cc86341385bc6260c55ccb6f2849beccc6e",
+  "resolved_generation_hash": "738d9314047007be26bad05ea9a210c04fc9b24ffb1706240d4fb1c367e6a718",
+  "canonical_owners": [
+    "Shot Router",
+    "ProviderBoundVideoRequest",
+    "JimengVideoProvider",
+    "JimengCliTransport",
+    "VideoGenerationService",
+    "ProductionStateCommitter"
+  ],
+  "paid_attempt_started": false,
+  "production_state_mutation": "none",
+  "prepared_at": "2027-01-02T02:17:06.309832+00:00",
+  "receipt_sha256": "04a4929efc194df8ee642b428ab005449d36555814ef01720014cd7b4aacbb07"
+}

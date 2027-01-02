@@ -5,6 +5,7 @@ There is no selection, timeline, media lookup, authorization or state here.
 """
 
 from collections import defaultdict
+import re
 from typing import Annotated, Literal
 
 from pydantic import Field, field_validator, model_validator
@@ -37,6 +38,25 @@ class NativeTextMapping(StrictModel):
             raise ValueError("native text mapping paths must be unique")
         return self
 
+
+
+_REFERENCE_MARKER = re.compile(r"\{\{(?:image|audio|video):[0-9]+\}\}")
+
+def native_text_fragment_present(fragment: str, prompt: str) -> bool:
+    """Match authored prose while allowing only positional reference-marker remapping."""
+    if fragment in prompt:
+        return True
+    matches = tuple(_REFERENCE_MARKER.finditer(fragment))
+    if not matches:
+        return False
+    parts = []
+    cursor = 0
+    for match in matches:
+        parts.append(re.escape(fragment[cursor:match.start()]))
+        parts.append(r"\{\{(?:image|audio|video):[0-9]+\}\}")
+        cursor = match.end()
+    parts.append(re.escape(fragment[cursor:]))
+    return re.search("".join(parts), prompt) is not None
 
 class NativeTextExpressionReport(StrictModel):
     """Read-only diagnostics, never a request or an acceptance receipt."""
@@ -73,7 +93,7 @@ def native_text_mapping_evidence(expressions, intent, prompt):
                     and path in item.intent_paths and node is not None
                     and not isinstance(node, (dict, list, tuple))
                     and all(index < len(item.native_text) and item.native_text[index].strip()
-                        and item.native_text[index] in prompt for index in binding.fragment_indices))
+                        and native_text_fragment_present(item.native_text[index], prompt) for index in binding.fragment_indices))
             except (KeyError, IndexError, TypeError, ValueError):
                 valid = False
             if valid:
@@ -164,7 +184,8 @@ def input_control_issues(expressions, requirement, prompt):
         if control is None:
             issues[rid].add("UNMAPPED_CONTROL")
             continue
-        if any(not text or text not in prompt for text in item.native_text):
+        if any(not text or not native_text_fragment_present(text, prompt)
+               for text in item.native_text):
             issues[rid].add("MISSING_NATIVE_FRAGMENT")
         for duty in control.references:
             asset = evidence.get((duty.role, duty.asset_id, duty.asset_sha256))
@@ -172,7 +193,7 @@ def input_control_issues(expressions, requirement, prompt):
                                 and duty.canonical_owner_id != asset.canonical_owner_id):
                 issues[rid].add("REFERENCE_IDENTITY_MISMATCH")
                 continue
-            if duty.scope_text is not None and duty.scope_text not in prompt:
+            if duty.scope_text is not None and not native_text_fragment_present(duty.scope_text, prompt):
                 issues[rid].add("REFERENCE_SCOPE_NOT_EXPRESSED")
             native_role = native_binding_role(SemanticReferenceRole(duty.role))
             if control.mechanism in {"first_frame", "last_frame"} and native_role != control.mechanism:

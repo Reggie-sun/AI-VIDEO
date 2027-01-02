@@ -8,6 +8,8 @@ import pytest
 
 from ai_video.production.awesome_seedance_adapter import (
     AwesomeSeedanceAdapterError,
+    AwesomeSeedanceCanonicalAdapter,
+    PINNED_COMMIT,
     compile_awesome_seedance_package,
     verify_pinned_awesome_seedance_source,
 )
@@ -183,3 +185,72 @@ def test_runtime_files_symlinks_and_unsupported_fields_are_rejected(tmp_path: Pa
     _write_package(package, brief={"concept": "x", "objective": "y", "unsupported": True})
     with pytest.raises(AwesomeSeedanceAdapterError, match="brief contains unsupported"):
         compile_awesome_seedance_package(package)
+
+
+def test_adapter_can_verify_full_pinned_repository_mirror():
+    adapter = AwesomeSeedanceCanonicalAdapter()
+    inventory = adapter.verify_full_repository()
+    assert inventory.commit == PINNED_COMMIT
+    assert len(inventory.files) == 197
+
+
+def test_upstream_control_storyboard_extension_and_handoff_fields_are_typed(tmp_path: Path) -> None:
+    package = _write_package(tmp_path)
+    data = json.loads((package / "package.json").read_text(encoding="utf-8"))
+    data.update({
+        "master_reference_prompt": "same identity and wardrobe",
+        "storyboard_prompt": "one continuous medium shot",
+        "control_structure": {
+            "kind": "single_shot", "shot_count": 1,
+            "requires_storyboard": True, "reference_roles": ["identity"],
+        },
+        "extension_plan": {
+            "mode": "native_extension", "source_shot_id": "shot-1",
+            "target_duration_seconds": 10, "last_frame_required": True,
+        },
+        "segment_handoff": {
+            "from_shot_id": "shot-1", "to_shot_id": "shot-2",
+            "handoff_type": "last_frame", "source_artifact_role": "final_visual",
+            "expected_state": "inside",
+        },
+        "provider_capabilities": {
+            "provider": "jimeng", "model_id": "seedance_2.6_flash",
+            "capabilities": {"native_audio": True}, "source": "pinned-capability-snapshot",
+        },
+    })
+    (package / "package.json").write_text(json.dumps(data), encoding="utf-8")
+    plan = compile_awesome_seedance_package(package)
+    assert plan.package.master_reference_prompt is not None
+    assert plan.package.storyboard_prompt is not None
+    assert plan.package.control_structure.kind == "single_shot"
+    assert plan.package.extension_plan.last_frame_required is True
+    assert plan.package.segment_handoff.handoff_type == "last_frame"
+    assert plan.package.provider_capabilities.model_id == "seedance_2.6_flash"
+
+
+def test_upstream_motion_events_anchors_and_facets_reach_reference_planning(tmp_path: Path) -> None:
+    package = _write_package(tmp_path)
+    data = json.loads((package / "package.json").read_text(encoding="utf-8"))
+    data["shot_plan"][0].update({
+        "facets": ["dialogue", "spatial"],
+        "events": [{
+            "event_id": "look-up", "kind": "performance",
+            "visual_state": "raise gaze", "purpose": "answer the question",
+            "phase": "interior", "control": "model_guidance", "priority": "required",
+        }],
+        "anchors": [{
+            "anchor_id": "wrist-pose", "role": "action_pose",
+            "purpose": "wrist punctuation", "priority": "required",
+        }],
+        "motion_reference_policy": "required",
+        "natural_generation": ["preserve natural breathing and hand motion"],
+    })
+    (package / "package.json").write_text(json.dumps(data), encoding="utf-8")
+    plan = compile_awesome_seedance_package(package)
+    planning = plan.reference_planning["shot-1"]
+    assert planning.structure == "continuous"
+    assert planning.motion_reference_policy == "required"
+    assert planning.facets
+    assert planning.events[0].event_id == "look-up"
+    assert planning.anchors[0].anchor_id == "wrist-pose"
+    assert planning.natural_generation == ("preserve natural breathing and hand motion",)

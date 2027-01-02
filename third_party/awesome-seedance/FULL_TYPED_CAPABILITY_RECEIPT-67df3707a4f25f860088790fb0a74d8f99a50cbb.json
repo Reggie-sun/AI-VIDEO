@@ -1,0 +1,57 @@
+{
+  "schema_version": "awesome-seedance-typed-capability-validation/1",
+  "repository": "https://github.com/LearnPrompt/awesome-seedance",
+  "commit": "67df3707a4f25f860088790fb0a74d8f99a50cbb",
+  "inventory_sha256": "ac0766e83ae53c2ef1598b0294b095e2778fcfd9f1d167f199682ac7e982a322",
+  "file_count": 197,
+  "catalogs": {
+    "skills": 36,
+    "cases": 976
+  },
+  "focused_tests": {
+    "returncode": 0,
+    "stdout_tail": "........................................................................ [ 37%]\n........................................................................ [ 75%]\n...............................................                          [100%]\n191 passed in 9.65s\n",
+    "stderr_tail": ""
+  },
+  "ruff": {
+    "returncode": 0,
+    "stdout": "All checks passed!\n",
+    "stderr": ""
+  },
+  "upstream_tests": {
+    "npm_test_returncode": 0,
+    "node_tests": 120,
+    "python_tests": 13,
+    "check_links_returncode": 0,
+    "broken_links": 0,
+    "submissions_returncode": 0
+  },
+  "typed_contracts": [
+    "master_reference_prompt",
+    "storyboard_prompt",
+    "control_structure",
+    "extension_plan",
+    "segment_handoff",
+    "provider_capabilities",
+    "facets",
+    "events",
+    "anchors",
+    "camera_references",
+    "natural_generation",
+    "motion_reference_policy"
+  ],
+  "unsupported_guards": {
+    "extension_plan": "typed unsupported before Shot Router/provider call",
+    "segment_handoff": "typed unsupported before Shot Router/provider call",
+    "case_media": "rights_status NOT_EVALUATED and production_selectable false"
+  },
+  "fresh6_prepare_request_hash": "b41ebb97bc2c595825d692dd07c87cc86341385bc6260c55ccb6f2849beccc6e",
+  "canonical_owners": [
+    "Shot Router",
+    "ProviderBoundVideoRequest",
+    "JimengVideoProvider",
+    "JimengCliTransport",
+    "VideoGenerationService",
+    "ProductionStateCommitter"
+  ]
+}

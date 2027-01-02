@@ -65,6 +65,12 @@ class AwesomeSeedanceShot(StrictModel):
     prompt_markers: tuple[str, ...] = ()
     dialogue: str = ""
     narration: str = ""
+    facets: tuple[str, ...] = ()
+    events: tuple[Mapping[str, Any], ...] = ()
+    anchors: tuple[Mapping[str, Any], ...] = ()
+    camera_references: tuple[Mapping[str, Any], ...] = ()
+    natural_generation: tuple[str, ...] = ()
+    motion_reference_policy: str = "auto"
 
     @field_validator("reference_ids", "prompt_markers", mode="before")
     @classmethod
@@ -83,6 +89,13 @@ class AwesomeSeedanceShot(StrictModel):
     @field_validator("provider_reference_ids", mode="before")
     @classmethod
     def _coerce_provider_reference_ids(cls, value: object) -> object:
+        if isinstance(value, str):
+            return (value,)
+        return value
+
+    @field_validator("facets", "natural_generation", mode="before")
+    @classmethod
+    def _coerce_text_lists(cls, value: object) -> object:
         if isinstance(value, str):
             return (value,)
         return value
@@ -148,6 +161,51 @@ class AwesomeSeedanceMappingReceipt(StrictModel):
         return self
 
 
+class AwesomeSeedancePromptArtifact(StrictModel):
+    text: str = Field(min_length=1)
+    sha256: str = Field(pattern=SHA256)
+    source_path: Path | None = None
+
+    @model_validator(mode="after")
+    def _hash_matches(self) -> "AwesomeSeedancePromptArtifact":
+        import hashlib
+        if hashlib.sha256(self.text.encode("utf-8")).hexdigest() != self.sha256:
+            raise ValueError("prompt artifact hash does not match exact UTF-8 bytes")
+        return self
+
+
+class AwesomeSeedanceControlStructure(StrictModel):
+    kind: str = Field(min_length=1)
+    shot_count: int = Field(ge=1, strict=True)
+    requires_storyboard: bool = False
+    reference_roles: tuple[str, ...] = ()
+    native_extension_requested: bool = False
+    segment_handoff_requested: bool = False
+
+
+class AwesomeSeedanceExtensionPlan(StrictModel):
+    mode: str = Field(min_length=1)
+    source_shot_id: str = Field(pattern=SAFE_ID)
+    target_duration_seconds: float = Field(gt=0, allow_inf_nan=False)
+    last_frame_required: bool = False
+    reference_video_required: bool = False
+
+
+class AwesomeSeedanceSegmentHandoff(StrictModel):
+    from_shot_id: str = Field(pattern=SAFE_ID)
+    to_shot_id: str = Field(pattern=SAFE_ID)
+    handoff_type: str = Field(min_length=1)
+    source_artifact_role: str = Field(min_length=1)
+    expected_state: str = Field(min_length=1)
+
+
+class AwesomeSeedanceProviderCapabilitySnapshot(StrictModel):
+    provider: str = Field(min_length=1)
+    model_id: str = Field(min_length=1)
+    capabilities: Mapping[str, Any]
+    source: str = Field(min_length=1)
+
+
 class AwesomeSeedancePackage(StrictModel):
     """Parsed package input, retaining raw-file hashes for replay."""
 
@@ -160,6 +218,12 @@ class AwesomeSeedancePackage(StrictModel):
     authored_prompts: Mapping[str, str]
     deliverables: Mapping[str, Any]
     qa_intent: Mapping[str, Any]
+    master_reference_prompt: AwesomeSeedancePromptArtifact | None = None
+    storyboard_prompt: AwesomeSeedancePromptArtifact | None = None
+    control_structure: AwesomeSeedanceControlStructure | None = None
+    extension_plan: AwesomeSeedanceExtensionPlan | None = None
+    segment_handoff: AwesomeSeedanceSegmentHandoff | None = None
+    provider_capabilities: AwesomeSeedanceProviderCapabilitySnapshot | None = None
     input_file_hashes: Mapping[str, str]
     source_pin: AwesomeSeedanceSourcePin
 
@@ -180,6 +244,12 @@ class AwesomeSeedanceCanonicalPlan(StrictModel):
     registry_bindings: tuple[AwesomeSeedanceRegistryBinding, ...]
     deliverables: Mapping[str, Any]
     qa_intent: Mapping[str, Any]
+    master_reference_prompt: AwesomeSeedancePromptArtifact | None = None
+    storyboard_prompt: AwesomeSeedancePromptArtifact | None = None
+    control_structure: AwesomeSeedanceControlStructure | None = None
+    extension_plan: AwesomeSeedanceExtensionPlan | None = None
+    segment_handoff: AwesomeSeedanceSegmentHandoff | None = None
+    provider_capabilities: AwesomeSeedanceProviderCapabilitySnapshot | None = None
     mapping_receipt: AwesomeSeedanceMappingReceipt
     provider_bound_video_request: ProviderBoundVideoRequest | None = None
     provider_bound_video_requests: Mapping[str, ProviderBoundVideoRequest] = Field(default_factory=dict)
@@ -187,10 +257,15 @@ class AwesomeSeedanceCanonicalPlan(StrictModel):
 
 __all__ = [
     "AwesomeSeedanceCanonicalPlan",
+    "AwesomeSeedanceControlStructure",
+    "AwesomeSeedanceExtensionPlan",
     "AwesomeSeedanceMappingReceipt",
     "AwesomeSeedancePackage",
+    "AwesomeSeedancePromptArtifact",
+    "AwesomeSeedanceProviderCapabilitySnapshot",
     "AwesomeSeedanceReference",
     "AwesomeSeedanceRegistryBinding",
     "AwesomeSeedanceShot",
     "AwesomeSeedanceSourcePin",
+    "AwesomeSeedanceSegmentHandoff",
 ]

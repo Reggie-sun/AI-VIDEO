@@ -921,7 +921,7 @@ def test_default_creative_workflow_is_pinned_awesome_seedance() -> None:
     assert "MUST read `references/awesome-seedance/UPSTREAM.md`" in skill
     assert "唯一默认创作流程" in skill
     assert "director_skill=open-video" in skill
-    assert "不执行上游 `scripts/validate_plan.py`" in skill
+    assert "仅在隔离 compatibility job 中执行" in skill
     assert "不创建第二份 `run-manifest.json`" in skill
     assert "旧创作方法仅供显式历史查询或已定位缺口的诊断" in skill
     assert "read [Creative Completion Practice]" not in skill

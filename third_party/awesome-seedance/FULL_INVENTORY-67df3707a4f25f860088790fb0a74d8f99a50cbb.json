@@ -1,0 +1,1781 @@
+{
+  "schema_version": "awesome-seedance-full-inventory/1",
+  "repository": "https://github.com/LearnPrompt/awesome-seedance",
+  "commit": "67df3707a4f25f860088790fb0a74d8f99a50cbb",
+  "files": [
+    {
+      "path": ".claude-plugin/marketplace.json",
+      "sha256": "e9e73ed16c908c09a635b79bc4d2ac8ad3d86dedc1c9c85a6c04802cb94e3249",
+      "size_bytes": 5418,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "read-only creative input"
+    },
+    {
+      "path": ".github/CODEOWNERS",
+      "sha256": "38a7878149238dd583cc598e1ea823ea54e9feebdfe658c385c049428165b492",
+      "size_bytes": 321,
+      "content_class": "unknown",
+      "disposition": "blocked_with_reason",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "unclassified upstream file"
+    },
+    {
+      "path": ".github/pull_request_template.md",
+      "sha256": "a0e975f726d9d057c4d89db40abe12df92489623ea32e77913d21323bb147188",
+      "size_bytes": 1268,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "read-only creative input"
+    },
+    {
+      "path": ".github/workflows/refresh-site-stats.yml",
+      "sha256": "a38db3bd465fab329041e066d6360bf2f700e4170f9f31cfc3a601b3160e13ab",
+      "size_bytes": 2051,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "read-only creative input"
+    },
+    {
+      "path": ".github/workflows/update-readme.yml",
+      "sha256": "61976c2e76d2fefd98e6d7ed9c5c04411b457ffec9011efbe53719f55a39156d",
+      "size_bytes": 1538,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "read-only creative input"
+    },
+    {
+      "path": ".github/workflows/validate-submissions.yml",
+      "sha256": "1fd361545a9614c5f97a6fa72fb939c79ee09a60e62feb0d93316ec18f37bc35",
+      "size_bytes": 781,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "read-only creative input"
+    },
+    {
+      "path": ".gitignore",
+      "sha256": "aeadc6b08097a660a5467408dcc09760068d6b46db288401f643c0d7e2d70246",
+      "size_bytes": 65,
+      "content_class": "unknown",
+      "disposition": "blocked_with_reason",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "unclassified upstream file"
+    },
+    {
+      "path": "LICENSE",
+      "sha256": "1eef1394cbdc77865323cb153d3ffc241af74184246ee253ce5bcfd65b61cc0b",
+      "size_bytes": 1068,
+      "content_class": "license",
+      "disposition": "catalog_only",
+      "rights_status": "LICENSE_FILE",
+      "reason": "pinned license bytes"
+    },
+    {
+      "path": "README.md",
+      "sha256": "4de54de64f9ddd5b7fba7bd378aa32d6a77456fa09bd83a1ecc3870f05d9a11d",
+      "size_bytes": 136221,
+      "content_class": "metadata",
+      "disposition": "catalog_only",
+      "rights_status": "METADATA_ONLY",
+      "reason": "repository metadata retained for provenance"
+    },
+    {
+      "path": "README_ja.md",
+      "sha256": "f69e8e32a0c911b2c236117fc4cbd7bf1ba98fec8f228a0c379ee9e9ed3bf217",
+      "size_bytes": 142578,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "read-only creative input"
+    },
+    {
+      "path": "README_zh.md",
+      "sha256": "9ac3e2c873713b42aa61963b016101cc7dc881c58b8020cb165ddad4b2666541",
+      "size_bytes": 132246,
+      "content_class": "metadata",
+      "disposition": "catalog_only",
+      "rights_status": "METADATA_ONLY",
+      "reason": "repository metadata retained for provenance"
+    },
+    {
+      "path": "agents/skills/seedance-3d-cartoon/SKILL.md",
+      "sha256": "b87ebbb176ea319c7ee26635daca3f7582ab20b8a29126dcc6c563ca7baefb17",
+      "size_bytes": 9165,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-3d-cartoon/references/cases.md",
+      "sha256": "9ca8d548d4277b124b44a64e3e44169cadcfda2eac2fa0cdda90bb026c1e0a44",
+      "size_bytes": 22476,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-car-vehicle/SKILL.md",
+      "sha256": "4e9fd63ead00829c89850ceadac0ec0cdf8fd2534fe7c44d6c1d49ff317f75d6",
+      "size_bytes": 8372,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-car-vehicle/references/cases.md",
+      "sha256": "a217e2b2e5a975d33438efcc5891271d10c65531a90051fd5ecfcc75961522f6",
+      "size_bytes": 25948,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-epic-fantasy-scifi/SKILL.md",
+      "sha256": "c64fd3150d7fd71ddce29830af734b34cf095a6f14695d5d3d2565885abdf9d2",
+      "size_bytes": 8555,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-epic-fantasy-scifi/references/cases.md",
+      "sha256": "0655338c377c74f319106f806811247ef66dadf138538b972941c604a2a6c9c6",
+      "size_bytes": 21063,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-fashion-lookbook/SKILL.md",
+      "sha256": "79b33db2234ed183680ef623ddd33acd9cc488fab7be49ea90d8d9179ea62dfc",
+      "size_bytes": 8878,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-fashion-lookbook/references/cases.md",
+      "sha256": "d7cda4342c81139774e34c94fbfd4277e605e8c92760413b53090c44fc162bde",
+      "size_bytes": 24301,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-food-asmr/SKILL.md",
+      "sha256": "72eebb5782e3caeb70734ec7583a8bd19abae7ddd2edd5929bc5efc9ebbc57ef",
+      "size_bytes": 9456,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-food-asmr/references/cases.md",
+      "sha256": "2bdb05c1a48d49f47fa977cb1ecdfd68e3a21ef99ac3db990cb32fd4f8425ea3",
+      "size_bytes": 25614,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-game-ui-livestream/SKILL.md",
+      "sha256": "5f919ac1500ebda2b9dc42906a3003e9d627bf01b98412d01083015ee7925113",
+      "size_bytes": 10399,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-game-ui-livestream/references/cases.md",
+      "sha256": "0f9c2bb5ea2009289651711d154d656159c62bf4d70b0305258fb9d31d75063e",
+      "size_bytes": 33473,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-horror-suspense/SKILL.md",
+      "sha256": "be82d653e4a75d49599b4b262d247db17fe53357637da00de7f88e910a63a515",
+      "size_bytes": 8633,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-horror-suspense/references/cases.md",
+      "sha256": "6ca51eb067183448de60069f0423bc5eb3f8a025ab53263d80f3cb23f5ec17b8",
+      "size_bytes": 27010,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-meme-comedy/SKILL.md",
+      "sha256": "53efb3070cbb68f781d15cb95b30ba5196d57bddcc2c4f5151add3578f5cd8d3",
+      "size_bytes": 8202,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-meme-comedy/references/cases.md",
+      "sha256": "96ae1fadc2b2083105d4d311ea0856bf39b12aef64e0d1032b7c13d5fe4f1170",
+      "size_bytes": 23119,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-pet-animal/SKILL.md",
+      "sha256": "31f54b0782fc4226112c1b9af56d8c4a57c693fdfcf7a6dda54de3d9cfb61fce",
+      "size_bytes": 9099,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-pet-animal/references/cases.md",
+      "sha256": "ca7cb727704101649b9c4d8b2f24335d0b41cc0c86dc7aa2f6a19c812e9aaae7",
+      "size_bytes": 23040,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-production-workflow/SKILL.md",
+      "sha256": "b40482f047a3463cd9a4c7cb4fcbf65997b6ae12d35b67d6187334c458ff0ef4",
+      "size_bytes": 5941,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-production-workflow/agents/openai.yaml",
+      "sha256": "8d6269147b9d7050ba76b0d753e2693f95558855162c46bccc428263b70d7d9c",
+      "size_bytes": 125,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-production-workflow/references/deliverables.md",
+      "sha256": "fcf28eeec7e8ee4498557e21b965b85986242a39873713e9ee0f3644ee2550a6",
+      "size_bytes": 2524,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-production-workflow/references/editable-template.md",
+      "sha256": "1bb9a2d37e573db5acc6714c150780036abd177a96b4823d44d2859f3fca123b",
+      "size_bytes": 5216,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-production-workflow/references/provider-capabilities.md",
+      "sha256": "e6df2f0e5f42084d7f026fb42f65fe9003e362f73496d236065076cc720c4f62",
+      "size_bytes": 1510,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-production-workflow/references/qa-rubric.md",
+      "sha256": "1e85bff0411091782e47364280b6980744a865ea00b01c6b941d1f818b2a79a8",
+      "size_bytes": 1564,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-production-workflow/scripts/test_validate_plan.py",
+      "sha256": "571c149f40a512d47ba1854f5be9b79f117c135edb706078270f6c9f9f771318",
+      "size_bytes": 9373,
+      "content_class": "test",
+      "disposition": "test_only",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated compatibility test surface"
+    },
+    {
+      "path": "agents/skills/seedance-production-workflow/scripts/validate_plan.py",
+      "sha256": "5750ffdd7273bc670a9d33bc6763c122ff1d81edecaeb3904106e5488e6b3d47",
+      "size_bytes": 4159,
+      "content_class": "workflow_code",
+      "disposition": "compatibility_wrapper",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "read-only wrapper over canonical owners"
+    },
+    {
+      "path": "agents/skills/seedance-prompt-library/CHANGELOG.md",
+      "sha256": "d1ff2e758bfa15415795ba88d2d767feb4888f9961a53cb50d43f48346bc679b",
+      "size_bytes": 1467,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-prompt-library/SKILL.md",
+      "sha256": "8e20f2012ac48aedd0598ea9f5770a39ae5455b9ee8c86272ecfefb25f19695a",
+      "size_bytes": 4186,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-prompt-library/bin/install.mjs",
+      "sha256": "b0683f2c61598c6f7f260263a732e675cda75c4634ca1b4a94f75bfd90c1606c",
+      "size_bytes": 2401,
+      "content_class": "workflow_code",
+      "disposition": "compatibility_wrapper",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "read-only wrapper over canonical owners"
+    },
+    {
+      "path": "agents/skills/seedance-prompt-library/package.json",
+      "sha256": "c744efdfa4e0e51af4f7cdd9f35ef9db4b70233375af193a3c7d2166831d18e0",
+      "size_bytes": 668,
+      "content_class": "metadata",
+      "disposition": "catalog_only",
+      "rights_status": "METADATA_ONLY",
+      "reason": "repository metadata retained for provenance"
+    },
+    {
+      "path": "agents/skills/seedance-prompt-library/references/style-library.md",
+      "sha256": "ae1b74bc42be27cdd145568dbccc5911952562abea4cdda2c665239eee56b0ae",
+      "size_bytes": 139380,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-retro-dv-home-video/SKILL.md",
+      "sha256": "170b5c5955e233cf1e4e488d25515440fc543ea3f418c9af35b89ed7ee29d36e",
+      "size_bytes": 8789,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-retro-dv-home-video/references/cases.md",
+      "sha256": "66469a103c9494325da62ec9b0e393f7f87321e580ead13dd62a7e7522bdfd95",
+      "size_bytes": 26528,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-sports-extreme/SKILL.md",
+      "sha256": "f895970fa9cfcbfe85239c835c67bc82b7961c7df3de317545cfc3cf780d33f0",
+      "size_bytes": 8814,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-sports-extreme/references/cases.md",
+      "sha256": "f8f651e6b5aebff0a547f04c3cd5c2b95140312ce28bf088be86be56aee1454f",
+      "size_bytes": 26320,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-storyboard-grid-to-video/SKILL.md",
+      "sha256": "00ee8857ce5bb2d6516531056ee57071e33c0e526614868a2898ae3d336401c5",
+      "size_bytes": 9206,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-storyboard-grid-to-video/references/cases.md",
+      "sha256": "be33e86ada4e1ed4f599e7e0bdebe6c80974039c400431a647e36047db735e9f",
+      "size_bytes": 32446,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-travel-city-walk/SKILL.md",
+      "sha256": "e6d4022752fed1dfc45d812a0783e7d7cb403252d9d5d12ebf4d2aa821b2b71f",
+      "size_bytes": 8529,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "agents/skills/seedance-travel-city-walk/references/cases.md",
+      "sha256": "444bfdd95f5024813870febcb0b3fe1d4807ba18a93b96f7c09e23496235a2e2",
+      "size_bytes": 25560,
+      "content_class": "workflow_document",
+      "disposition": "canonical_adapter",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "creative workflow/template input"
+    },
+    {
+      "path": "assets/demo/awesome-seedance-demo.webp",
+      "sha256": "3e5013223aaf4e9ef446c7c9ae0bcd019d0707b4a8b4b1c7a5b1693ccdd33c25",
+      "size_bytes": 8169754,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "assets/goodcase-retest-evidence.png",
+      "sha256": "551bd694e9696b170bbb8c02d5784c2b6684d3abd2aff368d87eca01791d1568",
+      "size_bytes": 476916,
+      "content_class": "test",
+      "disposition": "test_only",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated compatibility test surface"
+    },
+    {
+      "path": "assets/goodcase-seedance-gallery.png",
+      "sha256": "d4c2eadee89a0f96e52a88b76cb4a30766abeccab8af8b61052e5faca99330c7",
+      "size_bytes": 891954,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "assets/hero.svg",
+      "sha256": "3cfaaf892d51fd6fb031a67c3a8a371fc07d8baa39ca6737dd3c9556741f71d5",
+      "size_bytes": 4785,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "assets/retests/seedance-25-diner-frozen-time-rewind.jpg",
+      "sha256": "77d42c4e53d912b371e0a39df77d2ffb8b7b6a5b8d718955e935d658f42b2e73",
+      "size_bytes": 35429,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "assets/retests/seedance-25-minidv-coffee-asmr-vlog.jpg",
+      "sha256": "56deb1584095b14f4d270244efd6b6547b1a78e41d2018962034fd9b668364bb",
+      "size_bytes": 25115,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "assets/retests/vlog-c8171f712492.jpg",
+      "sha256": "23e2acad898de85acf91e960bf112645852c76016fb44be54da054987e474037",
+      "size_bytes": 20747,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "code-of-conduct.md",
+      "sha256": "71b1fd536b36954034bd21866bfa19a557ccd385d07d6ac2ca5496abddce1722",
+      "size_bytes": 3720,
+      "content_class": "metadata",
+      "disposition": "catalog_only",
+      "rights_status": "METADATA_ONLY",
+      "reason": "repository metadata retained for provenance"
+    },
+    {
+      "path": "contributing.md",
+      "sha256": "d4c42274ccbf0de4885aa6580c875ee9203164d1c0b43d064edd2b92e4c85f14",
+      "size_bytes": 8613,
+      "content_class": "metadata",
+      "disposition": "catalog_only",
+      "rights_status": "METADATA_ONLY",
+      "reason": "repository metadata retained for provenance"
+    },
+    {
+      "path": "data/case-taxonomy.json",
+      "sha256": "847271ad2a31ff281fe2784f07c2a9f39715b9b2d4dcec0aa06737661d5e1c72",
+      "size_bytes": 89959,
+      "content_class": "case_catalog",
+      "disposition": "catalog_only",
+      "rights_status": "CC_BY_4_0_ATTRIBUTION",
+      "reason": "curation metadata requires attribution"
+    },
+    {
+      "path": "data/cases.json",
+      "sha256": "9a71945c6647fbf0359899da48d6e7aa255253764dc6130d02a89c2256aa3af7",
+      "size_bytes": 4756857,
+      "content_class": "case_catalog",
+      "disposition": "catalog_only",
+      "rights_status": "CC_BY_4_0_ATTRIBUTION",
+      "reason": "curation metadata requires attribution"
+    },
+    {
+      "path": "data/fixtures/cases.fixture.json",
+      "sha256": "1e78c43707ccb91fb1b3d3937e6ca24a889e27314974297d5758237e221f5912",
+      "size_bytes": 16569,
+      "content_class": "case_catalog",
+      "disposition": "catalog_only",
+      "rights_status": "CC_BY_4_0_ATTRIBUTION",
+      "reason": "curation metadata requires attribution"
+    },
+    {
+      "path": "data/fixtures/style-library.fixture.json",
+      "sha256": "a73431b9caedc1b51d2d3a55b2db57b1ceb66289404f26eafc717c522e03ad0a",
+      "size_bytes": 5013,
+      "content_class": "case_catalog",
+      "disposition": "catalog_only",
+      "rights_status": "CC_BY_4_0_ATTRIBUTION",
+      "reason": "curation metadata requires attribution"
+    },
+    {
+      "path": "data/site-skills.json",
+      "sha256": "5461328fa50f15e2c71d98d59d1b20d71f7054d240e1533068e67dd68a3ee65c",
+      "size_bytes": 62647,
+      "content_class": "case_catalog",
+      "disposition": "catalog_only",
+      "rights_status": "CC_BY_4_0_ATTRIBUTION",
+      "reason": "curation metadata requires attribution"
+    },
+    {
+      "path": "data/site.json",
+      "sha256": "3ce53a4e48e9e1f9e5cbd15c2dd28c436692f32e8f8b4b7428633a4b85ccb507",
+      "size_bytes": 607,
+      "content_class": "case_catalog",
+      "disposition": "catalog_only",
+      "rights_status": "CC_BY_4_0_ATTRIBUTION",
+      "reason": "curation metadata requires attribution"
+    },
+    {
+      "path": "data/skills.json",
+      "sha256": "26894f32b87738c1dc049dc556d77c697c2e0aedc30dcc698246656d73e31bde",
+      "size_bytes": 42469,
+      "content_class": "case_catalog",
+      "disposition": "catalog_only",
+      "rights_status": "CC_BY_4_0_ATTRIBUTION",
+      "reason": "curation metadata requires attribution"
+    },
+    {
+      "path": "data/stats.json",
+      "sha256": "a054d54d8f7073239b5e369f1f06d45e7fefab2d8d075d6e6f10b8448150bc9f",
+      "size_bytes": 397,
+      "content_class": "case_catalog",
+      "disposition": "catalog_only",
+      "rights_status": "CC_BY_4_0_ATTRIBUTION",
+      "reason": "curation metadata requires attribution"
+    },
+    {
+      "path": "data/style-library.json",
+      "sha256": "c6383e935a815f3290bd444234cf574349a2497adb08b94586294ada490badff",
+      "size_bytes": 84809,
+      "content_class": "case_catalog",
+      "disposition": "catalog_only",
+      "rights_status": "CC_BY_4_0_ATTRIBUTION",
+      "reason": "curation metadata requires attribution"
+    },
+    {
+      "path": "data/templates-local.json",
+      "sha256": "97bc42d9bd2f30fcee65fbe3c23f5bb7d7e2e1aff1c2a331e559a1ff5450acde",
+      "size_bytes": 114439,
+      "content_class": "case_catalog",
+      "disposition": "catalog_only",
+      "rights_status": "CC_BY_4_0_ATTRIBUTION",
+      "reason": "curation metadata requires attribution"
+    },
+    {
+      "path": "docs/gallery-seedance-2-0-part-1.ja.md",
+      "sha256": "f06291cb741a1d3fe5bb8b8428f64a796117bc82e5fc27f91877d83b41baaef8",
+      "size_bytes": 373511,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-0-part-1.md",
+      "sha256": "6c266843c9fb708a72e622f4e36b75e168f44695b1c397250f9b100bcf74b703",
+      "size_bytes": 372614,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-0-part-1.zh.md",
+      "sha256": "1a9e90d4f678ad5546652e52642d116a7391b3eaadb45529904d8ad8d7bbb125",
+      "size_bytes": 372919,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-0-part-2.ja.md",
+      "sha256": "505a39850efee37f1353e4b3daa813fb0a9e99b33ee2f86955c66630831fd3b5",
+      "size_bytes": 370394,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-0-part-2.md",
+      "sha256": "715899e697829c49bc8292453e8a5c2d691996ba1967211abe76f0358880f043",
+      "size_bytes": 364449,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-0-part-2.zh.md",
+      "sha256": "45f8f4a9f62a432c398bcc2432059d97e5024d34fc3797fe420e5b71f4e964bb",
+      "size_bytes": 359083,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-0-part-3.ja.md",
+      "sha256": "e8990eab5cb2e884286772e0e2964439c0c80b69c0e41244c475ec6e50d19f75",
+      "size_bytes": 372796,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-0-part-3.md",
+      "sha256": "20e41449df5b158d2633c35db172c803dd48fb8f20adc21e8cc01991e4b214af",
+      "size_bytes": 373164,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-0-part-3.zh.md",
+      "sha256": "07d12e0047e23b87a060308a969afeb1e5dd90a79dccd642061ac8048543c66f",
+      "size_bytes": 371318,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-0-part-4.ja.md",
+      "sha256": "e0c566b34d7f4393de8fcfc212a83dbb0f01cde837957b0d2ef08f45d496b86d",
+      "size_bytes": 101202,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-0-part-4.md",
+      "sha256": "3069f03cc5acb9448bc81568ce0cdab27e86a3e6ddea3aeabba899c37bbebb23",
+      "size_bytes": 96864,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-0-part-4.zh.md",
+      "sha256": "f297d753dd9f1b4f9864e4ead11e14a697ca0a01943ceb97ca2c63309b7348cb",
+      "size_bytes": 96271,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-5-part-1.ja.md",
+      "sha256": "34703a36324d52724f7390f8ce8f08dc223cb106b430b9feecfaea370ed6d27f",
+      "size_bytes": 373977,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-5-part-1.md",
+      "sha256": "435f5f14edd3376aa2ae059c0ef0617acc05ca9bfb88b3954c6f525d03b83944",
+      "size_bytes": 370432,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-5-part-1.zh.md",
+      "sha256": "0edaad00d73a2bf82ee033af80be08aff5148d73a2504fd2a8f84c5a0c0bc9f7",
+      "size_bytes": 368370,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-5-part-2.ja.md",
+      "sha256": "97150774085cda8988786cee1007343eb9ff3f8022369c211bd35d141473d174",
+      "size_bytes": 370347,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-5-part-2.md",
+      "sha256": "a6d50e4cb30b83b7159d5ea0b69b5a095d17d8ccfac544991724e0a49a31db32",
+      "size_bytes": 369669,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-5-part-2.zh.md",
+      "sha256": "9f8b7ea35b7ef28f1702537aec99d49676ebab4ae90c87b1f1d0932130355d8a",
+      "size_bytes": 371700,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-5-part-3.ja.md",
+      "sha256": "8bac6c3882de7fdb984b6594bf3d05da7936aefa64513db6b3a52f54f542fc8e",
+      "size_bytes": 375155,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-5-part-3.md",
+      "sha256": "9b657ec9e3ecfe40bc5ba021602747fb111a330e9a1b5ab7b5c686fef48fc893",
+      "size_bytes": 374826,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-5-part-3.zh.md",
+      "sha256": "c1a4a5ef150db5f9a0da954ac472dbf58a06d9f546d07e304b427e17943f246d",
+      "size_bytes": 374247,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-5-part-4.ja.md",
+      "sha256": "8f6b6f6bdaf31c1cf594f4bf82ada013293a4343f72f927edbdfe28a71b5961a",
+      "size_bytes": 372622,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-5-part-4.md",
+      "sha256": "092253d4515158fa9ceeaae216a7c01a1d07a5a161fdf7e5c89b75a59fd32686",
+      "size_bytes": 375229,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-5-part-4.zh.md",
+      "sha256": "7769190fd9b9bdebdd93c7c161b3a81d718f0dc296de43f647415277405dfc29",
+      "size_bytes": 372749,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-5-part-5.ja.md",
+      "sha256": "642b6ed875b38bb95ddaef5e552ec4df634dcedde108124e9067a57573361e65",
+      "size_bytes": 370493,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-5-part-5.md",
+      "sha256": "61764b2c64fc65a30a4e4380821453fd834b05c67b9402fa53767e384ea4ce63",
+      "size_bytes": 374689,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-5-part-5.zh.md",
+      "sha256": "40d1b65974559232b97b40f8956790d09855f727ef634b2a403d12c01da8b1e2",
+      "size_bytes": 375014,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-5-part-6.ja.md",
+      "sha256": "b8b29b210586ade61f80c2f35c0ef0610f274c5a522d6904dc27916b7fd6f999",
+      "size_bytes": 368574,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-5-part-6.md",
+      "sha256": "651c939b83019d10aed3dcf7599db9921fce8d5c74a85632bef86e21a18d18d0",
+      "size_bytes": 366407,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-5-part-6.zh.md",
+      "sha256": "c379c3ccbc4ecb7c58f1bd5d810b0a02c4993866aa0bd9dbe0e00eeb3dfdfee3",
+      "size_bytes": 375435,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-5-part-7.ja.md",
+      "sha256": "699a404ba42ceb516b3f414affbe0dd55099f79067bd58a487758f4c034305f1",
+      "size_bytes": 371084,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-5-part-7.md",
+      "sha256": "cea86e7093f6d33efeca68c73d60b5ec71c3b8f1f4c28290c6498c9fe2c0a53f",
+      "size_bytes": 369640,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-5-part-7.zh.md",
+      "sha256": "3cce8b0dc997f500dffae9cc2d317824fd4043cde232768701bc75b8c6885224",
+      "size_bytes": 372551,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-5-part-8.ja.md",
+      "sha256": "84cf062df29d5f1cfaffb40b0f475a85f0c0d24a0ff7d909692bd7de7bd5b585",
+      "size_bytes": 292025,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-5-part-8.md",
+      "sha256": "cae7d3e16ba79a5d5be36d9679bd8d90107c7f81d44a657c708b88ff4a79f71b",
+      "size_bytes": 266791,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery-seedance-2-5-part-8.zh.md",
+      "sha256": "348adb1908ae5d296002848608920367133dec641188d1bb320ce2e7dc7190df",
+      "size_bytes": 238923,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery.ja.md",
+      "sha256": "4b74bc6987ca100ef746d95a2ee253b923066d3161795b710fe05bb64a6c30ce",
+      "size_bytes": 5573,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery.md",
+      "sha256": "854d1eed87fe96da34cab3d2a9ad08fd60677521f0944b363895f746c4b23183",
+      "size_bytes": 5184,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/gallery.zh.md",
+      "sha256": "8783ff2059c3c11a11905614826aab2d7a1db508ac597fcb2673072cb3a8bab2",
+      "size_bytes": 5056,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/skills.ja.md",
+      "sha256": "908877790cee94825b177c0e39c08d39d1b40a187d5ee83c3b58cffe74126f24",
+      "size_bytes": 30555,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/skills.md",
+      "sha256": "ca24e3a8c4bb94675d1a7488c45d8ca9054e13ea72fcb72f8cffab5e5adf0a6c",
+      "size_bytes": 28643,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/skills.zh.md",
+      "sha256": "516da28485ef82ae1f32f94f4f6f14cae77947a2af487e93fea80339bf997f90",
+      "size_bytes": 28341,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/en/3d-cartoon.md",
+      "sha256": "bb1210ce1e9ba3ef023b95b6008ad849580357041854a2364815e1c93620219c",
+      "size_bytes": 13520,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/en/README.md",
+      "sha256": "e319be361f92fd9921d4588c199e089e76b3a223798d851348d3d5630a39e19b",
+      "size_bytes": 7806,
+      "content_class": "metadata",
+      "disposition": "catalog_only",
+      "rights_status": "METADATA_ONLY",
+      "reason": "repository metadata retained for provenance"
+    },
+    {
+      "path": "docs/templates/en/anime-style-lock.md",
+      "sha256": "8e624e67a408ce297662c534d5c12de116ee577e86dc9e55861689007a3b6ad4",
+      "size_bytes": 12981,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/en/car-vehicle.md",
+      "sha256": "d121bf30bed4056c2d13170b86723d59f7e4c2e4bb2286b3d573339b05ad0268",
+      "size_bytes": 13742,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/en/character-reference-lock.md",
+      "sha256": "37177c53f83a56d67fd91e6c802c8c8edae51b85b3e4f4bbbc30f66860a59fa2",
+      "size_bytes": 13667,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/en/cinematic-narrative-short.md",
+      "sha256": "d549409876c4ae673b11e29291ce95f1c4f9eb8e090921fe4982a85344f7e252",
+      "size_bytes": 12963,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/en/combat-choreography.md",
+      "sha256": "bfa26fb312f5d80a5a1bc29876641e5a2cf2116dd01e085e8e50319bc4a02419",
+      "size_bytes": 12574,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/en/dialogue-performance-beats.md",
+      "sha256": "c0f50338d2aa8cd0709a5295b2b1b9ab217a96532cda0f25a03fdde64c1aafb4",
+      "size_bytes": 12583,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/en/epic-fantasy-scifi.md",
+      "sha256": "50222bb3649f5977a80f5039d70a767ebe01f127b04e8de3a238a4cf9b3d5df1",
+      "size_bytes": 13668,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/en/fashion-lookbook.md",
+      "sha256": "8672a2c67e583a0545e7dad6dc150c7731dc81f8b0764a60a27442411e2da5db",
+      "size_bytes": 14270,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/en/food-asmr.md",
+      "sha256": "54371b1260db641245d8933d4a1cfef38fcd873a7e272b91349bd63d368323c3",
+      "size_bytes": 12216,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/en/game-ui-livestream.md",
+      "sha256": "0cd03eeee82783e98daf19c7aadf893b054564dee5f1c59adb9887afa3b4dacd",
+      "size_bytes": 14699,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/en/handheld-ugc-vlog.md",
+      "sha256": "005cce3ec89b9a26e34e2f644869266632d1c3ef1152e4a43950a812f6bfa2c4",
+      "size_bytes": 12770,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/en/horror-suspense.md",
+      "sha256": "87a9bee9dd50da49002e645466f1bb6c7e096a93a0889f82e68d0e0ec55492f0",
+      "size_bytes": 14308,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/en/meme-comedy.md",
+      "sha256": "6e47959a43bfdf6d801176c7c2974014c637defccd4c72534e9fc28845c828a4",
+      "size_bytes": 13704,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/en/music-beat-sync-mv.md",
+      "sha256": "b4039fdfe3dba36e9293c1773d5c62e0084194bfa3f3194d6d113d2ffded46f3",
+      "size_bytes": 13062,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/en/pet-animal.md",
+      "sha256": "59ea0784f460ce7d49b70121ea1da557a453bccb566f42ed9a66734d9b676324",
+      "size_bytes": 14028,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/en/pov-continuous-take.md",
+      "sha256": "5fc1ece922517e0d10c0f93448ab560e402e311834984d231d05396a1b8d22be",
+      "size_bytes": 12902,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/en/process-transformation-montage.md",
+      "sha256": "62bc619b8feaf21c2dd96ac8a3b6ba7b6e161f2cd0248ab67bd58f23f8aa2b2d",
+      "size_bytes": 12717,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/en/product-commercial-shotlist.md",
+      "sha256": "d3d810081a6ba5825ce1338816c22e9024ad907d51892de4c647b12beb347cc4",
+      "size_bytes": 12068,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/en/retro-found-footage.md",
+      "sha256": "69f6557fa4448030d6776f58c2a1e5d5a9384de5cb120f5a7acbba66dfe09e46",
+      "size_bytes": 13487,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/en/sports-extreme.md",
+      "sha256": "e0a99ff3847b93f9e248459eb8f8c707253aaa0d77c1eeefae8df405293569ad",
+      "size_bytes": 13320,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/en/stop-motion-cadence.md",
+      "sha256": "57f8da6358c0208ace4aaac435e0113e2912d6e7e5f62fb4a2dc03053ec28b72",
+      "size_bytes": 11689,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/en/storyboard-grid-to-video.md",
+      "sha256": "103663f0afe28d224d24f6a25d826f669e3ac3b0e94bf9ee70f1376f7d8fdc5d",
+      "size_bytes": 13740,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/en/time-freeze-rewind.md",
+      "sha256": "8d401e0851d0f2e60e631527eeb62a266d2e58f7baa01cd83fc5c72f3c60f202",
+      "size_bytes": 10160,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/en/timeline-shot-script.md",
+      "sha256": "88977c4a02d081270f722c5a5ab6ddcb5a357636cb5dbf51ff66e69be3ff460d",
+      "size_bytes": 11054,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/en/travel-city-walk.md",
+      "sha256": "331759ef2f3dc323ffb465eca283fca0bac815c77bc19a73d6b0ef107427eae4",
+      "size_bytes": 13972,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/en/ugc-creator-review.md",
+      "sha256": "e8becfe3ed8a4da7eca0f27568d02bcec08681712dbe49190d5f387520612ac5",
+      "size_bytes": 11905,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/zh/3d-cartoon.md",
+      "sha256": "9decec18fac93f20ca9425ff08afd19f1e6eb8b616b882c80379e4f28554e7be",
+      "size_bytes": 12746,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/zh/README.md",
+      "sha256": "ff2d3e18cac1679c739f6af026f4d13aab3f2cf12fd20875a92655870140ce84",
+      "size_bytes": 6989,
+      "content_class": "metadata",
+      "disposition": "catalog_only",
+      "rights_status": "METADATA_ONLY",
+      "reason": "repository metadata retained for provenance"
+    },
+    {
+      "path": "docs/templates/zh/anime-style-lock.md",
+      "sha256": "b4a0ec3ea0ad884af1b49a50fcd9e78944903590de11dc8734e0a0cf5340579d",
+      "size_bytes": 12146,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/zh/car-vehicle.md",
+      "sha256": "30e56381d56fe98f395fb617943a670f4fc04d5f0747af0d2e180713a8d63657",
+      "size_bytes": 12822,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/zh/character-reference-lock.md",
+      "sha256": "872e030b7490660288c91223db1d36ce69bb99ffb64a90693ecbdcfd72aa6330",
+      "size_bytes": 12778,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/zh/cinematic-narrative-short.md",
+      "sha256": "0062927c99c7fd695547716a80c3bf162e9e99d73391188a73df63ec2440182f",
+      "size_bytes": 12220,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/zh/combat-choreography.md",
+      "sha256": "353e5c19e5bf864bf7051eb18928c39853cc2ae6b75f3ad8b98625273fcf241b",
+      "size_bytes": 11784,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/zh/dialogue-performance-beats.md",
+      "sha256": "a02a24c4ff5ae08bce0b431587233c264932edb3f3821781c11911c98e45d9f9",
+      "size_bytes": 11614,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/zh/epic-fantasy-scifi.md",
+      "sha256": "2d959a79f730bb85c0b1e721700ccd5ecc0d604e850ac7756a58c3f1a81f338f",
+      "size_bytes": 12773,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/zh/fashion-lookbook.md",
+      "sha256": "a6337790a9e305ac84b29da3c7b6676e037d0243125610a4808340bf91fb5db9",
+      "size_bytes": 13567,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/zh/food-asmr.md",
+      "sha256": "5f46572fd3704a78c2ffec293f48cc25e5c376512bbcb44cc4cb9c518d8f2dc0",
+      "size_bytes": 11702,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/zh/game-ui-livestream.md",
+      "sha256": "05ca0628a6abd3442686545fb0dafb8469751625c487092a4f7960a5c745513c",
+      "size_bytes": 13938,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/zh/handheld-ugc-vlog.md",
+      "sha256": "aff5f984114212dd79293918c82a31b7cf277073d77680496365834ac872dece",
+      "size_bytes": 12156,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/zh/horror-suspense.md",
+      "sha256": "77a01137525df06b5e77a8903de348feff551a27f9f628ded095d5192b897786",
+      "size_bytes": 13606,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/zh/meme-comedy.md",
+      "sha256": "e246c41c0d1a5e6f7dd1ac5fb304f3c5451cc00303d9624c642a0445825be2eb",
+      "size_bytes": 13120,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/zh/music-beat-sync-mv.md",
+      "sha256": "0f2e68303cd1a8f7741a9b6f6278ced177c8aeb8b3349edde7fdcdb13217f5df",
+      "size_bytes": 12384,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/zh/pet-animal.md",
+      "sha256": "a91bb25da571962d54ae1deca26afaf448d3ea77bd0431adc2210b8e74d9efc1",
+      "size_bytes": 13291,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/zh/pov-continuous-take.md",
+      "sha256": "9c57932d25564e07db8fbe69cb04b1b1cdf3a4cba766a95e9c4fddc3ed0f10fe",
+      "size_bytes": 12275,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/zh/process-transformation-montage.md",
+      "sha256": "808639f3996edb11b0a35d54161aa4e0bb9e814b7ec0c35cfd9fce1903eaeda3",
+      "size_bytes": 11924,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/zh/product-commercial-shotlist.md",
+      "sha256": "bb2e29bd67b4ceaeee43bee2d487f4156c4153bf515f36ece40fcde5b2744fde",
+      "size_bytes": 11538,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/zh/retro-found-footage.md",
+      "sha256": "fa742b406508e27626fd02403c5934545006967a6f7f8442eeac4227390b3f9f",
+      "size_bytes": 12671,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/zh/sports-extreme.md",
+      "sha256": "41577c5390bd825136c5c0f9ff488637d538c8bca1c642025b2ddc455bcd794c",
+      "size_bytes": 12546,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/zh/stop-motion-cadence.md",
+      "sha256": "9b19b1814fc70b3f98f461ba942dabcf2d4cdbb62ff0471293033289486b091b",
+      "size_bytes": 10956,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/zh/storyboard-grid-to-video.md",
+      "sha256": "42883b13ae71b1a35f5d4426f3acee26b0b484f0e7818877c7a1648867712b93",
+      "size_bytes": 12998,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/zh/time-freeze-rewind.md",
+      "sha256": "b435cc55b04dd669d20fdf33ecc9144f367a09ffcf99a195d2f1105080eff2dd",
+      "size_bytes": 9535,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/zh/timeline-shot-script.md",
+      "sha256": "4ad92a9832e562f4f6e114bc03dddb2efcfc60aaf02b63e4243ddbe0c440eb37",
+      "size_bytes": 10425,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/zh/travel-city-walk.md",
+      "sha256": "bafd6f388b2b545d98ef036ada03ce2b054f0bb7aed8ee21f8d952854c6cb3f3",
+      "size_bytes": 13201,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "docs/templates/zh/ugc-creator-review.md",
+      "sha256": "11f256e510f72033948196b1fc24e3667f0d492dfc6e3c5a4d9ebcd20ff5f521",
+      "size_bytes": 11307,
+      "content_class": "creator_content",
+      "disposition": "catalog_only",
+      "rights_status": "NOT_EVALUATED",
+      "reason": "creator prompt/media rights require per-item evidence"
+    },
+    {
+      "path": "package.json",
+      "sha256": "8a7860a0a981c2688312fb88ee06ef5f87fbc03383028c397d6445c31c86cc11",
+      "size_bytes": 1224,
+      "content_class": "metadata",
+      "disposition": "catalog_only",
+      "rights_status": "METADATA_ONLY",
+      "reason": "repository metadata retained for provenance"
+    },
+    {
+      "path": "scripts/check-links.mjs",
+      "sha256": "79aeb405052e764bed625df32130e84ce57ccd11eb44db00b1b780a26f9d00f5",
+      "size_bytes": 3728,
+      "content_class": "site_tooling",
+      "disposition": "compatibility_wrapper",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated diagnostic or repository tooling"
+    },
+    {
+      "path": "scripts/fetch-retest-posters.mjs",
+      "sha256": "6ee5b78d3b65c8954c06443ae50ada02ec9c5ce50aa0efd9cee4c559710b47a8",
+      "size_bytes": 1758,
+      "content_class": "test",
+      "disposition": "test_only",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated compatibility test surface"
+    },
+    {
+      "path": "scripts/fetch-site-stats.mjs",
+      "sha256": "233b87a791e46fb232b45b5cf7d3bddd8dbae7647ddd8216eb61cee0d63a6795",
+      "size_bytes": 3483,
+      "content_class": "site_tooling",
+      "disposition": "compatibility_wrapper",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated diagnostic or repository tooling"
+    },
+    {
+      "path": "scripts/generate-readme.mjs",
+      "sha256": "ec3d06b525b6b7275b658a38f611d0976c07364d5d0c160289e8018cffba0171",
+      "size_bytes": 44791,
+      "content_class": "site_tooling",
+      "disposition": "compatibility_wrapper",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated diagnostic or repository tooling"
+    },
+    {
+      "path": "scripts/generate-skill-reference.mjs",
+      "sha256": "d6a5d1bd2aaacb44f363eee76de14246b8b696dd66d8fccb1014b6b7ace595c5",
+      "size_bytes": 2660,
+      "content_class": "site_tooling",
+      "disposition": "compatibility_wrapper",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated diagnostic or repository tooling"
+    },
+    {
+      "path": "scripts/generate-standalone-skills.mjs",
+      "sha256": "96731e3cde2dafe1350b5e1624afb116c52e70b12052af774655c4770dd191d9",
+      "size_bytes": 3420,
+      "content_class": "site_tooling",
+      "disposition": "compatibility_wrapper",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated diagnostic or repository tooling"
+    },
+    {
+      "path": "scripts/lib/library.mjs",
+      "sha256": "c375f46cda5c843eff4dec91dbd1d7453398218aa0a8fb8d56575cd5e625627f",
+      "size_bytes": 5674,
+      "content_class": "site_tooling",
+      "disposition": "compatibility_wrapper",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated diagnostic or repository tooling"
+    },
+    {
+      "path": "scripts/lib/render.mjs",
+      "sha256": "afafea4cde9bf3c202a10381ddd0ab11acdc42fa43a7d5a880e61c6f4e2d2b1d",
+      "size_bytes": 44374,
+      "content_class": "site_tooling",
+      "disposition": "compatibility_wrapper",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated diagnostic or repository tooling"
+    },
+    {
+      "path": "scripts/lib/render.test.mjs",
+      "sha256": "5ed505085947c85805ca65166bd782cf2dcc106562d765a98edee35738b1c05d",
+      "size_bytes": 36459,
+      "content_class": "test",
+      "disposition": "test_only",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated compatibility test surface"
+    },
+    {
+      "path": "scripts/lib/sections.mjs",
+      "sha256": "a3a7625100a7a65f8bb4cd2c2f0a22b949c97674d3b356d9cd5fbaf8161c1021",
+      "size_bytes": 26239,
+      "content_class": "site_tooling",
+      "disposition": "compatibility_wrapper",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated diagnostic or repository tooling"
+    },
+    {
+      "path": "scripts/lib/sections.test.mjs",
+      "sha256": "5b9cb5258c0ff76f336ab82b3ecc3d7bf33785c47dd222d9a7f5b19edf5d534f",
+      "size_bytes": 15927,
+      "content_class": "test",
+      "disposition": "test_only",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated compatibility test surface"
+    },
+    {
+      "path": "scripts/lib/skill-list.mjs",
+      "sha256": "bc6ae3fb6dfae634e1b1f58d27c41f7fed07f3fee5e6ac1ed34d9b8afb7b526a",
+      "size_bytes": 9343,
+      "content_class": "site_tooling",
+      "disposition": "compatibility_wrapper",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated diagnostic or repository tooling"
+    },
+    {
+      "path": "scripts/lib/skill-list.test.mjs",
+      "sha256": "4f2701ce572141a30e1144d39a766796601e6d77d4e94dfc585293de48bacf1a",
+      "size_bytes": 6836,
+      "content_class": "test",
+      "disposition": "test_only",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated compatibility test surface"
+    },
+    {
+      "path": "scripts/lib/standalone-skill.mjs",
+      "sha256": "b46a707971b965569512abc99c900cb57166bf614aeb03395dbf589976edaed8",
+      "size_bytes": 7801,
+      "content_class": "site_tooling",
+      "disposition": "compatibility_wrapper",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated diagnostic or repository tooling"
+    },
+    {
+      "path": "scripts/lib/standalone-skill.test.mjs",
+      "sha256": "8c7863559d75902c068e2eaeba7dd97bceb5949d435029a760e998aa35e87cdf",
+      "size_bytes": 5136,
+      "content_class": "test",
+      "disposition": "test_only",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated compatibility test surface"
+    },
+    {
+      "path": "scripts/lib/submissions.mjs",
+      "sha256": "bab0d0b3e5a298b35b6b685aa9efde2e6358e08b2af8e16311d61526477d94ba",
+      "size_bytes": 3549,
+      "content_class": "site_tooling",
+      "disposition": "compatibility_wrapper",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated diagnostic or repository tooling"
+    },
+    {
+      "path": "scripts/lib/submissions.test.mjs",
+      "sha256": "5dcdcc841757356c3133ce3c1168f9a0c3a6946416ac59fd700cb86cd72ffb36",
+      "size_bytes": 4658,
+      "content_class": "test",
+      "disposition": "test_only",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated compatibility test surface"
+    },
+    {
+      "path": "scripts/lib/templates.mjs",
+      "sha256": "c17de6f03ba373aeb9d9385f5c3a9dc2e5be859a1a4ca16e9b43d928b6649915",
+      "size_bytes": 34807,
+      "content_class": "site_tooling",
+      "disposition": "compatibility_wrapper",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated diagnostic or repository tooling"
+    },
+    {
+      "path": "scripts/lib/templates.test.mjs",
+      "sha256": "4d5d816c7db6b2bc0c4ef4e7f4f93df465c794237d043a6f2de7d0bf7bf084d1",
+      "size_bytes": 21328,
+      "content_class": "test",
+      "disposition": "test_only",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated compatibility test surface"
+    },
+    {
+      "path": "scripts/lib/utm.mjs",
+      "sha256": "7a6d7c6f4eeb9216551d010bffc3213ba9b2031c931553473209c5a515d71051",
+      "size_bytes": 5951,
+      "content_class": "site_tooling",
+      "disposition": "compatibility_wrapper",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated diagnostic or repository tooling"
+    },
+    {
+      "path": "scripts/lib/utm.test.mjs",
+      "sha256": "e0f5cc5bc9dacdf4e1db3005fdb1f933d8f7b2462ba0b20d21acdae22097d4e9",
+      "size_bytes": 10185,
+      "content_class": "test",
+      "disposition": "test_only",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated compatibility test surface"
+    },
+    {
+      "path": "scripts/lib/weekly-taxonomy.mjs",
+      "sha256": "98ce8c7479f6fdb598747f51b6d505011cbacb1c93df0601dd2544eb5c8d3237",
+      "size_bytes": 16140,
+      "content_class": "site_tooling",
+      "disposition": "compatibility_wrapper",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated diagnostic or repository tooling"
+    },
+    {
+      "path": "scripts/lib/weekly-taxonomy.test.mjs",
+      "sha256": "4fd198e95276a7097abd6e70b6c44c4d2a86e835b6addd670b89260a31f43c2a",
+      "size_bytes": 9220,
+      "content_class": "test",
+      "disposition": "test_only",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated compatibility test surface"
+    },
+    {
+      "path": "scripts/run-weekly-taxonomy.sh",
+      "sha256": "9144916025269d0c9df3a37ec04d91cdb7be9c386148b725f179d385265a1f80",
+      "size_bytes": 3644,
+      "content_class": "site_tooling",
+      "disposition": "compatibility_wrapper",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated diagnostic or repository tooling"
+    },
+    {
+      "path": "scripts/taxonomy-todo.mjs",
+      "sha256": "ea960ede7aed3cc0c5e97f7327e28994fd4aeac316b67a8e67e24e31e2cfbd84",
+      "size_bytes": 1509,
+      "content_class": "site_tooling",
+      "disposition": "compatibility_wrapper",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated diagnostic or repository tooling"
+    },
+    {
+      "path": "scripts/validate-submissions.mjs",
+      "sha256": "19fc2aba8d795ffd3c80b4308756c0b3f661e22ea712dea12ac6c5dc3e2a394f",
+      "size_bytes": 1514,
+      "content_class": "site_tooling",
+      "disposition": "compatibility_wrapper",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated diagnostic or repository tooling"
+    },
+    {
+      "path": "scripts/weekly-taxonomy.mjs",
+      "sha256": "23bffdf765cc2b9381aa0edc913a6219251a89fadc1a78416a27662029a24c97",
+      "size_bytes": 12153,
+      "content_class": "site_tooling",
+      "disposition": "compatibility_wrapper",
+      "rights_status": "MIT_PROJECT_CODE",
+      "reason": "isolated diagnostic or repository tooling"
+    },
+    {
+      "path": "submissions/README.md",
+      "sha256": "2d5da310ae774358795c060d5b655db32ef716826673ee09e0a34bb5df3f8ad4",
+      "size_bytes": 1315,
+      "content_class": "metadata",
+      "disposition": "catalog_only",
+      "rights_status": "METADATA_ONLY",
+      "reason": "repository metadata retained for provenance"
+    },
+    {
+      "path": "submissions/TEMPLATE.json",
+      "sha256": "85ac1647937ddd68d9385f77609408906695c7a0c1c83c26295508e650e1501f",
+      "size_bytes": 869,
+      "content_class": "case_catalog",
+      "disposition": "catalog_only",
+      "rights_status": "CC_BY_4_0_ATTRIBUTION",
+      "reason": "curation metadata requires attribution"
+    }
+  ],
+  "inventory_sha256": "ac0766e83ae53c2ef1598b0294b095e2778fcfd9f1d167f199682ac7e982a322"
+}
